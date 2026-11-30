@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { RefreshCwIcon } from "lucide-react";
 
 import type { SafeMode } from "@/bindings";
 import { ColorDot } from "@/features/connections/ColorDot";
@@ -7,6 +8,7 @@ import { useConnections } from "@/features/connections/useConnections";
 import { formatDuration, formatRowCount } from "@/lib/format";
 import { commands } from "@/lib/ipc";
 import { useSessionStore } from "@/stores/session";
+import { useUpdates } from "@/stores/updates";
 import { useStatusStore } from "@/stores/status";
 
 /** What the connection does about writes. Quiet when it allows them. */
@@ -24,6 +26,24 @@ function SafeModeLabel({ mode }: { mode: SafeMode }) {
       <Icon className="size-3" />
       {label}
     </span>
+  );
+}
+
+/** Looks for a new version; the answer (or the install prompt) comes up in the update notice. */
+function CheckUpdatesButton() {
+  const kind = useUpdates((s) => s.status.kind);
+  const check = useUpdates((s) => s.check);
+  const busy = kind === "checking" || kind === "downloading" || kind === "ready";
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => void check({ manual: true })}
+      className="flex items-center gap-1 rounded px-1 hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
+    >
+      <RefreshCwIcon className={kind === "checking" ? "size-3 animate-spin" : "size-3"} />
+      {kind === "checking" ? "Checking…" : "Check for updates"}
+    </button>
   );
 }
 
@@ -82,6 +102,7 @@ export function StatusBar() {
       <span className="flex shrink-0 items-center gap-3 tabular-nums">
         {rowCount && <span>{formatRowCount(rowCount.count, rowCount.exact)}</span>}
         {queryMs !== null && <span>{formatDuration(queryMs)}</span>}
+        <CheckUpdatesButton />
         <span title={info.data ? `Build ${info.data.build}` : undefined}>
           {info.data ? `${info.data.name} v${info.data.version}` : info.isError ? "IPC error" : "…"}
         </span>
