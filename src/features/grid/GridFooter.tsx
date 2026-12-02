@@ -1,3 +1,4 @@
+import { type ReactNode } from "react";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -40,6 +41,8 @@ function Label({ children }: { children: string }) {
 }
 
 export interface GridFooterProps {
+  /** Shown first, at the left edge (the Data | Structure switch). */
+  leading?: ReactNode;
   page: number;
   pageSize: number;
   /** Rows on this page. */
@@ -86,6 +89,7 @@ export function GridFooter(props: GridFooterProps) {
     // the details panel open). As a last resort it scrolls sideways, so nothing is cut off.
     <footer className="@container/footer flex h-8 shrink-0 [scrollbar-width:none] items-center justify-between gap-3 overflow-x-auto border-t px-2 text-xs">
       <div className="flex shrink-0 items-center gap-1">
+        {props.leading}
         <Button
           variant="ghost"
           size="icon-xs"

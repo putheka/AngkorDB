@@ -46,6 +46,7 @@ import {
   type FilterState,
 } from "@/features/grid/filters";
 import { GridFooter } from "@/features/grid/GridFooter";
+import { TableModeSwitch } from "@/features/structure/TableModeSwitch";
 import { useTableView } from "@/features/grid/tableViews";
 import {
   refreshData,
@@ -470,6 +471,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
           )}
         </div>
         <GridFooter
+          leading={<TableModeSwitch tabId={tab.id} />}
           page={view.page}
           pageSize={view.pageSize}
           rowCount={page.rows.length}
