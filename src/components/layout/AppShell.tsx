@@ -1,6 +1,7 @@
 import { KeyboardIcon, PanelLeftIcon } from "lucide-react";
 import { lazy, Suspense } from "react";
 
+import { ConnectionTitle } from "@/components/layout/ConnectionTitle";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { TabBar } from "@/components/layout/TabBar";
 import { Button } from "@/components/ui/button";
@@ -158,8 +159,8 @@ export function AppShell() {
             </TooltipContent>
           </Tooltip>
         )}
-        {/* Not a click target, so a press on the title still drags the window. */}
-        <span className="pointer-events-none">AngkorDB</span>
+        {/* The title is not a click target while nothing is open, so a press still drags the window. */}
+        <ConnectionTitle />
         <div className="ml-auto flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
