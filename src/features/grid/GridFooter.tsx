@@ -4,6 +4,7 @@ import {
   DownloadIcon,
   UploadIcon,
   ListFilterIcon,
+  MoreHorizontalIcon,
   PanelRightIcon,
   PlusIcon,
   RefreshCwIcon,
@@ -11,6 +12,12 @@ import {
 
 import type { ResultColumn } from "@/bindings";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -26,6 +33,11 @@ import { formatCompact } from "@/lib/format";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 
 const number = new Intl.NumberFormat("en-US");
+
+/** A button's words. They go away when the footer is narrow, so the icons still fit. */
+function Label({ children }: { children: string }) {
+  return <span className="@max-[56rem]/footer:hidden">{children}</span>;
+}
 
 export interface GridFooterProps {
   page: number;
@@ -70,8 +82,10 @@ export function GridFooter(props: GridFooterProps) {
     : "";
 
   return (
-    <footer className="flex h-8 shrink-0 items-center justify-between gap-3 border-t px-2 text-xs">
-      <div className="flex items-center gap-1">
+    // The footer is a container: its buttons drop their words when it is narrow (a small window,
+    // the details panel open). As a last resort it scrolls sideways, so nothing is cut off.
+    <footer className="@container/footer flex h-8 shrink-0 [scrollbar-width:none] items-center justify-between gap-3 overflow-x-auto border-t px-2 text-xs">
+      <div className="flex shrink-0 items-center gap-1">
         <Button
           variant="ghost"
           size="icon-xs"
@@ -102,35 +116,41 @@ export function GridFooter(props: GridFooterProps) {
         )}
       </div>
 
-      <div className="flex items-center gap-1">
-        {props.onImport && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="xs" aria-label="Import" onClick={props.onImport}>
-                <UploadIcon />
-                Import
+      <div className="flex shrink-0 items-center gap-1">
+        {(props.onImport || props.onExport) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Import and export"
+                title="Import and export"
+              >
+                <MoreHorizontalIcon />
               </Button>
-            </TooltipTrigger>
-            <TooltipContent>Add the rows of a CSV or JSON file</TooltipContent>
-          </Tooltip>
-        )}
-        {props.onExport && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="xs" aria-label="Export" onClick={props.onExport}>
-                <DownloadIcon />
-                Export
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Save the rows to a file</TooltipContent>
-          </Tooltip>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="start">
+              {props.onImport && (
+                <DropdownMenuItem onSelect={props.onImport}>
+                  <UploadIcon />
+                  Import…
+                </DropdownMenuItem>
+              )}
+              {props.onExport && (
+                <DropdownMenuItem onSelect={props.onExport}>
+                  <DownloadIcon />
+                  Export…
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
         {props.onAddRow && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button variant="ghost" size="xs" aria-label="Add row" onClick={props.onAddRow}>
                 <PlusIcon />
-                Row
+                <Label>Row</Label>
               </Button>
             </TooltipTrigger>
             <TooltipContent>
@@ -148,7 +168,7 @@ export function GridFooter(props: GridFooterProps) {
               onClick={props.onToggleDetail}
             >
               <PanelRightIcon />
-              Details
+              <Label>Details</Label>
             </Button>
           </TooltipTrigger>
           <TooltipContent>Show the selected row as a form (Space)</TooltipContent>
@@ -171,10 +191,12 @@ export function GridFooter(props: GridFooterProps) {
           size="xs"
           aria-pressed={props.filterOpen}
           aria-label="Filter rows"
+          title="Filter rows"
           onClick={props.onToggleFilter}
         >
           <ListFilterIcon />
-          Filter{props.filterCount > 0 && ` (${props.filterCount})`}
+          <Label>Filter</Label>
+          {props.filterCount > 0 && ` (${props.filterCount})`}
         </Button>
 
         <ColumnsMenu columns={columns} layout={layout} onLayoutChange={props.onLayoutChange} />

@@ -48,9 +48,9 @@ export interface AppearancePrefs {
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
   mode: "system",
-  density: "normal",
-  gridFont: "system",
-  gridFontSize: 13,
+  density: "compact",
+  gridFont: "mono",
+  gridFontSize: 12,
   editorTheme: "default",
   translucentSidebar: true,
   zoom: 1,

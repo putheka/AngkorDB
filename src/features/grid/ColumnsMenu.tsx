@@ -61,9 +61,11 @@ export function ColumnsMenu({ columns, layout, onLayoutChange }: ColumnsMenuProp
           variant={hiddenCount > 0 ? "secondary" : "ghost"}
           size="xs"
           aria-label="Show or hide columns"
+          title="Show or hide columns"
         >
           <Columns3Icon />
-          Columns{hiddenCount > 0 && ` (${columns.length - hiddenCount}/${columns.length})`}
+          <span className="@max-[56rem]/footer:hidden">Columns</span>
+          {hiddenCount > 0 && ` (${columns.length - hiddenCount}/${columns.length})`}
         </Button>
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-[22rem] gap-0 p-0">

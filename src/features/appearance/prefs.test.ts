@@ -70,7 +70,10 @@ test("what is stored is checked, and anything odd falls back to the default", ()
   );
   // One bad value does not spoil the others.
   assert.equal(sanitizeAppearance({ mode: "light", density: 3 }).mode, "light");
-  assert.equal(sanitizeAppearance({ mode: "light", density: 3 }).density, "normal");
+  assert.equal(
+    sanitizeAppearance({ mode: "light", density: 3 }).density,
+    DEFAULT_APPEARANCE.density,
+  );
 });
 
 test("zoom goes up and down the list of sizes and stops at its ends", () => {
