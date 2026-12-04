@@ -13,7 +13,7 @@ import {
   type ForeignKeyGroup,
 } from "@/features/grid/foreignKeys";
 import { openTableWhere } from "@/features/grid/fkNavigation";
-import { PendingBar, ReadOnlyBanner } from "@/features/grid/editing/Banners";
+import { CommitError, PendingChip, ReadOnlyBanner } from "@/features/grid/editing/Banners";
 import { useWriteApproval } from "@/features/safety/approval";
 import { useChangesStore, useTabChanges } from "@/features/grid/editing/changeStore";
 import {
@@ -383,6 +383,9 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   useShortcut("table.export", () => setExporting(true));
   useShortcut("table.detail", () => toggleDetail());
 
+  // Why the last save failed (the server's answer, or the approval that was refused).
+  const failure = commit.error ?? (approval?.changes === changes ? approval.error : null);
+
   let body;
   if (rows.isPending) {
     body = <p className="p-6 text-center text-sm text-muted-foreground">Loading…</p>;
@@ -465,6 +468,22 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
           hasMore={page.hasMore}
           total={total}
           queryMs={queryMs}
+          {...(pending > 0
+            ? {
+                pending: (
+                  <PendingChip
+                    summary={summary}
+                    committing={committing}
+                    onPreview={() => setPreviewOpen(true)}
+                    onCommit={() => void requestCommit()}
+                    onDiscard={() => {
+                      useChangesStore.getState().discard(tab.id);
+                      setPreviewOpen(false);
+                    }}
+                  />
+                ),
+              }
+            : {})}
           columns={page.columns}
           layout={view.layout}
           onPage={(next) => update({ page: next })}
@@ -512,19 +531,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
         />
       )}
       {readOnlyReason && page && <ReadOnlyBanner reason={readOnlyReason} />}
-      {pending > 0 && (
-        <PendingBar
-          summary={summary}
-          committing={committing}
-          error={commit.error ?? (approval?.changes === changes ? approval.error : null)}
-          onPreview={() => setPreviewOpen(true)}
-          onCommit={() => void requestCommit()}
-          onDiscard={() => {
-            useChangesStore.getState().discard(tab.id);
-            setPreviewOpen(false);
-          }}
-        />
-      )}
+      {pending > 0 && failure !== null && failure !== undefined && <CommitError error={failure} />}
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">{body}</div>
         {detailOpen && page && described.data && (

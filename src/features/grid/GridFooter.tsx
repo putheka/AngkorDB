@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -38,6 +39,8 @@ export interface GridFooterProps {
   total: { count: number; exact: boolean } | null;
   /** How long the rows of this page took to load, in milliseconds. */
   queryMs: number | null;
+  /** Edits waiting to be saved: a chip between the pager and the buttons. */
+  pending?: ReactNode;
   columns: ResultColumn[];
   layout: ColumnLayout;
   onPage: (page: number) => void;
@@ -100,6 +103,13 @@ export function GridFooter(props: GridFooterProps) {
           </Button>
         )}
       </div>
+
+      {props.pending && (
+        // Never narrower than its buttons: the footer scrolls sideways before Save is cut off.
+        <div className="flex min-w-[17rem] flex-1 justify-center overflow-hidden">
+          {props.pending}
+        </div>
+      )}
 
       <div className="flex shrink-0 items-center gap-1">
         {(props.onImport || props.onExport) && (

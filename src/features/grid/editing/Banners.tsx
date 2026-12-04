@@ -18,63 +18,68 @@ export function ReadOnlyBanner({ reason }: { reason: string }) {
   );
 }
 
-interface PendingBarProps {
+interface PendingChipProps {
   summary: PendingSummary;
   /** Writing right now. */
   committing: boolean;
-  /** Why the last commit failed; nothing was written. */
-  error: unknown;
   onPreview: () => void;
   onCommit: () => void;
   onDiscard: () => void;
 }
 
-/** Edits waiting to be written, with Preview SQL, Commit and Discard (ANG-23). */
-export function PendingBar({
+/**
+ * Edits waiting to be written, with Preview SQL, Discard and Save (ANG-23). A chip in the grid's
+ * footer: it comes and goes without moving the rows. Its words shorten before its buttons do.
+ */
+export function PendingChip({
   summary,
   committing,
-  error,
   onPreview,
   onCommit,
   onDiscard,
-}: PendingBarProps) {
-  const failed = error !== null && error !== undefined;
+}: PendingChipProps) {
   return (
-    <div className="shrink-0 border-b bg-yellow-400/10 text-xs">
-      <div role="status" className="flex items-center gap-2 px-3 py-1">
-        <PencilIcon className="size-3.5 shrink-0 text-yellow-600 dark:text-yellow-400" />
-        <span className="tabular-nums">{describePending(summary)} not saved yet</span>
-        <div className="ml-auto flex items-center gap-1">
-          <Button size="xs" variant="ghost" disabled={committing} onClick={onPreview}>
-            Preview SQL
-            <kbd className="ml-1 text-[10px] opacity-60">
-              <Shortcut id="table.preview" />
-            </kbd>
-          </Button>
-          <Button size="xs" variant="ghost" disabled={committing} onClick={onDiscard}>
-            Discard
-            <kbd className="ml-1 text-[10px] opacity-60">
-              <Shortcut id="table.discard" />
-            </kbd>
-          </Button>
-          <Button size="xs" disabled={committing} onClick={onCommit}>
-            {committing ? "Saving…" : "Commit"}
-            <kbd className="ml-1 text-[10px] opacity-70">
-              <Shortcut id="table.save" />
-            </kbd>
-          </Button>
-        </div>
-      </div>
-      {failed && (
-        <div role="alert" className="border-t border-destructive/20 bg-destructive/10 px-3 py-1.5">
-          <p className="font-medium text-destructive">{errorMessage(error)}</p>
-          {errorDetails(error).map((line) => (
-            <p key={line} className="text-muted-foreground">
-              {line}
-            </p>
-          ))}
-        </div>
-      )}
+    <div
+      role="status"
+      className="flex min-w-0 items-center gap-1 rounded-md bg-yellow-400/15 py-0.5 pr-0.5 pl-2"
+    >
+      <PencilIcon className="size-3 shrink-0 text-yellow-600 dark:text-yellow-400" />
+      <span className="min-w-0 truncate tabular-nums">{describePending(summary)} not saved</span>
+      <Button size="xs" variant="ghost" disabled={committing} onClick={onPreview}>
+        Preview SQL
+        <kbd className="ml-1 text-[10px] opacity-60 @max-[56rem]/footer:hidden">
+          <Shortcut id="table.preview" />
+        </kbd>
+      </Button>
+      <Button size="xs" variant="ghost" disabled={committing} onClick={onDiscard}>
+        Discard
+        <kbd className="ml-1 text-[10px] opacity-60 @max-[56rem]/footer:hidden">
+          <Shortcut id="table.discard" />
+        </kbd>
+      </Button>
+      <Button size="xs" disabled={committing} onClick={onCommit}>
+        {committing ? "Saving…" : "Save"}
+        <kbd className="ml-1 text-[10px] opacity-70 @max-[56rem]/footer:hidden">
+          <Shortcut id="table.save" />
+        </kbd>
+      </Button>
+    </div>
+  );
+}
+
+/** Why the last save failed; nothing was written. Only there when it did fail. */
+export function CommitError({ error }: { error: unknown }) {
+  return (
+    <div
+      role="alert"
+      className="shrink-0 border-b border-destructive/20 bg-destructive/10 px-3 py-1.5 text-xs"
+    >
+      <p className="font-medium text-destructive">{errorMessage(error)}</p>
+      {errorDetails(error).map((line) => (
+        <p key={line} className="text-muted-foreground">
+          {line}
+        </p>
+      ))}
     </div>
   );
 }
