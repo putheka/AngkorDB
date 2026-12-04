@@ -13,11 +13,14 @@ import { ConnectionTitle } from "@/components/layout/ConnectionTitle";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AppearanceMenu } from "@/features/appearance/AppearanceMenu";
+import { isCareful } from "@/features/connections/environment";
+import { useConnections } from "@/features/connections/useConnections";
 import { appliedCount } from "@/features/grid/filters";
 import { useTableView } from "@/features/grid/tableViews";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { runCommand, useIsAvailable } from "@/features/shortcuts/registry";
 import { TableModeSwitch } from "@/features/structure/TableModeSwitch";
+import { cn } from "@/lib/utils";
 import { useLayoutStore } from "@/stores/layout";
 import { usePaletteStore } from "@/stores/palette";
 import { useSessionStore } from "@/stores/session";
@@ -144,12 +147,19 @@ export function Toolbar() {
   const sidebarCollapsed = useLayoutStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useLayoutStore((s) => s.toggleSidebar);
   const tab = useTabsStore((s) => s.tabs.find((t) => t.id === s.activeId));
+  const activeId = useSessionStore((s) => s.activeConnectionId);
+  const { data: connections = [] } = useConnections();
+  const careful = connections.some((c) => c.id === activeId && isCareful(c));
 
   return (
     // The container the buttons' words hide by. The leading space clears the macOS traffic lights.
     <header
       data-tauri-drag-region
-      className="@container/toolbar flex h-11 shrink-0 items-center gap-2 border-b pr-3 pl-20 text-xs font-medium text-muted-foreground"
+      className={cn(
+        "@container/toolbar flex h-11 shrink-0 items-center gap-2 border-b pr-3 pl-20 text-xs font-medium text-muted-foreground",
+        // A red line under the bar while a production connection is in front.
+        careful && "border-b-2 border-b-red-500/70",
+      )}
     >
       {connected && (
         <Tooltip>
