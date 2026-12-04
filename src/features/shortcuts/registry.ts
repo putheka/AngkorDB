@@ -4,7 +4,7 @@
  * commands the pressed keys are bound to (defaults, or what the person chose) and runs the
  * handler of the first one that is open. Nothing else in the app listens for ⌘-keys.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { commandsByChord } from "@/features/shortcuts/bindings";
 import { COMMANDS, MEMBERS } from "@/features/shortcuts/commands";
@@ -56,6 +56,11 @@ const hasHandler = (id: string) => [...entries].some((e) => e.id === id);
 export function isAvailable(id: string): boolean {
   const members = MEMBERS[id];
   return members ? members.some(hasHandler) : hasHandler(id);
+}
+
+/** `isAvailable`, kept up to date while the component is shown (toolbar buttons grey by it). */
+export function useIsAvailable(id: string): boolean {
+  return useSyncExternalStore(onAvailabilityChange, () => isAvailable(id));
 }
 
 /** Run the first of these commands that is open and takes it; `false` when none does. */

@@ -1,15 +1,10 @@
-import { KeyboardIcon, PanelLeftIcon } from "lucide-react";
 import { lazy, Suspense } from "react";
 
-import { ConnectionTitle } from "@/components/layout/ConnectionTitle";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { TabBar } from "@/components/layout/TabBar";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { AppearanceMenu } from "@/features/appearance/AppearanceMenu";
+import { Toolbar } from "@/components/layout/Toolbar";
 import { useTabShortcuts } from "@/features/tabs/useTabShortcuts";
 import { QuitConfirmDialog } from "@/features/settings/quitConfirm";
-import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { UpdateBanner } from "@/features/updates/UpdateBanner";
 import { useLaunchUpdateCheck } from "@/features/updates/useLaunchUpdateCheck";
 import { commands } from "@/lib/ipc";
@@ -136,50 +131,7 @@ export function AppShell() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* Overlay title bar: leave room for the macOS traffic lights */}
-      <header
-        data-tauri-drag-region
-        className="flex h-10 shrink-0 items-center gap-2 border-b pr-3 pl-20 text-xs font-medium text-muted-foreground"
-      >
-        {connected && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
-                aria-pressed={!sidebarCollapsed}
-                onClick={toggleSidebar}
-              >
-                <PanelLeftIcon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {sidebarCollapsed ? "Show" : "Hide"} sidebar (<Shortcut id="app.sidebar" />)
-            </TooltipContent>
-          </Tooltip>
-        )}
-        {/* The title is not a click target while nothing is open, so a press still drags the window. */}
-        <ConnectionTitle />
-        <div className="ml-auto flex items-center gap-1">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Keyboard shortcuts"
-                onClick={() => useShortcuts.getState().openDialog()}
-              >
-                <KeyboardIcon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              Keyboard shortcuts (<Shortcut id="app.shortcuts" />)
-            </TooltipContent>
-          </Tooltip>
-          <AppearanceMenu />
-        </div>
-      </header>
+      <Toolbar />
 
       <div className="flex min-h-0 flex-1">
         {/* Every connection open in this window; with one open, it is how to open another. */}

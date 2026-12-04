@@ -2,12 +2,10 @@ import type { ColorTag } from "@/bindings";
 import { ColorDot } from "@/features/connections/ColorDot";
 import { environmentTag } from "@/features/connections/environment";
 import { useConnections } from "@/features/connections/useConnections";
-import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { cn } from "@/lib/utils";
 import { useCurrentDatabase } from "@/stores/currentDatabase";
 import { usePaletteStore } from "@/stores/palette";
 import { useSessionStore } from "@/stores/session";
-import { useTabsStore } from "@/stores/tabs";
 
 const TAG_STYLE: Record<ColorTag, string> = {
   none: "bg-muted text-muted-foreground",
@@ -17,32 +15,31 @@ const TAG_STYLE: Record<ColorTag, string> = {
 };
 
 /**
- * The title bar's centre: which server, database and table you are in, and a coloured tag so a
- * production connection can't be mistaken for a local one. Click it to find a table (⌘P).
+ * The toolbar's connection pill: which server and database you are in, and a coloured tag so a
+ * production connection can't be mistaken for a local one. Click it to find a table (⌘P); the
+ * table in front is named by its tab.
  */
 export function ConnectionTitle() {
   const activeId = useSessionStore((s) => s.activeConnectionId);
   const version = useSessionStore((s) => s.serverVersion);
   const database = useCurrentDatabase((s) => (activeId ? s.byConnection[activeId] : undefined));
-  const tab = useTabsStore((s) => s.tabs.find((t) => t.id === s.activeId));
   const { data: connections = [] } = useConnections();
   const connection = connections.find((c) => c.id === activeId);
   if (!connection) return <span className="pointer-events-none">AngkorDB</span>;
 
   const tag = environmentTag(connection);
   const parts = [
-    version ? `PostgreSQL ${version}` : null,
-    database ?? connection.database,
-    tab?.kind === "table" ? `${tab.schema}.${tab.name}` : null,
-  ].filter((part): part is string => part !== null && part !== "");
+    { text: version ? `PostgreSQL ${version}` : "", wide: true },
+    { text: database ?? connection.database, wide: false },
+  ].filter((part) => part.text !== "");
 
   return (
     <button
       type="button"
       onClick={() => usePaletteStore.getState().open("objects")}
       title="Find a table"
-      aria-label={`${connection.name}, ${parts.join(", ")}. Find a table`}
-      className="mx-auto flex max-w-[60%] min-w-0 items-center gap-2 rounded-md bg-muted/60 px-3 py-1 text-xs font-medium text-foreground hover:bg-muted"
+      aria-label={`${connection.name}, ${parts.map((p) => p.text).join(", ")}. Find a table`}
+      className="flex max-w-[40%] min-w-0 shrink items-center gap-2 rounded-md bg-muted/60 px-3 py-1 text-xs font-medium text-foreground hover:bg-muted"
     >
       {tag ? (
         <span
@@ -55,14 +52,17 @@ export function ConnectionTitle() {
       )}
       <span className="truncate">{connection.name}</span>
       {parts.map((part) => (
-        <span key={part} className="flex min-w-0 items-center gap-2 text-muted-foreground">
+        <span
+          key={part.text}
+          className={cn(
+            "flex min-w-0 items-center gap-2 text-muted-foreground",
+            part.wide && "@max-[72rem]/toolbar:hidden",
+          )}
+        >
           <span aria-hidden>·</span>
-          <span className="truncate">{part}</span>
+          <span className="truncate">{part.text}</span>
         </span>
       ))}
-      <span className="hidden shrink-0 text-[10px] text-muted-foreground xl:inline">
-        <Shortcut id="app.find" />
-      </span>
     </button>
   );
 }

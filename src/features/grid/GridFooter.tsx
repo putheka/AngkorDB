@@ -1,14 +1,9 @@
-import { type ReactNode } from "react";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   DownloadIcon,
   UploadIcon,
-  ListFilterIcon,
   MoreHorizontalIcon,
-  PanelRightIcon,
-  PlusIcon,
-  RefreshCwIcon,
 } from "lucide-react";
 
 import type { ResultColumn } from "@/bindings";
@@ -26,23 +21,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ColumnLayout } from "@/features/grid/columns";
 import { ColumnsMenu } from "@/features/grid/ColumnsMenu";
 import { PAGE_SIZES } from "@/features/grid/tableViews";
 import { formatCompact } from "@/lib/format";
-import { Shortcut } from "@/features/shortcuts/Shortcut";
 
 const number = new Intl.NumberFormat("en-US");
 
-/** A button's words. They go away when the footer is narrow, so the icons still fit. */
-function Label({ children }: { children: string }) {
-  return <span className="@max-[56rem]/footer:hidden">{children}</span>;
-}
-
 export interface GridFooterProps {
-  /** Shown first, at the left edge (the Data | Structure switch). */
-  leading?: ReactNode;
   page: number;
   pageSize: number;
   /** Rows on this page. */
@@ -50,31 +36,20 @@ export interface GridFooterProps {
   hasMore: boolean;
   /** `exact: false` is the planner's guess. `null` while unknown. */
   total: { count: number; exact: boolean } | null;
-  fetching: boolean;
   columns: ResultColumn[];
   layout: ColumnLayout;
   onPage: (page: number) => void;
   onPageSize: (size: number) => void;
   onLayoutChange: (layout: ColumnLayout) => void;
-  onRefresh: () => void;
   /** Ask for the real count; shown next to an estimate, or when a filter makes it unknown. */
   onCountExactly: () => void;
-  /** Conditions in force (filters, plus the raw WHERE). */
-  filterCount: number;
-  filterOpen: boolean;
-  onToggleFilter: () => void;
   /** Export the rows of this table (what the filter matches) to a file. */
   onExport?: () => void;
   /** Import a CSV or JSON file into this table. Left out for a view. */
   onImport?: () => void;
-  /** Add a row at the top (⌘I). Left out when the table can't be edited. */
-  onAddRow?: () => void;
-  /** The row details panel on the right (Space). */
-  detailOpen: boolean;
-  onToggleDetail: () => void;
 }
 
-/** `‹ 1–500 of ~1.2M ›`, page size, column visibility and refresh. */
+/** `‹ 1–500 of ~1.2M ›`, page size, column visibility and import / export. */
 export function GridFooter(props: GridFooterProps) {
   const { page, pageSize, rowCount, hasMore, total, layout, columns } = props;
   const first = page * pageSize + 1;
@@ -89,7 +64,6 @@ export function GridFooter(props: GridFooterProps) {
     // the details panel open). As a last resort it scrolls sideways, so nothing is cut off.
     <footer className="@container/footer flex h-8 shrink-0 [scrollbar-width:none] items-center justify-between gap-3 overflow-x-auto border-t px-2 text-xs">
       <div className="flex shrink-0 items-center gap-1">
-        {props.leading}
         <Button
           variant="ghost"
           size="icon-xs"
@@ -149,34 +123,6 @@ export function GridFooter(props: GridFooterProps) {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {props.onAddRow && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="xs" aria-label="Add row" onClick={props.onAddRow}>
-                <PlusIcon />
-                <Label>Row</Label>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              Add a row (<Shortcut id="table.addRow" />)
-            </TooltipContent>
-          </Tooltip>
-        )}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant={props.detailOpen ? "secondary" : "ghost"}
-              size="xs"
-              aria-pressed={props.detailOpen}
-              aria-label="Row details"
-              onClick={props.onToggleDetail}
-            >
-              <PanelRightIcon />
-              <Label>Details</Label>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Show the selected row as a form (Space)</TooltipContent>
-        </Tooltip>
         <Select value={String(pageSize)} onValueChange={(v) => props.onPageSize(Number(v))}>
           <SelectTrigger size="sm" className="h-6 gap-1 px-2 text-xs" aria-label="Rows per page">
             <SelectValue />
@@ -190,31 +136,7 @@ export function GridFooter(props: GridFooterProps) {
           </SelectContent>
         </Select>
 
-        <Button
-          variant={props.filterCount > 0 || props.filterOpen ? "secondary" : "ghost"}
-          size="xs"
-          aria-pressed={props.filterOpen}
-          aria-label="Filter rows"
-          title="Filter rows"
-          onClick={props.onToggleFilter}
-        >
-          <ListFilterIcon />
-          <Label>Filter</Label>
-          {props.filterCount > 0 && ` (${props.filterCount})`}
-        </Button>
-
         <ColumnsMenu columns={columns} layout={layout} onLayoutChange={props.onLayoutChange} />
-
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-xs" aria-label="Refresh" onClick={props.onRefresh}>
-              <RefreshCwIcon className={props.fetching ? "animate-spin" : undefined} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            Reload rows (<Shortcut id="app.reload" />)
-          </TooltipContent>
-        </Tooltip>
       </div>
     </footer>
   );

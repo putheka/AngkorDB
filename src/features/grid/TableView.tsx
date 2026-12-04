@@ -46,14 +46,8 @@ import {
   type FilterState,
 } from "@/features/grid/filters";
 import { GridFooter } from "@/features/grid/GridFooter";
-import { TableModeSwitch } from "@/features/structure/TableModeSwitch";
 import { useTableView } from "@/features/grid/tableViews";
-import {
-  refreshData,
-  useRowCount,
-  useTableColumns,
-  useTableRows,
-} from "@/features/grid/useTableData";
+import { useRowCount, useTableColumns, useTableRows } from "@/features/grid/useTableData";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { useShortcut } from "@/features/shortcuts/registry";
 import { commands } from "@/lib/ipc";
@@ -471,23 +465,17 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
           )}
         </div>
         <GridFooter
-          leading={<TableModeSwitch tabId={tab.id} />}
           page={view.page}
           pageSize={view.pageSize}
           rowCount={page.rows.length}
           hasMore={page.hasMore}
           total={total}
-          fetching={rows.isFetching}
           columns={page.columns}
           layout={view.layout}
           onPage={(next) => update({ page: next })}
           onPageSize={(pageSize) => update({ pageSize, page: 0 })}
           onLayoutChange={onLayoutChange}
-          onRefresh={() => void refreshData(connectionId)}
           onCountExactly={() => setExactFor(appliedKey)}
-          filterCount={filterCount}
-          filterOpen={filter.open}
-          onToggleFilter={filter.open ? closeFilter : openFilter}
           onExport={() => setExporting(true)}
           {...(tab.objectKind === "table" || tab.objectKind === "partitionedTable"
             ? {
@@ -495,9 +483,6 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
                   useImportDialog.getState().open({ schema: tab.schema, table: tab.name }),
               }
             : {})}
-          {...(addRow ? { onAddRow: addRow } : {})}
-          detailOpen={detailOpen}
-          onToggleDetail={toggleDetail}
         />
       </>
     );

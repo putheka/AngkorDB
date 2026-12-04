@@ -7,7 +7,7 @@ const MODES: { id: TableMode; label: string }[] = [
   { id: "structure", label: "Structure" },
 ];
 
-/** Data | Structure: the rows of a table, or how it is built. Sits at the left of the bottom bar. */
+/** Data | Structure: the rows of a table, or how it is built. Sits in the toolbar. */
 export function TableModeSwitch({ tabId }: { tabId: string }) {
   const { view, update } = useTableView(tabId);
   return (

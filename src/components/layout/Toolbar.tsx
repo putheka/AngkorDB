@@ -1,0 +1,209 @@
+import {
+  KeyboardIcon,
+  ListFilterIcon,
+  PanelLeftIcon,
+  PanelRightIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  SearchIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
+
+import { ConnectionTitle } from "@/components/layout/ConnectionTitle";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { AppearanceMenu } from "@/features/appearance/AppearanceMenu";
+import { appliedCount } from "@/features/grid/filters";
+import { useTableView } from "@/features/grid/tableViews";
+import { Shortcut } from "@/features/shortcuts/Shortcut";
+import { runCommand, useIsAvailable } from "@/features/shortcuts/registry";
+import { TableModeSwitch } from "@/features/structure/TableModeSwitch";
+import { useLayoutStore } from "@/stores/layout";
+import { usePaletteStore } from "@/stores/palette";
+import { useSessionStore } from "@/stores/session";
+import { useShortcuts } from "@/stores/shortcuts";
+import { useTabsStore, type TableTab } from "@/stores/tabs";
+
+/** A button's words. They go away when the bar is narrow, so the icons still fit. */
+function Label({ children }: { children: string }) {
+  return <span className="@max-[56rem]/toolbar:hidden">{children}</span>;
+}
+
+/** An icon button (or icon + word) with its tooltip and, when it has one, its shortcut. */
+function Action({
+  label,
+  shortcut,
+  pressed,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  shortcut?: string;
+  pressed?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant={pressed ? "secondary" : "ghost"}
+          size="xs"
+          aria-label={label}
+          {...(pressed === undefined ? {} : { "aria-pressed": pressed })}
+          disabled={disabled}
+          onClick={onClick}
+        >
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {label}
+        {shortcut && (
+          <>
+            {" "}
+            (<Shortcut id={shortcut} />)
+          </>
+        )}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * What can be done with the table in front: switch to its structure, filter, add a row, reload,
+ * show the row details. Each button runs the command the keyboard shortcut runs, so the table's
+ * own screen stays the one place that does the work; a command whose screen isn't open (the
+ * rows while looking at the structure) greys its button.
+ */
+function TableActions({ tab }: { tab: TableTab }) {
+  const { view, update } = useTableView(tab.id);
+  const detailOpen = useLayoutStore((s) => s.detailOpen);
+  const canFilter = useIsAvailable("table.filter");
+  const canAddRow = useIsAvailable("table.addRow");
+  const canDetail = useIsAvailable("table.detail");
+  const canReload = view.mode === "data";
+  const filters = appliedCount(view.filter);
+  const filterOpen = canFilter && view.filter.open;
+
+  return (
+    <>
+      <TableModeSwitch tabId={tab.id} />
+      <Action
+        label="Filter rows"
+        pressed={filterOpen || filters > 0}
+        disabled={!canFilter}
+        onClick={() =>
+          filterOpen
+            ? update({ filter: { ...view.filter, open: false } })
+            : runCommand("table.filter")
+        }
+      >
+        <ListFilterIcon />
+        <Label>Filter</Label>
+        {filters > 0 && ` (${filters})`}
+      </Action>
+      <Action
+        label="Add a row"
+        shortcut="table.addRow"
+        disabled={!canAddRow}
+        onClick={() => runCommand("table.addRow")}
+      >
+        <PlusIcon />
+        <Label>Row</Label>
+      </Action>
+      <Action
+        label="Reload rows"
+        shortcut="app.reload"
+        disabled={!canReload}
+        onClick={() => runCommand("app.reload")}
+      >
+        <RefreshCwIcon />
+      </Action>
+      <Action
+        label="Show the selected row as a form"
+        pressed={detailOpen && canDetail}
+        disabled={!canDetail}
+        onClick={() => runCommand("table.detail")}
+      >
+        <PanelRightIcon />
+        <Label>Details</Label>
+      </Action>
+    </>
+  );
+}
+
+/**
+ * The window's top bar, in the overlay title bar: sidebar, the connection, a search box, the
+ * actions of the tab in front, and the window's own settings. One place to look for what you
+ * can do (ANG-78).
+ */
+export function Toolbar() {
+  const connected = useSessionStore((s) => s.activeConnectionId !== null);
+  const sidebarCollapsed = useLayoutStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useLayoutStore((s) => s.toggleSidebar);
+  const tab = useTabsStore((s) => s.tabs.find((t) => t.id === s.activeId));
+
+  return (
+    // The container the buttons' words hide by. The leading space clears the macOS traffic lights.
+    <header
+      data-tauri-drag-region
+      className="@container/toolbar flex h-11 shrink-0 items-center gap-2 border-b pr-3 pl-20 text-xs font-medium text-muted-foreground"
+    >
+      {connected && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
+              aria-pressed={!sidebarCollapsed}
+              onClick={toggleSidebar}
+            >
+              <PanelLeftIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {sidebarCollapsed ? "Show" : "Hide"} sidebar (<Shortcut id="app.sidebar" />)
+          </TooltipContent>
+        </Tooltip>
+      )}
+      {/* The title is not a click target while nothing is open, so a press still drags the window. */}
+      <ConnectionTitle />
+      {connected && (
+        <button
+          type="button"
+          onClick={() => usePaletteStore.getState().open("objects")}
+          className="mx-auto flex h-7 max-w-72 min-w-24 flex-1 basis-0 items-center gap-2 rounded-md border bg-background/60 px-2 text-left text-muted-foreground hover:bg-muted"
+        >
+          <SearchIcon className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">Search tables</span>
+          <span className="shrink-0 text-[10px]">
+            <Shortcut id="app.find" />
+          </span>
+        </button>
+      )}
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        {tab?.kind === "table" && <TableActions tab={tab} />}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Keyboard shortcuts"
+              onClick={() => useShortcuts.getState().openDialog()}
+            >
+              <KeyboardIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            Keyboard shortcuts (<Shortcut id="app.shortcuts" />)
+          </TooltipContent>
+        </Tooltip>
+        <AppearanceMenu />
+      </div>
+    </header>
+  );
+}

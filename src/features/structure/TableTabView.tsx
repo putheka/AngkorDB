@@ -3,11 +3,9 @@ import { useTableView } from "@/features/grid/tableViews";
 import { StructureView } from "@/features/structure/StructureView";
 import { useShortcut } from "@/features/shortcuts/registry";
 import { otherMode } from "@/features/structure/sections";
-import { TableModeSwitch } from "@/features/structure/TableModeSwitch";
 import type { TableTab } from "@/stores/tabs";
-import { Shortcut } from "@/features/shortcuts/Shortcut";
 
-/** A table tab: its rows, or how it is built, with the switch at the bottom. */
+/** A table tab: its rows, or how it is built (the switch is in the toolbar). */
 export function TableTabView({ connectionId, tab }: { connectionId: string; tab: TableTab }) {
   const { view, update } = useTableView(tab.id);
   const mode = view.mode;
@@ -29,15 +27,6 @@ export function TableTabView({ connectionId, tab }: { connectionId: string; tab:
           />
         )}
       </div>
-      {/* In data mode the switch lives in the grid's own footer; here there is no footer. */}
-      {mode === "structure" && (
-        <div className="flex h-8 shrink-0 items-center gap-2 border-t px-2">
-          <TableModeSwitch tabId={tab.id} />
-          <span className="ml-auto text-[11px] text-muted-foreground">
-            <Shortcut id="table.mode" /> switches
-          </span>
-        </div>
-      )}
     </div>
   );
 }
