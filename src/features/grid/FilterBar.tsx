@@ -51,6 +51,7 @@ function placeholderFor(typeName: string): string {
 }
 
 /**
+ * One line: Conditions or SQL, the first condition, Apply. More conditions open below it.
  * Conditions combined with AND, or one raw `WHERE`. Nothing reaches the server until Apply (or
  * Enter), so a half-typed row never costs a query. Values are text, cast by the server to the
  * column's type.
@@ -102,6 +103,7 @@ export function FilterBar({
     }
   };
 
+  const [first, ...rest] = state.drafts;
   const dirty = isDirty(state);
   const hasAnything =
     state.applied.filters.length > 0 ||
@@ -117,7 +119,8 @@ export function FilterBar({
       onKeyDown={onKeyDown}
       className="flex shrink-0 flex-col gap-1.5 border-b bg-muted/30 px-2 py-2 text-xs"
     >
-      <div className="flex items-center gap-2">
+      {/* One line: the mode, the first condition, the buttons. It wraps when the grid is narrow. */}
+      <div className="flex flex-wrap items-center gap-1.5">
         <div role="tablist" aria-label="Filter mode" className="flex rounded-md border p-0.5">
           {(["conditions", "raw"] as const).map((mode) => (
             <button
@@ -137,8 +140,32 @@ export function FilterBar({
             </button>
           ))}
         </div>
-        {state.mode === "conditions" && (
-          <span className="text-muted-foreground">All of these must match.</span>
+        {state.mode === "raw" ? (
+          <div className="flex min-w-60 flex-1 items-center gap-2">
+            <span className="font-mono text-muted-foreground">WHERE</span>
+            <Input
+              value={state.rawText}
+              onChange={(e) => edit({ ...state, rawText: e.target.value })}
+              placeholder={"status = 'active' AND balance > 100"}
+              aria-label="WHERE condition"
+              spellCheck={false}
+              autoComplete="off"
+              className="h-7 flex-1 font-mono text-xs"
+            />
+          </div>
+        ) : (
+          first && (
+            <ConditionRow
+              className="min-w-[29rem] flex-1"
+              draft={first}
+              columns={columns}
+              onColumn={(column) => edit(updateDraft(state, first.id, { column }))}
+              onOperator={(op) => edit(changeOperator(state, first.id, op))}
+              onValues={(values) => edit(updateDraft(state, first.id, { values }))}
+              onAdd={() => edit(addDraftAfter(state, first.id, firstColumn))}
+              onRemove={() => edit(removeDraft(state, first.id, firstColumn))}
+            />
+          )
         )}
         <div className="ml-auto flex items-center gap-1">
           <Button size="xs" variant={dirty ? "default" : "outline"} onClick={submit}>
@@ -153,32 +180,23 @@ export function FilterBar({
         </div>
       </div>
 
-      {state.mode === "raw" ? (
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-muted-foreground">WHERE</span>
-          <Input
-            value={state.rawText}
-            onChange={(e) => edit({ ...state, rawText: e.target.value })}
-            placeholder={"status = 'active' AND balance > 100"}
-            aria-label="WHERE condition"
-            spellCheck={false}
-            autoComplete="off"
-            className="h-7 flex-1 font-mono text-xs"
-          />
-        </div>
-      ) : (
-        state.drafts.map((draft) => (
-          <ConditionRow
-            key={draft.id}
-            draft={draft}
-            columns={columns}
-            onColumn={(column) => edit(updateDraft(state, draft.id, { column }))}
-            onOperator={(op) => edit(changeOperator(state, draft.id, op))}
-            onValues={(values) => edit(updateDraft(state, draft.id, { values }))}
-            onAdd={() => edit(addDraftAfter(state, draft.id, firstColumn))}
-            onRemove={() => edit(removeDraft(state, draft.id, firstColumn))}
-          />
-        ))
+      {/* More conditions go below the first. */}
+      {state.mode === "conditions" && rest.length > 0 && (
+        <>
+          <span className="text-muted-foreground">All of these must match.</span>
+          {rest.map((draft) => (
+            <ConditionRow
+              key={draft.id}
+              draft={draft}
+              columns={columns}
+              onColumn={(column) => edit(updateDraft(state, draft.id, { column }))}
+              onOperator={(op) => edit(changeOperator(state, draft.id, op))}
+              onValues={(values) => edit(updateDraft(state, draft.id, { values }))}
+              onAdd={() => edit(addDraftAfter(state, draft.id, firstColumn))}
+              onRemove={() => edit(removeDraft(state, draft.id, firstColumn))}
+            />
+          ))}
+        </>
       )}
 
       {error && (
@@ -191,6 +209,7 @@ export function FilterBar({
 }
 
 interface ConditionRowProps {
+  className?: string;
   draft: FilterDraft;
   columns: FilterColumn[];
   onColumn: (column: string) => void;
@@ -201,6 +220,7 @@ interface ConditionRowProps {
 }
 
 function ConditionRow({
+  className,
   draft,
   columns,
   onColumn,
@@ -219,9 +239,9 @@ function ConditionRow({
   };
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className={cn("flex items-center gap-1.5", className)}>
       <Select value={draft.column} onValueChange={onColumn}>
-        <SelectTrigger size="sm" className="w-44 shrink-0" aria-label="Column">
+        <SelectTrigger size="sm" className="w-36 shrink-0" aria-label="Column">
           <SelectValue placeholder="Column" />
         </SelectTrigger>
         <SelectContent>
@@ -234,7 +254,7 @@ function ConditionRow({
       </Select>
 
       <Select value={draft.op} onValueChange={(op) => onOperator(op as FilterDraft["op"])}>
-        <SelectTrigger size="sm" className="w-32 shrink-0" aria-label="Operator">
+        <SelectTrigger size="sm" className="w-28 shrink-0" aria-label="Operator">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
