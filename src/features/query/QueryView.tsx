@@ -42,7 +42,6 @@ import { errorMessage } from "@/lib/errors";
 import { lazyNamed } from "@/lib/lazyNamed";
 import { cn } from "@/lib/utils";
 import { commands } from "@/lib/ipc";
-import { useStatusStore } from "@/stores/status";
 import type { QueryTab } from "@/stores/tabs";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 
@@ -250,26 +249,6 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     return () => clearInterval(timer);
   }, [view.running]);
   const elapsed = view.running && view.startedAt ? (now - view.startedAt) / 1000 : 0;
-
-  // The status bar shows the size and time of the result in front.
-  const front = view.resultTab;
-  const shown =
-    front.kind === "result"
-      ? view.lastRun?.result.statements[front.index]
-      : front.kind === "pinned"
-        ? view.pinned.find((p) => p.id === front.id)
-        : undefined;
-  const shownMs =
-    front.kind === "plan" ? (view.plan?.run.durationMs ?? null) : (shown?.durationMs ?? null);
-  const shownRows =
-    shown && "outcome" in shown && shown.outcome.kind === "rows" ? shown.outcome.rows.length : null;
-  useEffect(() => {
-    useStatusStore.getState().set({
-      rowCount: shownRows === null ? null : { count: shownRows, exact: true },
-      queryMs: shownMs,
-    });
-  }, [shownRows, shownMs]);
-  useEffect(() => () => useStatusStore.getState().clear(), []);
 
   // Drag the bar between the editor and the results: up and down, or left and right.
   const horizontal = view.layout === "right";

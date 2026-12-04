@@ -53,7 +53,6 @@ import { useShortcut } from "@/features/shortcuts/registry";
 import { commands } from "@/lib/ipc";
 import { lazyNamed } from "@/lib/lazyNamed";
 import { useLayoutStore } from "@/stores/layout";
-import { useStatusStore } from "@/stores/status";
 import type { TableTab } from "@/stores/tabs";
 
 const ExportDialog = lazyNamed(() => import("@/features/export/ExportDialog"), "ExportDialog");
@@ -96,13 +95,8 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
       ? { count: offset + page.rows.length, exact: true } // last page: now we know
       : estimateOf(count.data);
 
-  // The status bar shows the front tab's size and timing.
+  // How long the rows on this page took; the footer shows it.
   const queryMs = rows.data?.ms ?? null;
-  useEffect(() => {
-    if (queryMs === null) return;
-    useStatusStore.getState().set({ rowCount: total, queryMs });
-  }, [total?.count, total?.exact, queryMs]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => useStatusStore.getState().clear(), []);
 
   const onLayoutChange = useCallback((layout: ColumnLayout) => update({ layout }), [update]);
 
@@ -470,6 +464,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
           rowCount={page.rows.length}
           hasMore={page.hasMore}
           total={total}
+          queryMs={queryMs}
           columns={page.columns}
           layout={view.layout}
           onPage={(next) => update({ page: next })}

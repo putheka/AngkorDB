@@ -1,5 +1,4 @@
 import {
-  KeyboardIcon,
   ListFilterIcon,
   PanelLeftIcon,
   PanelRightIcon,
@@ -9,6 +8,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { AppMenu } from "@/components/layout/AppMenu";
 import { ConnectionTitle } from "@/components/layout/ConnectionTitle";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -21,7 +21,6 @@ import { TableModeSwitch } from "@/features/structure/TableModeSwitch";
 import { useLayoutStore } from "@/stores/layout";
 import { usePaletteStore } from "@/stores/palette";
 import { useSessionStore } from "@/stores/session";
-import { useShortcuts } from "@/stores/shortcuts";
 import { useTabsStore, type TableTab } from "@/stores/tabs";
 
 /** A button's words. They go away when the bar is narrow, so the icons still fit. */
@@ -137,7 +136,7 @@ function TableActions({ tab }: { tab: TableTab }) {
 
 /**
  * The window's top bar, in the overlay title bar: sidebar, the connection, a search box, the
- * actions of the tab in front, and the window's own settings. One place to look for what you
+ * actions of the tab in front, and the window's own menus. One place to look for what you
  * can do (ANG-78).
  */
 export function Toolbar() {
@@ -187,22 +186,8 @@ export function Toolbar() {
       )}
       <div className="ml-auto flex shrink-0 items-center gap-1">
         {tab?.kind === "table" && <TableActions tab={tab} />}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Keyboard shortcuts"
-              onClick={() => useShortcuts.getState().openDialog()}
-            >
-              <KeyboardIcon />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            Keyboard shortcuts (<Shortcut id="app.shortcuts" />)
-          </TooltipContent>
-        </Tooltip>
         <AppearanceMenu />
+        <AppMenu />
       </div>
     </header>
   );

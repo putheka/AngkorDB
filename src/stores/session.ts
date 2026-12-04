@@ -11,7 +11,6 @@ import { MAIN_WINDOW, windowLabel } from "@/lib/windowEvents";
 import { useBrowserStore } from "@/stores/browser";
 import { useCurrentDatabase } from "@/stores/currentDatabase";
 import { usePaletteStore } from "@/stores/palette";
-import { useStatusStore } from "@/stores/status";
 import { useTabsStore } from "@/stores/tabs";
 import { restoreWorkspace, saveWorkspaceNow } from "@/features/workspace/workspace";
 
@@ -66,7 +65,6 @@ export const useSessionStore = create<SessionState>()((set, get) => {
     if (!(await guardUnsaved(id, verb))) return false;
     // A switch is not "start over": the tabs come back when the connection does.
     await saveWorkspaceNow(id);
-    useStatusStore.getState().clear();
     usePaletteStore.getState().close();
     useTabsStore.getState().closeAll();
     useBrowserStore.getState().setSchema(null);

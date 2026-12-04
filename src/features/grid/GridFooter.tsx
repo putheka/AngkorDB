@@ -24,7 +24,7 @@ import {
 import type { ColumnLayout } from "@/features/grid/columns";
 import { ColumnsMenu } from "@/features/grid/ColumnsMenu";
 import { PAGE_SIZES } from "@/features/grid/tableViews";
-import { formatCompact } from "@/lib/format";
+import { formatCompact, formatDuration } from "@/lib/format";
 
 const number = new Intl.NumberFormat("en-US");
 
@@ -36,6 +36,8 @@ export interface GridFooterProps {
   hasMore: boolean;
   /** `exact: false` is the planner's guess. `null` while unknown. */
   total: { count: number; exact: boolean } | null;
+  /** How long the rows of this page took to load, in milliseconds. */
+  queryMs: number | null;
   columns: ResultColumn[];
   layout: ColumnLayout;
   onPage: (page: number) => void;
@@ -86,6 +88,11 @@ export function GridFooter(props: GridFooterProps) {
         >
           <ChevronRightIcon />
         </Button>
+        {props.queryMs !== null && (
+          <span className="text-muted-foreground tabular-nums">
+            {formatDuration(props.queryMs)}
+          </span>
+        )}
         {/* A guess can be made exact; with a filter there is no guess until someone counts. */}
         {((total && !total.exact) || (!total && hasMore)) && (
           <Button variant="ghost" size="xs" onClick={props.onCountExactly}>

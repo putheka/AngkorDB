@@ -1,6 +1,5 @@
 import { lazy, Suspense } from "react";
 
-import { StatusBar } from "@/components/layout/StatusBar";
 import { TabBar } from "@/components/layout/TabBar";
 import { Toolbar } from "@/components/layout/Toolbar";
 import { useTabShortcuts } from "@/features/tabs/useTabShortcuts";
@@ -47,7 +46,7 @@ const ShortcutsDialog = lazy(() =>
   import("@/features/shortcuts/ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })),
 );
 
-/** Window layout: title bar · (welcome screen | sidebar + tabs) · status bar. */
+/** Window layout: toolbar · (welcome screen | sidebar + tabs). */
 export function AppShell() {
   const activeId = useSessionStore((s) => s.activeConnectionId);
   const connected = activeId !== null;
@@ -170,7 +169,6 @@ export function AppShell() {
       <QuitConfirmDialog />
       <UpdateBanner />
       <FileDropZone />
-      <StatusBar />
     </div>
   );
 }
