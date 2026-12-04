@@ -36,6 +36,7 @@ import {
 import { SaveNoticeBar, StructurePendingBar } from "@/features/structure/edit/StructurePendingBar";
 import { StructurePreviewDialog } from "@/features/structure/edit/StructurePreviewDialog";
 import { UsingDialog } from "@/features/structure/edit/UsingDialog";
+import { InspectorFrame } from "@/features/grid/detail/InspectorFrame";
 import { InfoPanel } from "@/features/structure/InfoPanel";
 import {
   ConstraintsTable,
@@ -47,6 +48,7 @@ import { SECTION_LABELS, SECTIONS, type Section } from "@/features/structure/sec
 import { errorMessage } from "@/lib/errors";
 import { useShortcut } from "@/features/shortcuts/registry";
 import { commands } from "@/lib/ipc";
+import { useLayoutStore } from "@/stores/layout";
 import { cn } from "@/lib/utils";
 import type { TableTab } from "@/stores/tabs";
 
@@ -75,6 +77,10 @@ interface Props {
 /** How a table, view or materialized view is built: columns, indexes, constraints, triggers, info, DDL. */
 export function StructureView({ connectionId, tab, section, onSection }: Props) {
   const { schema, name: table } = tab;
+  // The details panel shows the table's info here, as it shows a row beside the rows.
+  const detailOpen = useLayoutStore((s) => s.detailOpen);
+  const toggleDetail = useLayoutStore((s) => s.toggleDetail);
+  useShortcut("table.detail", () => toggleDetail());
   // Under "schema" so that ⌘R (reload the schema) refreshes it too.
   const structure = useQuery({
     queryKey: ["schema", connectionId, "structure", schema, table],
@@ -208,107 +214,118 @@ export function StructureView({ connectionId, tab, section, onSection }: Props) 
     : undefined;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div role="tablist" aria-label="Structure" className="flex shrink-0 gap-1 border-b px-2 py-1">
-        {SECTIONS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={section === id}
-            onClick={() => onSection(id)}
-            className={cn(
-              "flex items-center rounded-md border px-2 py-0.5 text-xs",
-              section === id
-                ? "bg-accent text-accent-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {SECTION_LABELS[id]}
-            {number[id] !== undefined && (
-              <span className="ml-1.5 rounded-full bg-muted px-1.5 text-[10px] tabular-nums">
-                {number[id]}
-              </span>
-            )}
-          </button>
-        ))}
-        {safeMode === "read-only" && (
-          <span className="ml-auto self-center text-[11px] text-muted-foreground">
-            Read-only connection: the structure can be looked at, not changed.
-          </span>
+    <div className="flex h-full min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div
+          role="tablist"
+          aria-label="Structure"
+          className="flex shrink-0 gap-1 border-b px-2 py-1"
+        >
+          {SECTIONS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={section === id}
+              onClick={() => onSection(id)}
+              className={cn(
+                "flex items-center rounded-md border px-2 py-0.5 text-xs",
+                section === id
+                  ? "bg-accent text-accent-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {SECTION_LABELS[id]}
+              {number[id] !== undefined && (
+                <span className="ml-1.5 rounded-full bg-muted px-1.5 text-[10px] tabular-nums">
+                  {number[id]}
+                </span>
+              )}
+            </button>
+          ))}
+          {safeMode === "read-only" && (
+            <span className="ml-auto self-center text-[11px] text-muted-foreground">
+              Read-only connection: the structure can be looked at, not changed.
+            </span>
+          )}
+        </div>
+
+        {notice && (
+          <SaveNoticeBar
+            notice={notice}
+            onDismiss={() => useStructureEditStore.getState().setNotice(tab.id, null)}
+          />
+        )}
+        {staged > 0 && (
+          <StructurePendingBar
+            summary={describeEdits(edits)}
+            problems={found}
+            saving={saving}
+            error={error}
+            onPreview={() => setPreviewOpen(true)}
+            onSave={() => void save()}
+            onDiscard={() => {
+              useStructureEditStore.getState().discard(tab.id);
+              setError(null);
+            }}
+          />
+        )}
+
+        <div className="min-h-0 flex-1 overflow-auto">
+          {section === "columns" && <ColumnsTable structure={data} editing={columnsEditing} />}
+          {section === "indexes" && <IndexesTable structure={data} editing={objectsEditing} />}
+          {section === "constraints" && (
+            <ConstraintsTable structure={data} editing={objectsEditing} />
+          )}
+          {section === "triggers" && <TriggersTable structure={data} />}
+          {section === "info" && <InfoPanel structure={data} />}
+          {section === "ddl" && <DdlPanel structure={data} />}
+        </div>
+
+        {dialog?.kind === "using" && (
+          <UsingDialog
+            column={dialog.column.name}
+            from={dialog.column.typeName}
+            to={dialog.to}
+            onCancel={() => setDialog(null)}
+            onConfirm={(using) => {
+              stage((e) => editColumn(e, dialog.column, { typeName: dialog.to, using }));
+              setDialog(null);
+            }}
+          />
+        )}
+        {dialog?.kind === "index" && (
+          <IndexDialog
+            columnNames={columnNames}
+            onAdd={(index) => stage((e) => addNewIndex(e, index))}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog?.kind === "constraint" && (
+          <ConstraintDialog
+            connectionId={connectionId}
+            schema={schema}
+            columnNames={columnNames}
+            onAdd={(constraint) => stage((e) => addNewConstraint(e, constraint))}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {previewOpen && (
+          <StructurePreviewDialog
+            connectionId={connectionId}
+            schema={schema}
+            table={table}
+            changes={changes}
+            saving={saving}
+            onSave={() => void save()}
+            onClose={() => setPreviewOpen(false)}
+          />
         )}
       </div>
-
-      {notice && (
-        <SaveNoticeBar
-          notice={notice}
-          onDismiss={() => useStructureEditStore.getState().setNotice(tab.id, null)}
-        />
-      )}
-      {staged > 0 && (
-        <StructurePendingBar
-          summary={describeEdits(edits)}
-          problems={found}
-          saving={saving}
-          error={error}
-          onPreview={() => setPreviewOpen(true)}
-          onSave={() => void save()}
-          onDiscard={() => {
-            useStructureEditStore.getState().discard(tab.id);
-            setError(null);
-          }}
-        />
-      )}
-
-      <div className="min-h-0 flex-1 overflow-auto">
-        {section === "columns" && <ColumnsTable structure={data} editing={columnsEditing} />}
-        {section === "indexes" && <IndexesTable structure={data} editing={objectsEditing} />}
-        {section === "constraints" && (
-          <ConstraintsTable structure={data} editing={objectsEditing} />
-        )}
-        {section === "triggers" && <TriggersTable structure={data} />}
-        {section === "info" && <InfoPanel structure={data} />}
-        {section === "ddl" && <DdlPanel structure={data} />}
-      </div>
-
-      {dialog?.kind === "using" && (
-        <UsingDialog
-          column={dialog.column.name}
-          from={dialog.column.typeName}
-          to={dialog.to}
-          onCancel={() => setDialog(null)}
-          onConfirm={(using) => {
-            stage((e) => editColumn(e, dialog.column, { typeName: dialog.to, using }));
-            setDialog(null);
-          }}
-        />
-      )}
-      {dialog?.kind === "index" && (
-        <IndexDialog
-          columnNames={columnNames}
-          onAdd={(index) => stage((e) => addNewIndex(e, index))}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === "constraint" && (
-        <ConstraintDialog
-          connectionId={connectionId}
-          schema={schema}
-          columnNames={columnNames}
-          onAdd={(constraint) => stage((e) => addNewConstraint(e, constraint))}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {previewOpen && (
-        <StructurePreviewDialog
-          connectionId={connectionId}
-          schema={schema}
-          table={table}
-          changes={changes}
-          saving={saving}
-          onSave={() => void save()}
-          onClose={() => setPreviewOpen(false)}
-        />
+      {detailOpen && (
+        <InspectorFrame label="Table info" title="Table info" onClose={toggleDetail}>
+          <InfoPanel structure={data} compact />
+        </InspectorFrame>
       )}
     </div>
   );

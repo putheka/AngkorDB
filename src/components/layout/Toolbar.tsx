@@ -85,7 +85,6 @@ function TableActions({ tab }: { tab: TableTab }) {
   const detailOpen = useLayoutStore((s) => s.detailOpen);
   const canFilter = useIsAvailable("table.filter");
   const canAddRow = useIsAvailable("table.addRow");
-  const canDetail = useIsAvailable("table.detail");
   const canReload = view.mode === "data";
   const filters = appliedCount(view.filter);
   const filterOpen = canFilter && view.filter.open;
@@ -125,10 +124,9 @@ function TableActions({ tab }: { tab: TableTab }) {
         <RefreshCwIcon />
       </Action>
       <Action
-        label="Show the selected row as a form"
-        pressed={detailOpen && canDetail}
-        disabled={!canDetail}
-        onClick={() => runCommand("table.detail")}
+        label="Show the details panel: the selected row, or the table's info"
+        pressed={detailOpen}
+        onClick={() => useLayoutStore.getState().toggleDetail()}
       >
         <PanelRightIcon />
         <Label>Details</Label>

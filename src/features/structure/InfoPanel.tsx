@@ -27,11 +27,24 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Owner, size, estimated rows, partitioning and the rest of what the catalog says about the table. */
-export function InfoPanel({ structure }: { structure: TableStructure }) {
+export function InfoPanel({
+  structure,
+  compact = false,
+}: {
+  structure: TableStructure;
+  /** For the narrow panel beside the table: smaller labels, no maximum width. */
+  compact?: boolean;
+}) {
   const { info, kind } = structure;
   const isView = kind === "view";
   return (
-    <dl className="grid max-w-3xl grid-cols-[10rem_1fr] gap-x-4 gap-y-1.5 p-4 text-xs">
+    <dl
+      className={
+        compact
+          ? "grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1.5 overflow-y-auto p-3 text-xs"
+          : "grid max-w-3xl grid-cols-[10rem_1fr] gap-x-4 gap-y-1.5 p-4 text-xs"
+      }
+    >
       <Row label="Name">
         <span className="font-mono">
           {structure.schema}.{structure.name}

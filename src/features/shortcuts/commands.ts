@@ -135,7 +135,7 @@ export const COMMANDS: readonly CommandDef[] = [
   },
   {
     id: "table.detail",
-    title: "Show or hide the row details",
+    title: "Show or hide the details panel",
     group: "Tables",
     scope: "table",
     keys: ["Alt+Cmd+KeyD"],
