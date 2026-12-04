@@ -1,6 +1,6 @@
 [package]
 name = "angkordb"
-version = "0.2.1"
+version = "0.2.2"
 description = "AngkorDB — native macOS PostgreSQL client"
 authors = ["Bob"]
 license = "MIT"
