@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, Loader2Icon, SearchIcon, TriangleAlertIcon } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import type { ObjectKind, TableMatch, ValueSearchStatus } from "@/bindings";
 import { Button } from "@/components/ui/button";
@@ -136,6 +136,18 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
       setProblem(errorMessage(e));
     }
   }
+
+  // "Find this value everywhere" asked for a search on arrival: start it once. The flag is taken
+  // from the store (not from this render), so a second run of the effect can't start it again.
+  const autoStart = state.autoStart;
+  useEffect(() => {
+    if (!autoStart || !tabState(tabId).autoStart) return;
+    useSearchTabs.getState().update(tabId, { autoStart: false });
+    // Not in the effect itself: starting sets state, and an effect may only do that later.
+    setTimeout(() => void start(), 0);
+    // `start` reads the form of this render, which is the one `autoStart` came with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart]);
 
   const failed = searched?.state === "failed" ? searched.error : null;
   const shownError = problem ?? (failed ? failed.message : null);

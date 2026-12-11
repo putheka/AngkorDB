@@ -3,6 +3,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 
 import type { RowCount } from "@/bindings";
 import { Button } from "@/components/ui/button";
+import { findEverywhere } from "@/features/search/searchTabs";
 import type { ColumnLayout } from "@/features/grid/columns";
 import { DataGrid, type GridEditing, type RowTarget } from "@/features/grid/DataGrid";
 import { RowDetailPanel, type DetailRow } from "@/features/grid/detail/RowDetailPanel";
@@ -442,6 +443,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
             onFilterByValue={(column, value) =>
               update({ filter: withValueFilter(filter, column, value), page: 0 })
             }
+            onFindEverywhere={(value) => findEverywhere(tab.schema, value)}
             {...(editing ? { editing } : {})}
             onToggleDetail={toggleDetail}
             onActiveRowChange={setActiveRow}

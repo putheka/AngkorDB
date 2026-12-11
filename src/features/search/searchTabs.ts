@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 import { DEFAULT_FORM, type Retry, type SearchForm } from "@/features/search/searchModel";
 import { commands } from "@/lib/ipc";
-import { useTabsStore } from "@/stores/tabs";
+import { searchTabId, useTabsStore } from "@/stores/tabs";
 
 /** What one "Search everywhere" tab holds, so it is still there when another tab is in front. */
 export interface SearchTabState {
@@ -12,6 +12,8 @@ export interface SearchTabState {
   searchId: string | null;
   /** Tables searched again after they ran out of time. */
   retries: Retry[];
+  /** Set by "Find this value everywhere": the tab starts the search by itself, once. */
+  autoStart: boolean;
 }
 
 const FRESH: SearchTabState = {
@@ -19,6 +21,7 @@ const FRESH: SearchTabState = {
   connectionId: null,
   searchId: null,
   retries: [],
+  autoStart: false,
 };
 
 interface SearchTabsState {
@@ -61,3 +64,20 @@ useTabsStore.subscribe((state) => {
     byTab: Object.fromEntries(Object.entries(byTab).filter(([id]) => open.has(id))),
   });
 });
+
+/** Open the search tab of `schema`, or bring it forward. */
+export function openSearch(schema: string) {
+  useTabsStore.getState().openSearch(schema);
+}
+
+/**
+ * "Find this value everywhere": the schema's search tab with the value in the box, compared
+ * exactly (a cell is one whole value), started at once. A search that was running there stops.
+ */
+export function findEverywhere(schema: string, value: string) {
+  useSearchTabs.getState().update(searchTabId(schema), {
+    form: { ...DEFAULT_FORM, value, mode: "exact" },
+    autoStart: true,
+  });
+  openSearch(schema);
+}

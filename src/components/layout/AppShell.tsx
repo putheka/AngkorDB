@@ -28,6 +28,7 @@ import { TransactionDialog } from "@/features/query/TransactionDialog";
 import { useUnsavedSync } from "@/features/grid/editing/useUnsavedSync";
 import { WriteApprovalDialog } from "@/features/safety/WriteApprovalDialog";
 import { useLayoutStore } from "@/stores/layout";
+import { SearchShortcut } from "@/features/search/SearchShortcut";
 import { usePaletteStore } from "@/stores/palette";
 import { useSessionStore } from "@/stores/session";
 import { useShortcuts } from "@/stores/shortcuts";
@@ -132,6 +133,7 @@ export function AppShell() {
   return (
     <div className="flex h-full flex-col">
       <Toolbar />
+      {activeId && <SearchShortcut connectionId={activeId} />}
 
       <div className="flex min-h-0 flex-1">
         {/* Every connection open in this window; with one open, it is how to open another. */}

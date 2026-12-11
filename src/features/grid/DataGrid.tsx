@@ -137,6 +137,8 @@ export interface DataGridProps {
   onSortChange: (sort: SortSpec[]) => void;
   /** "Filter by this value" in the cell menu. `null` means the cell is NULL. Left out: no item. */
   onFilterByValue?: (column: string, value: string | null) => void;
+  /** "Find this value everywhere" in the cell menu: search the schema for it. Left out: no item. */
+  onFindEverywhere?: (value: string) => void;
   editing?: GridEditing;
   /** Space: show or hide the row detail panel. */
   onToggleDetail?: () => void;
@@ -188,6 +190,7 @@ export function DataGrid({
   sort,
   onSortChange,
   onFilterByValue,
+  onFindEverywhere,
   editing,
   onToggleDetail,
   onActiveRowChange,
@@ -879,6 +882,14 @@ export function DataGrid({
                 </ContextMenuItem>
                 <ContextMenuSeparator />
               </>
+            )}
+            {onFindEverywhere && !menuIsNew && (
+              <ContextMenuItem
+                disabled={(menuRow[menuColumn.index] ?? "").trim() === ""}
+                onSelect={() => onFindEverywhere((menuRow[menuColumn.index] ?? "").trim())}
+              >
+                Find this value everywhere
+              </ContextMenuItem>
             )}
             <ContextMenuItem
               onSelect={() => copyToClipboard(copyText(menuRow[menuColumn.index] ?? null))}

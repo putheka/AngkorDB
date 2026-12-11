@@ -36,6 +36,7 @@ import { useShortcuts } from "@/stores/shortcuts";
 import { useSessionStore } from "@/stores/session";
 import { useBackupDialog } from "@/stores/backupDialog";
 import { useImportDialog } from "@/stores/importDialog";
+import { openSearch } from "@/features/search/searchTabs";
 import { useTabsStore } from "@/stores/tabs";
 
 const NO_RECENTS: never[] = [];
@@ -274,6 +275,13 @@ function CommandResults({
             label: `Show the diagram of ${currentSchema}`,
             run: () => useTabsStore.getState().openDiagram(currentSchema),
           },
+          {
+            id: "search-everywhere",
+            group: "Commands" as const,
+            label: `Search everywhere in ${currentSchema}`,
+            shortcut: shortcutLabel("search.everywhere", overrides),
+            run: () => openSearch(currentSchema),
+          },
         ]
       : []),
     {
@@ -290,13 +298,16 @@ function CommandResults({
     },
     // Every command with a key that is open right now (a table's "Save changes" only while a
     // table is in front), under the name and keys of the shortcuts window.
-    ...COMMANDS.filter((c) => !c.hidden && isAvailable(c.id)).map((c): Entry => ({
-      id: `command:${c.id}`,
-      group: "Commands",
-      label: c.title,
-      shortcut: shortcutLabel(c.id, overrides),
-      run: () => void runCommand(c.id),
-    })),
+    // (Search everywhere has its own row above, named after the schema.)
+    ...COMMANDS.filter((c) => !c.hidden && c.id !== "search.everywhere" && isAvailable(c.id)).map(
+      (c): Entry => ({
+        id: `command:${c.id}`,
+        group: "Commands",
+        label: c.title,
+        shortcut: shortcutLabel(c.id, overrides),
+        run: () => void runCommand(c.id),
+      }),
+    ),
     ...(databases.data ?? []).map((d): Entry => ({
       id: `db:${d.name}`,
       group: "Databases",

@@ -55,6 +55,7 @@ import {
   useObjects,
 } from "@/features/sidebar/useSchema";
 import { errorMessage } from "@/lib/errors";
+import { openSearch } from "@/features/search/searchTabs";
 import { tableTabId, useTabsStore } from "@/stores/tabs";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 
@@ -270,6 +271,9 @@ export function ObjectTree({ connectionId }: { connectionId: string }) {
                 onSelect={() => schema && useTabsStore.getState().openDiagram(schema)}
               >
                 Show diagram
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!schema} onSelect={() => schema && openSearch(schema)}>
+                Search everywhere…
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setManage({ kind: "schema", mode: "create" })}>
                 New schema…

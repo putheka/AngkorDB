@@ -118,6 +118,14 @@ export const COMMANDS: readonly CommandDef[] = [
   { id: "file.backup", title: "Back up the database", group: "File", scope: "app", keys: [] },
   { id: "file.restore", title: "Restore a backup", group: "File", scope: "app", keys: [] },
   { id: "edit.find", title: "Find", group: "General", scope: "app", keys: ["Cmd+KeyF"] },
+  {
+    id: "search.everywhere",
+    title: "Search everywhere in the schema",
+    group: "General",
+    scope: "app",
+    // ⇧⌘F is "Format the SQL" in the editor, and an app command can't share a key with it.
+    keys: ["Alt+Cmd+KeyF"],
+  },
   ...(["csv", "json", "markdown", "insert", "update"] as const).map((format): CommandDef => ({
     id: `grid.copy.${format}`,
     title: `Copy rows as ${COPY_TITLES[format]}`,
