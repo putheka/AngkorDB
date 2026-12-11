@@ -215,3 +215,37 @@ export function layoutCards(cards: Card[], links: Link[]): Map<string, Point> {
   }
   return positions;
 }
+
+/** A card, the cards it is linked to, and the lines between them: what a click lights up. */
+export function related(links: Link[], id: string): { cards: Set<string>; links: Set<string> } {
+  const cards = new Set([id]);
+  const lit = new Set<string>();
+  for (const l of links) {
+    if (l.source === id || l.target === id) {
+      lit.add(l.id);
+      cards.add(l.source);
+      cards.add(l.target);
+    }
+  }
+  return { cards, links: lit };
+}
+
+/**
+ * Cards whose name contains `query`, case ignored: names that start with it first (shortest
+ * first), then the rest by name. Stubs match on `schema.name` too.
+ */
+export function findCards(cards: Card[], query: string, limit = 8): Card[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const label = (c: Card) => (c.kind === null ? `${c.schema}.${c.name}` : c.name).toLowerCase();
+  return cards
+    .filter((c) => label(c).includes(q))
+    .sort((a, b) => {
+      const pa = label(a).startsWith(q) ? 0 : 1;
+      const pb = label(b).startsWith(q) ? 0 : 1;
+      // Among names that start with the text, the shortest is the likeliest: "users" for "us".
+      const byLength = pa === 0 && pb === 0 ? label(a).length - label(b).length : 0;
+      return pa - pb || byLength || label(a).localeCompare(label(b));
+    })
+    .slice(0, limit);
+}

@@ -7,17 +7,30 @@ import {
   MiniMap,
   Panel,
   ReactFlow,
+  ReactFlowProvider,
   useNodesState,
+  useReactFlow,
   type Edge,
 } from "@xyflow/react";
-import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { RefreshCwIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
-import { buildDiagram, layoutCards } from "@/features/diagram/layout";
+import { useDiagramFocus } from "@/features/diagram/focus";
+import {
+  buildDiagram,
+  cardId,
+  findCards,
+  layoutCards,
+  related,
+  type Card,
+  type Link,
+} from "@/features/diagram/layout";
 import { TableCard, type TableNode } from "@/features/diagram/TableCard";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
+import { cn } from "@/lib/utils";
+import { useTabsStore } from "@/stores/tabs";
 
 const NODE_TYPES = { table: TableCard };
 const MANY = "angkordb-diagram-many";
@@ -95,7 +108,7 @@ export function DiagramView({ connectionId, schema }: { connectionId: string; sc
       label: undefined,
       data: { label: l.label },
     }));
-    return { nodes, edges };
+    return { cards, links, nodes, edges };
   }, [diagram.data]);
 
   if (diagram.isPending) {
@@ -118,52 +131,160 @@ export function DiagramView({ connectionId, schema }: { connectionId: string; sc
   return (
     <div className="angkordb-diagram relative h-full min-h-0">
       <Markers />
-      <Canvas
+      <ReactFlowProvider
         // A new reading of the schema starts from a fresh layout and a fitted view.
         key={`${connectionId}:${schema}:${diagram.dataUpdatedAt}`}
-        initialNodes={built.nodes}
-        edges={built.edges}
       >
-        {diagram.data?.truncated && (
-          <span className="flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
-            <TriangleAlertIcon className="size-3.5" />
-            Only the first {diagram.data.tables.length} tables are drawn
-          </span>
-        )}
-        <span className="rounded-md border bg-background px-2 py-1 text-xs text-muted-foreground">
-          {diagram.data?.tables.length} tables · {built.edges.length} links
-        </span>
-        <Button
-          variant="outline"
-          size="icon-sm"
-          aria-label="Read the schema again"
-          title="Read the schema again"
-          onClick={() => void diagram.refetch()}
+        <Canvas
+          schema={schema}
+          cards={built.cards}
+          links={built.links}
+          initialNodes={built.nodes}
+          edges={built.edges}
         >
-          <RefreshCwIcon className={diagram.isFetching ? "animate-spin" : undefined} />
-        </Button>
-      </Canvas>
+          {diagram.data?.truncated && (
+            <span className="flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+              <TriangleAlertIcon className="size-3.5" />
+              Only the first {diagram.data.tables.length} tables are drawn
+            </span>
+          )}
+          <span className="rounded-md border bg-background px-2 py-1 text-xs text-muted-foreground">
+            {diagram.data?.tables.length} tables · {built.edges.length} links
+          </span>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Read the schema again"
+            title="Read the schema again"
+            onClick={() => void diagram.refetch()}
+          >
+            <RefreshCwIcon className={diagram.isFetching ? "animate-spin" : undefined} />
+          </Button>
+        </Canvas>
+      </ReactFlowProvider>
     </div>
   );
 }
 
 /** The canvas of one reading of the schema; the cards can be dragged until the next one. */
 function Canvas({
+  schema,
+  cards,
+  links,
   initialNodes,
   edges,
   children,
 }: {
+  schema: string;
+  cards: Card[];
+  links: Link[];
   initialNodes: TableNode[];
   edges: Edge[];
   children: ReactNode;
 }) {
-  const [nodes, , onNodesChange] = useNodesState(initialNodes);
+  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const flow = useReactFlow<TableNode, Edge>();
+
+  const lit = useMemo(() => (chosen ? related(links, chosen) : null), [chosen, links]);
+  const shownNodes = useMemo(
+    () =>
+      lit
+        ? nodes.map((n) => ({
+            ...n,
+            selected: n.id === chosen,
+            style: { ...n.style, opacity: lit.cards.has(n.id) ? 1 : 0.25 },
+          }))
+        : nodes,
+    [nodes, lit, chosen],
+  );
+  const shownEdges = useMemo(
+    () =>
+      lit
+        ? edges.map((e) =>
+            lit.links.has(e.id)
+              ? { ...e, zIndex: 1, style: { stroke: "var(--foreground)", strokeWidth: 2 } }
+              : { ...e, style: { opacity: 0.15 } },
+          )
+        : edges,
+    [edges, lit],
+  );
+
+  /** Select a card and bring it to the middle of the view. */
+  const focus = useCallback(
+    (id: string) => {
+      const node = flow.getNode(id);
+      if (!node) return;
+      setChosen(id);
+      setNodes((all) => all.map((n) => ({ ...n, selected: n.id === id })));
+      const width = node.width ?? 0;
+      const height = node.height ?? 0;
+      void flow.setCenter(
+        node.position.x + width / 2,
+        node.position.y + Math.min(height, 400) / 2,
+        {
+          zoom: Math.max(flow.getZoom(), 0.9),
+          duration: 300,
+        },
+      );
+    },
+    [flow, setNodes],
+  );
+
+  // "Show in diagram": when the canvas is first ready, and whenever it is asked again while open.
+  // The request is kept until a mounted canvas has the card, so a mount that React throws away
+  // (or a canvas still without its nodes) doesn't use it up.
+  const ready = useRef(false);
+  const mounted = useRef(false);
+  const takeFocus = useCallback(() => {
+    const pending = useDiagramFocus.getState().pending;
+    if (!ready.current || !mounted.current || pending?.schema !== schema) return;
+    const id = cardId(schema, pending.table);
+    if (!flow.getNode(id)) return;
+    useDiagramFocus.setState({ pending: null });
+    focus(id);
+  }, [schema, flow, focus]);
+  useEffect(() => {
+    mounted.current = true;
+    const stop = useDiagramFocus.subscribe(takeFocus);
+    const frame = requestAnimationFrame(takeFocus);
+    return () => {
+      mounted.current = false;
+      stop();
+      cancelAnimationFrame(frame);
+    };
+  }, [takeFocus]);
+
+  const open = (id: string) => {
+    const card = cards.find((c) => c.id === id);
+    if (!card) return;
+    // A stub is the other end of a foreign key, so it is a table.
+    useTabsStore
+      .getState()
+      .openTable({ schema: card.schema, name: card.name, kind: card.kind ?? "table" }, true);
+  };
+
   return (
     <ReactFlow
-      nodes={nodes}
-      edges={edges}
+      nodes={shownNodes}
+      edges={shownEdges}
       nodeTypes={NODE_TYPES}
       onNodesChange={onNodesChange}
+      onInit={() => {
+        ready.current = true;
+        // After the first fit, so the centering isn't undone by it.
+        requestAnimationFrame(takeFocus);
+      }}
+      onNodeClick={(_, node) => setChosen(node.id)}
+      onNodeDoubleClick={(_, node) => open(node.id)}
+      onPaneClick={() => setChosen(null)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && chosen) {
+          e.stopPropagation();
+          setChosen(null);
+          setNodes((all) => all.map((n) => ({ ...n, selected: false })));
+        }
+      }}
       nodesConnectable={false}
       edgesFocusable={false}
       fitView
@@ -177,10 +298,87 @@ function Canvas({
       <Background gap={20} size={1} />
       <Controls showInteractive={false} position="bottom-left" />
       <MiniMap pannable zoomable position="bottom-right" />
+      <Panel position="top-left">
+        <FindTable cards={cards} onPick={focus} />
+      </Panel>
       <Panel position="top-right" className="flex items-center gap-2">
         {children}
       </Panel>
     </ReactFlow>
+  );
+}
+
+/** A box that finds a table by name; Enter (or a click) centers on it. */
+function FindTable({ cards, onPick }: { cards: Card[]; onPick: (id: string) => void }) {
+  const [text, setText] = useState("");
+  const [cursor, setCursor] = useState(0);
+  const found = useMemo(() => findCards(cards, text), [cards, text]);
+  const pick = (card: Card | undefined) => {
+    if (!card) return;
+    onPick(card.id);
+    setText("");
+  };
+
+  return (
+    <div className="relative w-56">
+      <label className="flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs shadow-sm focus-within:ring-2 focus-within:ring-ring/50">
+        <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <input
+          aria-label="Find a table in the diagram"
+          placeholder="Find a table"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setCursor(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setCursor((c) => Math.min(c + 1, found.length - 1));
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setCursor((c) => Math.max(c - 1, 0));
+            } else if (e.key === "Enter") {
+              e.preventDefault();
+              pick(found[cursor]);
+            } else if (e.key === "Escape" && text) {
+              e.stopPropagation();
+              setText("");
+            }
+          }}
+          className="min-w-0 flex-1 bg-transparent outline-none"
+        />
+      </label>
+      {text.trim() && (
+        <ul
+          role="listbox"
+          aria-label="Tables found"
+          className="absolute inset-x-0 top-full mt-1 overflow-hidden rounded-md border bg-popover text-xs text-popover-foreground shadow-md"
+        >
+          {found.length === 0 && (
+            <li className="px-2 py-1.5 text-muted-foreground">No table found</li>
+          )}
+          {found.map((card, i) => (
+            <li
+              key={card.id}
+              role="option"
+              aria-selected={i === cursor}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                pick(card);
+              }}
+              onMouseEnter={() => setCursor(i)}
+              className={cn(
+                "cursor-default truncate px-2 py-1.5",
+                i === cursor && "bg-accent text-accent-foreground",
+              )}
+            >
+              {card.kind === null ? `${card.schema}.${card.name}` : card.name}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

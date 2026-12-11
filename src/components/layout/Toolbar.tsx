@@ -6,6 +6,7 @@ import {
   HistoryIcon,
   ListFilterIcon,
   ListVideoIcon,
+  NetworkIcon,
   PanelBottomIcon,
   PanelLeftIcon,
   PanelRightIcon,
@@ -40,6 +41,7 @@ import { useQueryView } from "@/features/query/queryViews";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { runCommand, useIsAvailable } from "@/features/shortcuts/registry";
 import { TableModeSwitch } from "@/features/structure/TableModeSwitch";
+import { showInDiagram } from "@/features/diagram/focus";
 import { cn } from "@/lib/utils";
 import { useLayoutStore } from "@/stores/layout";
 import { usePaletteStore } from "@/stores/palette";
@@ -158,6 +160,12 @@ function TableActions({ tab }: { tab: TableTab }) {
       >
         <PanelRightIcon />
         <Label>Details</Label>
+      </Action>
+      <Action
+        label="Show this table in the schema's diagram"
+        onClick={() => showInDiagram(tab.schema, tab.name)}
+      >
+        <NetworkIcon />
       </Action>
     </>
   );

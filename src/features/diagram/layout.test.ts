@@ -4,7 +4,15 @@ import { test } from "node:test";
 
 import type { SchemaDiagram } from "@/bindings";
 
-import { MAX_ROWS, buildDiagram, inHandle, layoutCards, outHandle } from "./layout.ts";
+import {
+  MAX_ROWS,
+  buildDiagram,
+  findCards,
+  inHandle,
+  layoutCards,
+  outHandle,
+  related,
+} from "./layout.ts";
 
 const col = (name: string, primaryKey = false) => ({
   name,
@@ -150,4 +158,48 @@ test("a self-reference and a schema without keys still lay out", () => {
   const at = layoutCards(cards, links);
   const xs = cards.map((c) => `${at.get(c.id)?.x},${at.get(c.id)?.y}`);
   assert.equal(new Set(xs).size, 3, "each card has its own place");
+});
+
+test("a click lights up the card, its neighbours and the lines between them", () => {
+  const { links } = buildDiagram(SHOP);
+  const lit = related(links, "public.orders");
+  assert.deepEqual([...lit.cards].sort(), ["billing.invoices", "public.orders", "public.users"]);
+  assert.equal(lit.links.size, 2);
+  const alone = related(links, "public.notes");
+  assert.deepEqual([...alone.cards], ["public.notes"]);
+  assert.equal(alone.links.size, 0);
+});
+
+test("search finds names that start with the text first, and stubs by schema", () => {
+  const { cards } = buildDiagram(SHOP);
+  assert.deepEqual(
+    findCards(cards, "ORD").map((c) => c.name),
+    ["orders"],
+  );
+  // No name starts with "s", so all four come by name (a stub by `schema.name`).
+  assert.deepEqual(
+    findCards(cards, "s").map((c) => c.id),
+    ["billing.invoices", "public.notes", "public.orders", "public.users"],
+  );
+  assert.deepEqual(
+    findCards(cards, "o").map((c) => c.id),
+    ["public.orders", "billing.invoices", "public.notes"],
+  );
+  assert.deepEqual(
+    findCards(cards, "billing.inv").map((c) => c.id),
+    ["billing.invoices"],
+  );
+  assert.deepEqual(findCards(cards, "   "), []);
+  const named = buildDiagram({
+    ...SHOP,
+    tables: [
+      { name: "user_order_totals", kind: "view", columns: [] },
+      { name: "users", kind: "table", columns: [] },
+    ],
+    foreignKeys: [],
+  }).cards;
+  assert.deepEqual(
+    findCards(named, "us").map((c) => c.name),
+    ["users", "user_order_totals"],
+  );
 });

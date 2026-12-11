@@ -9,6 +9,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { showInDiagram } from "@/features/diagram/focus";
 import { Highlighted } from "@/features/sidebar/Highlighted";
 import { OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import { isOpenable, type TreeRow } from "@/features/sidebar/treeRows";
@@ -110,6 +111,11 @@ export function ObjectRow({
       <ContextMenuContent>
         {openable && <ContextMenuItem onSelect={onPin}>Open in new tab</ContextMenuItem>}
         {openable && <ContextMenuItem onSelect={onStructure}>Open structure</ContextMenuItem>}
+        {openable && (
+          <ContextMenuItem onSelect={() => showInDiagram(object.schema, object.name)}>
+            Show in diagram
+          </ContextMenuItem>
+        )}
         {DEFINED.includes(object.kind) && (
           <ContextMenuItem onSelect={onDefinition}>
             {object.kind === "function" || object.kind === "procedure"
