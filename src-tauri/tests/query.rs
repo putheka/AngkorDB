@@ -4,10 +4,10 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use angkordb_lib::db::query::{MAX_ROWS, run_script};
+use angkordb_lib::db::query::{MAX_ROWS, finish_transaction, run_script, tab_transaction};
 use angkordb_lib::db::session::Session;
 use angkordb_lib::models::connection::SafeMode;
-use angkordb_lib::models::query::{QueryRun, StatementOutcome};
+use angkordb_lib::models::query::{QueryRun, StatementOutcome, TxState};
 use common::{DEV_PASSWORD, dev_config, open_or_skip};
 
 type Cells = Vec<Vec<Option<String>>>;
@@ -597,4 +597,166 @@ async fn a_dead_tab_connection_is_replaced_on_the_next_run() {
 
     let again = run(&session, "dies", "SELECT 'back'").await;
     assert_eq!(rows_of(&again, 0), &vec![vec![cell("back")]]);
+}
+
+// ---- Transactions (ANG-86) -------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_plain_statement_leaves_no_transaction() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let result = run(&session, "tx-plain", "SELECT 1; SELECT 2").await;
+    assert_eq!(result.transaction.state, TxState::Idle);
+    assert!(!result.transaction.lost);
+    session.close().await;
+}
+
+#[tokio::test]
+async fn begin_opens_a_transaction_that_commit_and_rollback_end() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let tab = "tx-begin";
+    assert_eq!(
+        run(&session, tab, "BEGIN").await.transaction.state,
+        TxState::Open
+    );
+    // It stays open across runs, whatever runs in it.
+    assert_eq!(
+        run(&session, tab, "SELECT 1").await.transaction.state,
+        TxState::Open
+    );
+    assert_eq!(
+        run(&session, tab, "COMMIT").await.transaction.state,
+        TxState::Idle
+    );
+
+    assert_eq!(
+        run(&session, tab, "START TRANSACTION; SELECT 1")
+            .await
+            .transaction
+            .state,
+        TxState::Open
+    );
+    assert_eq!(
+        run(&session, tab, "ROLLBACK").await.transaction.state,
+        TxState::Idle
+    );
+    // A script that opens one and closes it ends outside it.
+    assert_eq!(
+        run(&session, tab, "BEGIN; SELECT 1; COMMIT")
+            .await
+            .transaction
+            .state,
+        TxState::Idle
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn an_error_inside_a_transaction_fails_it_until_rollback() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let tab = "tx-failed";
+    let failed = run(&session, tab, "BEGIN; SELECT 1/0; SELECT 2").await;
+    assert_eq!(
+        failed.statements.len(),
+        3 - 1,
+        "the script stops at the error"
+    );
+    assert_eq!(failed.transaction.state, TxState::Failed);
+    // Nothing runs now, and it still says so.
+    assert_eq!(
+        run(&session, tab, "SELECT 1").await.transaction.state,
+        TxState::Failed
+    );
+    let ended = finish_transaction(&session, tab, false).await.unwrap();
+    assert_eq!(ended.state, TxState::Idle);
+    assert_eq!(
+        run(&session, tab, "SELECT 1").await.transaction.state,
+        TxState::Idle
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn an_error_outside_a_transaction_is_not_one() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let result = run(&session, "tx-error", "SELECT 1/0").await;
+    assert!(matches!(
+        result.statements[0].outcome,
+        StatementOutcome::Error { .. }
+    ));
+    assert_eq!(result.transaction.state, TxState::Idle);
+    session.close().await;
+}
+
+#[tokio::test]
+async fn commit_keeps_the_changes_and_rollback_throws_them_away() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let tab = "tx-data";
+    run(
+        &session,
+        tab,
+        "DROP TABLE IF EXISTS pg_temp.tx_demo; CREATE TEMP TABLE tx_demo (n int)",
+    )
+    .await;
+
+    run(&session, tab, "BEGIN; INSERT INTO tx_demo VALUES (1)").await;
+    let ended = finish_transaction(&session, tab, true).await.unwrap();
+    assert_eq!(ended.state, TxState::Idle);
+
+    run(&session, tab, "BEGIN; INSERT INTO tx_demo VALUES (2)").await;
+    let ended = finish_transaction(&session, tab, false).await.unwrap();
+    assert_eq!(ended.state, TxState::Idle);
+
+    let counted = run(&session, tab, "SELECT count(*)::text FROM tx_demo").await;
+    assert_eq!(rows_of(&counted, 0), &vec![vec![cell("1")]]);
+    session.close().await;
+}
+
+#[tokio::test]
+async fn tab_transaction_reports_without_running_anything() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let tab = "tx-ask";
+    assert_eq!(
+        tab_transaction(&session, tab).await.unwrap().state,
+        TxState::Idle
+    );
+    run(&session, tab, "BEGIN").await;
+    assert_eq!(
+        tab_transaction(&session, tab).await.unwrap().state,
+        TxState::Open
+    );
+    // Asking is not running: still open, still the same one.
+    assert_eq!(
+        tab_transaction(&session, tab).await.unwrap().state,
+        TxState::Open
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn tabs_have_transactions_of_their_own() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    run(&session, "tx-a", "BEGIN").await;
+    assert_eq!(
+        run(&session, "tx-b", "SELECT 1").await.transaction.state,
+        TxState::Idle
+    );
+    assert_eq!(
+        tab_transaction(&session, "tx-a").await.unwrap().state,
+        TxState::Open
+    );
+    session.close().await;
 }

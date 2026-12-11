@@ -5,7 +5,7 @@ use tauri::State;
 use crate::db::{explain, query, script};
 use crate::error::AppResult;
 use crate::models::explain::ExplainRun;
-use crate::models::query::{QueryRun, StatementOutcome, TextRange};
+use crate::models::query::{QueryRun, StatementOutcome, TextRange, TransactionStatus};
 use crate::state::AppState;
 use crate::storage::history;
 
@@ -75,6 +75,43 @@ pub async fn cancel_query(
 ) -> AppResult<bool> {
     let session = state.session(&connection_id).await?;
     session.cancel_tab(&tab_id).await
+}
+
+/// `COMMIT` the transaction the tab has open, and say where it stands after.
+#[tauri::command]
+#[specta::specta]
+pub async fn commit_query_tab(
+    state: State<'_, AppState>,
+    connection_id: String,
+    tab_id: String,
+) -> AppResult<TransactionStatus> {
+    let session = state.session(&connection_id).await?;
+    query::finish_transaction(&session, &tab_id, true).await
+}
+
+/// `ROLLBACK` the transaction the tab has open (the only way out of a failed one).
+#[tauri::command]
+#[specta::specta]
+pub async fn rollback_query_tab(
+    state: State<'_, AppState>,
+    connection_id: String,
+    tab_id: String,
+) -> AppResult<TransactionStatus> {
+    let session = state.session(&connection_id).await?;
+    query::finish_transaction(&session, &tab_id, false).await
+}
+
+/// Where the tab's transaction stands, without running anything: to look again after a
+/// `COMMIT` that failed.
+#[tauri::command]
+#[specta::specta]
+pub async fn query_tab_transaction(
+    state: State<'_, AppState>,
+    connection_id: String,
+    tab_id: String,
+) -> AppResult<TransactionStatus> {
+    let session = state.session(&connection_id).await?;
+    query::tab_transaction(&session, &tab_id).await
 }
 
 /// Close the tab's connection. Nothing to do if the connection is already gone.

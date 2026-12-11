@@ -8,7 +8,9 @@ mod common;
 use std::time::{Duration, Instant};
 
 use angkordb_lib::db::config::pg_config;
+use angkordb_lib::db::query::run_script;
 use angkordb_lib::db::session::Session;
+use angkordb_lib::models::query::TxState;
 use common::{DEV_PASSWORD, dev_config, open_or_skip};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
@@ -140,6 +142,43 @@ async fn a_query_tab_gets_a_new_connection_too() {
     // A tab that is fine keeps its connection.
     let third = session.tab_client("tab").await.unwrap();
     assert!(std::sync::Arc::ptr_eq(&second, &third));
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_transaction_lost_to_a_new_connection_is_reported_once() {
+    let proxy = Proxy::start().await;
+    let Some(session) = through(&proxy).await else {
+        return;
+    };
+    session.set_idle_check(Duration::ZERO);
+    let begun = run_script(&session, "tab", "BEGIN").await.unwrap();
+    assert_eq!(begun.transaction.state, TxState::Open);
+    assert!(!begun.transaction.lost);
+
+    proxy.freeze();
+    // The tab's connection is replaced; what it had open went with it.
+    let after = run_script(&session, "tab", "SELECT 1").await.unwrap();
+    assert_eq!(after.transaction.state, TxState::Idle);
+    assert!(after.transaction.lost, "the lost transaction was not said");
+
+    // Said once: the run after it is an ordinary one.
+    let next = run_script(&session, "tab", "SELECT 2").await.unwrap();
+    assert!(!next.transaction.lost);
+    session.close().await;
+}
+
+#[tokio::test]
+async fn replacing_a_connection_with_no_transaction_says_nothing() {
+    let proxy = Proxy::start().await;
+    let Some(session) = through(&proxy).await else {
+        return;
+    };
+    session.set_idle_check(Duration::ZERO);
+    run_script(&session, "tab", "SELECT 1").await.unwrap();
+    proxy.freeze();
+    let after = run_script(&session, "tab", "SELECT 2").await.unwrap();
+    assert!(!after.transaction.lost);
     session.close().await;
 }
 

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -15,7 +15,7 @@ use crate::db::tls::TlsOptions;
 use crate::db::{config, tls};
 use crate::error::{AppError, AppResult};
 use crate::models::connection::{ConnectionConfig, ConnectionInfo};
-use crate::models::query::{MAX_NOTICES, Notice};
+use crate::models::query::{MAX_NOTICES, Notice, TxState};
 
 /// Pooled connections for introspection, grid fetches and `apply_changes` (ANG-8 D3).
 const META_POOL_SIZE: usize = 3;
@@ -84,6 +84,10 @@ pub struct Session {
     health: Arc<Health>,
     /// What each tab's server connection has said (`RAISE NOTICE`, …) since it was last read.
     notices: std::sync::Mutex<HashMap<String, Arc<std::sync::Mutex<Vec<Notice>>>>>,
+    /// What each tab's transaction was the last time it was looked at.
+    transactions: std::sync::Mutex<HashMap<String, TxState>>,
+    /// Tabs whose connection was replaced while a transaction was open, not yet reported.
+    lost_transactions: std::sync::Mutex<HashSet<String>>,
     /// The SSH tunnel the connections go through, if the connection has one. Shared with the
     /// sessions made by `switch_database`; the tunnel closes when the last of them goes.
     tunnel: std::sync::Mutex<Option<Arc<SshTunnel>>>,
@@ -214,6 +218,8 @@ impl Session {
             health,
             tabs: Mutex::new(HashMap::new()),
             notices: std::sync::Mutex::new(HashMap::new()),
+            transactions: std::sync::Mutex::new(HashMap::new()),
+            lost_transactions: std::sync::Mutex::new(HashSet::new()),
             tunnel: std::sync::Mutex::new(tunnel),
         })
     }
@@ -266,6 +272,7 @@ impl Session {
             .await
             .get(tab_id)
             .map(|(client, used)| (Arc::clone(client), used.elapsed()));
+        let had_connection = known.is_some();
         if let Some((client, idle)) = known
             && !client.is_closed()
         {
@@ -278,6 +285,12 @@ impl Session {
             // Open, and not answering: the laptop slept, or the network changed. A new
             // connection is made below (what the old one had set up is gone with it).
             self.health.lost();
+        }
+
+        // A connection that was there is being replaced: whatever transaction it had open went
+        // with it, and the person should hear about it.
+        if had_connection {
+            self.transaction_lost(tab_id);
         }
 
         // Connect without holding the lock so other tabs aren't blocked.
@@ -330,11 +343,54 @@ impl Session {
             .unwrap_or_default()
     }
 
+    /// Remember what the tab's transaction is now.
+    pub fn set_transaction(&self, tab_id: &str, state: TxState) {
+        let mut known = self.transactions.lock().unwrap_or_else(|e| e.into_inner());
+        if state == TxState::Idle {
+            known.remove(tab_id);
+        } else {
+            known.insert(tab_id.to_owned(), state);
+        }
+    }
+
+    /// The tab's connection was replaced: if it was in a transaction, remember to say so.
+    fn transaction_lost(&self, tab_id: &str) {
+        let was_open = self
+            .transactions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(tab_id)
+            .is_some();
+        if was_open {
+            self.lost_transactions
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(tab_id.to_owned());
+        }
+    }
+
+    /// Was a transaction of this tab lost since the last call? Reads it once: the next call
+    /// says `false` again.
+    pub fn take_transaction_lost(&self, tab_id: &str) -> bool {
+        self.lost_transactions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(tab_id)
+    }
+
     /// Close a tab's dedicated connection (dropped once no query still holds it).
     pub async fn close_tab(&self, tab_id: &str) {
         if let Ok(mut notices) = self.notices.lock() {
             notices.remove(tab_id);
         }
+        self.transactions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(tab_id);
+        self.lost_transactions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(tab_id);
         self.tabs.lock().await.remove(tab_id);
     }
 

@@ -13,6 +13,7 @@
 use std::time::Instant;
 
 use futures_util::StreamExt;
+use tokio_postgres::error::SqlState;
 use tokio_postgres::{Client, SimpleQueryMessage};
 
 use crate::db::classify;
@@ -20,7 +21,9 @@ use crate::db::script::{self, Statement};
 use crate::db::session::Session;
 use crate::error::{AppError, AppErrorPayload, AppResult};
 use crate::models::connection::SafeMode;
-use crate::models::query::{QueryRun, StatementOutcome, StatementResult, TextRange};
+use crate::models::query::{
+    QueryRun, StatementOutcome, StatementResult, TextRange, TransactionStatus, TxState,
+};
 use crate::models::rows::ResultColumn;
 
 /// Rows kept per statement. More are not read: the query is cancelled, so a `SELECT *` on a
@@ -58,10 +61,71 @@ pub async fn run_script(session: &Session, tab_id: &str, sql: &str) -> AppResult
             break;
         }
     }
+    let transaction = transaction_status(session, tab_id, &client).await;
     Ok(QueryRun {
         statements,
         duration_ms: millis(started),
+        transaction,
     })
+}
+
+/// Is the connection inside a transaction block?
+///
+/// The client library doesn't hand over the server's "in transaction" flag, so the server is
+/// asked. `now()` is when the transaction began and `statement_timestamp()` when this statement
+/// did: they are the same for a statement of its own, and apart once a `BEGIN` came before. It
+/// has to be the simple protocol: the extended one starts the statement clock again for each
+/// of its messages, which makes every statement look like it is inside a transaction.
+async fn transaction_state(client: &Client) -> TxState {
+    match client
+        .simple_query("SELECT now() <> statement_timestamp()")
+        .await
+    {
+        Ok(messages) => {
+            let open = messages
+                .iter()
+                .any(|m| matches!(m, SimpleQueryMessage::Row(row) if row.get(0) == Some("t")));
+            if open { TxState::Open } else { TxState::Idle }
+        }
+        // After an error inside the transaction every statement is refused until a rollback.
+        Err(e) if e.code() == Some(&SqlState::IN_FAILED_SQL_TRANSACTION) => TxState::Failed,
+        // The connection is gone, and with it the transaction: the next run says so.
+        Err(_) => TxState::Idle,
+    }
+}
+
+/// The tab's transaction now, and whether one was lost since it was last asked: remembered for
+/// the next time the connection is replaced.
+async fn transaction_status(session: &Session, tab_id: &str, client: &Client) -> TransactionStatus {
+    let state = transaction_state(client).await;
+    session.set_transaction(tab_id, state);
+    TransactionStatus {
+        state,
+        lost: session.take_transaction_lost(tab_id),
+    }
+}
+
+/// Where the tab's transaction stands, without running anything.
+pub async fn tab_transaction(session: &Session, tab_id: &str) -> AppResult<TransactionStatus> {
+    let client = session.tab_client(tab_id).await?;
+    Ok(transaction_status(session, tab_id, &client).await)
+}
+
+/// End the tab's transaction with `COMMIT` or `ROLLBACK`. A failed `COMMIT` (a deferred
+/// constraint, say) is an error with the server's words; the transaction is over after it all
+/// the same, which `tab_transaction` then says.
+pub async fn finish_transaction(
+    session: &Session,
+    tab_id: &str,
+    commit: bool,
+) -> AppResult<TransactionStatus> {
+    let client = session.tab_client(tab_id).await?;
+    let ended = client
+        .batch_execute(if commit { "COMMIT" } else { "ROLLBACK" })
+        .await;
+    let status = transaction_status(session, tab_id, &client).await;
+    ended?;
+    Ok(status)
 }
 
 /// The result shown for a statement a read-only connection refuses to send.

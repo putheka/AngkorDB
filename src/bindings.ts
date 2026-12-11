@@ -261,6 +261,15 @@ export const commands = {
 	explainQuery: (connectionId: string, tabId: string, sql: string, analyze: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ExplainRun>("explain_query", { connectionId, tabId, sql, analyze }, options),
 	/**  Ask the server to stop what the tab is running. `false` if the tab has no connection yet. */
 	cancelQuery: (connectionId: string, tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_query", { connectionId, tabId }, options),
+	/**  `COMMIT` the transaction the tab has open, and say where it stands after. */
+	commitQueryTab: (connectionId: string, tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<TransactionStatus>("commit_query_tab", { connectionId, tabId }, options),
+	/**  `ROLLBACK` the transaction the tab has open (the only way out of a failed one). */
+	rollbackQueryTab: (connectionId: string, tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<TransactionStatus>("rollback_query_tab", { connectionId, tabId }, options),
+	/**
+	 *  Where the tab's transaction stands, without running anything: to look again after a
+	 *  `COMMIT` that failed.
+	 */
+	queryTabTransaction: (connectionId: string, tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<TransactionStatus>("query_tab_transaction", { connectionId, tabId }, options),
 	/**  Close the tab's connection. Nothing to do if the connection is already gone. */
 	closeQueryTab: (connectionId: string, tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_query_tab", { connectionId, tabId }, options),
 	/**
@@ -1185,6 +1194,8 @@ export type QueryExport = {
 export type QueryRun = {
 	statements: StatementResult[],
 	durationMs: number,
+	/**  Where the tab's transaction stands after the run. */
+	transaction: TransactionStatus,
 };
 
 export type RefAction = "noAction" | "restrict" | "cascade" | "setNull" | "setDefault";
@@ -1763,6 +1774,16 @@ export type ToolStatus = {
 	error: AppError | null,
 };
 
+/**  The tab's transaction, and whether one was lost since the last time it was asked about. */
+export type TransactionStatus = {
+	state: TxState,
+	/**
+	 *  The tab's connection was lost and replaced while a transaction was open on it. The
+	 *  server rolled that transaction back; whatever runs now is not part of it.
+	 */
+	lost: boolean,
+};
+
 export type TriggerInfo = {
 	name: string,
 	/**  `BEFORE`, `AFTER` or `INSTEAD OF`. */
@@ -1791,3 +1812,12 @@ export type TruncateTable = {
 	/**  Also empty the tables that have a foreign key to this one. */
 	cascade: boolean,
 };
+
+/**  Is the tab's connection inside a transaction block (`BEGIN` without a `COMMIT` yet)? */
+export type TxState = 
+/**  No transaction: each statement is saved as it runs. */
+"idle" | 
+/**  A transaction is open: nothing is saved until `COMMIT`, and it holds its locks. */
+"open" | 
+/**  A statement failed inside the transaction. Nothing runs until `ROLLBACK`. */
+"failed";

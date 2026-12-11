@@ -108,6 +108,31 @@ impl From<&tokio_postgres::error::DbError> for Notice {
 pub struct QueryRun {
     pub statements: Vec<StatementResult>,
     pub duration_ms: u32,
+    /// Where the tab's transaction stands after the run.
+    pub transaction: TransactionStatus,
+}
+
+/// Is the tab's connection inside a transaction block (`BEGIN` without a `COMMIT` yet)?
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TxState {
+    /// No transaction: each statement is saved as it runs.
+    #[default]
+    Idle,
+    /// A transaction is open: nothing is saved until `COMMIT`, and it holds its locks.
+    Open,
+    /// A statement failed inside the transaction. Nothing runs until `ROLLBACK`.
+    Failed,
+}
+
+/// The tab's transaction, and whether one was lost since the last time it was asked about.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TransactionStatus {
+    pub state: TxState,
+    /// The tab's connection was lost and replaced while a transaction was open on it. The
+    /// server rolled that transaction back; whatever runs now is not part of it.
+    pub lost: bool,
 }
 
 /// What a statement does, for the safe modes (ANG-25).

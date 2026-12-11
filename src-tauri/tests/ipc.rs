@@ -398,6 +398,18 @@ fn schema_commands_need_an_open_connection() {
             "cancel_query",
             json!({ "connectionId": "nope", "tabId": "query:1" }),
         ),
+        (
+            "commit_query_tab",
+            json!({ "connectionId": "nope", "tabId": "query:1" }),
+        ),
+        (
+            "rollback_query_tab",
+            json!({ "connectionId": "nope", "tabId": "query:1" }),
+        ),
+        (
+            "query_tab_transaction",
+            json!({ "connectionId": "nope", "tabId": "query:1" }),
+        ),
         ("database_options", json!({ "connectionId": "nope" })),
         ("list_activity", json!({ "connectionId": "nope" })),
         ("list_roles", json!({ "connectionId": "nope" })),
@@ -904,6 +916,59 @@ fn run_query_through_ipc() {
         .unwrap(),
         json!(false)
     );
+}
+
+#[test]
+fn transactions_of_a_query_tab_through_ipc() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let mut form = config("Dev", "localhost", 54329);
+    form["user"] = json!("angkor");
+    form["database"] = json!("angkordb_dev");
+    let saved = ipc
+        .call(
+            "save_connection",
+            json!({ "config": form, "password": { "kind": "set", "value": "angkor" } }),
+        )
+        .unwrap();
+    let id = saved["id"].as_str().unwrap();
+    ipc.call("connect_connection", json!({ "id": id })).unwrap();
+    let tab = json!({ "connectionId": id, "tabId": "tx:1" });
+    let run = |sql: &str| {
+        ipc.call(
+            "run_query",
+            json!({ "connectionId": id, "tabId": "tx:1", "sql": sql }),
+        )
+        .unwrap()
+    };
+
+    // The exact shape the toolbar reads.
+    assert_eq!(
+        run("SELECT 1")["transaction"],
+        json!({ "state": "idle", "lost": false })
+    );
+    assert_eq!(
+        run("BEGIN")["transaction"],
+        json!({ "state": "open", "lost": false })
+    );
+    assert_eq!(
+        ipc.call("query_tab_transaction", tab.clone()).unwrap(),
+        json!({ "state": "open", "lost": false })
+    );
+    assert_eq!(run("SELECT 1/0")["transaction"]["state"], json!("failed"));
+    assert_eq!(
+        ipc.call("rollback_query_tab", tab.clone()).unwrap(),
+        json!({ "state": "idle", "lost": false })
+    );
+
+    run("BEGIN");
+    assert_eq!(
+        ipc.call("commit_query_tab", tab.clone()).unwrap(),
+        json!({ "state": "idle", "lost": false })
+    );
+    ipc.call("close_query_tab", tab).unwrap();
 }
 
 #[test]

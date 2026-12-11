@@ -11,6 +11,8 @@ import type {
   StatementOutcome,
   StatementResult,
   TextRange,
+  TransactionStatus,
+  TxState,
 } from "@/bindings";
 import { recordHistory } from "@/dev/mockHistory";
 import { BIG_SCAN_PLAN, JOIN_PLAN, UPDATE_PLAN, planWithoutActuals } from "@/dev/planFixtures";
@@ -123,6 +125,32 @@ export function statementAt(sql: string, cursor: number): TextRange | null {
 
 const cancelled = new Set<string>();
 const knownTabs = new Set<string>();
+/** Each query tab's transaction, as the real server would keep it on the tab's connection. */
+const transactions = new Map<string, TxState>();
+
+const txOf = (tabId: string): TxState => transactions.get(tabId) ?? "idle";
+
+function setTx(tabId: string, state: TxState): void {
+  if (state === "idle") transactions.delete(tabId);
+  else transactions.set(tabId, state);
+}
+
+/** What a statement does to the tab's transaction, given that it ran without an error. */
+function afterStatement(tabId: string, command: string): void {
+  if (command === "BEGIN" || command === "START") setTx(tabId, "open");
+  else if (command === "COMMIT" || command === "END" || command === "ROLLBACK")
+    setTx(tabId, "idle");
+}
+
+const abortedError = (offset: number): StatementOutcome => ({
+  kind: "error",
+  error: appError(
+    "POSTGRES",
+    "current transaction is aborted, commands ignored until end of transaction block",
+    { pgCode: "25P02" },
+  ),
+  offset,
+});
 
 const syntaxError = (word: string, offset: number): StatementOutcome => ({
   kind: "error",
@@ -188,6 +216,14 @@ async function execute(tabId: string, text: string, at: number): Promise<Stateme
       }
     }
 
+    if (/\b1\s*\/\s*0\b/.test(body)) {
+      return {
+        kind: "error",
+        error: appError("POSTGRES", "division by zero", { pgCode: "22012" }),
+        offset: null,
+      };
+    }
+
     if (command === "SHOW") {
       return rowsOf([{ name: body.split(/\s+/)[1] ?? "setting", typeOid: 25 }], [["mock"]]);
     }
@@ -206,7 +242,9 @@ async function execute(tabId: string, text: string, at: number): Promise<Stateme
       "DROP",
       "TRUNCATE",
       "BEGIN",
+      "START",
       "COMMIT",
+      "END",
       "ROLLBACK",
       "SET",
       "GRANT",
@@ -270,7 +308,20 @@ export function createQueryHandlers(requireOpen: (id: string) => void): Record<s
       for (const span of splitStatements(sql)) {
         const t0 = Date.now();
         await sleep(30); // a little latency, so the running state is visible
-        const outcome = await execute(tabId, sql.slice(span.start, span.end), span.start);
+        const text = sql.slice(span.start, span.end);
+        const first = (
+          /^(?:\s|--[^\n]*\n?|\/\*[\s\S]*?\*\/)*([A-Za-z]+)/.exec(text)?.[1] ?? ""
+        ).toUpperCase();
+        // After an error inside a transaction only ending it works.
+        const outcome =
+          txOf(tabId) === "failed" && !["ROLLBACK", "COMMIT", "END"].includes(first)
+            ? abortedError(span.start)
+            : await execute(tabId, text, span.start);
+        if (outcome.kind === "error") {
+          if (txOf(tabId) === "open") setTx(tabId, "failed");
+        } else {
+          afterStatement(tabId, first);
+        }
         recordHistory(
           String(args["connectionId"]),
           sql.slice(span.start, span.end),
@@ -296,7 +347,28 @@ export function createQueryHandlers(requireOpen: (id: string) => void): Record<s
         });
         if (outcome.kind === "error") break;
       }
-      return { statements, durationMs: Date.now() - started };
+      return {
+        statements,
+        durationMs: Date.now() - started,
+        transaction: { state: txOf(tabId), lost: false },
+      };
+    },
+
+    commit_query_tab: (args): TransactionStatus => {
+      requireOpen(String(args["connectionId"]));
+      setTx(String(args["tabId"]), "idle");
+      return { state: "idle", lost: false };
+    },
+
+    rollback_query_tab: (args): TransactionStatus => {
+      requireOpen(String(args["connectionId"]));
+      setTx(String(args["tabId"]), "idle");
+      return { state: "idle", lost: false };
+    },
+
+    query_tab_transaction: (args): TransactionStatus => {
+      requireOpen(String(args["connectionId"]));
+      return { state: txOf(String(args["tabId"])), lost: false };
     },
 
     explain_query: async (args): Promise<ExplainRun> => {
@@ -374,6 +446,7 @@ export function createQueryHandlers(requireOpen: (id: string) => void): Record<s
 
     close_query_tab: (args) => {
       knownTabs.delete(String(args["tabId"]));
+      transactions.delete(String(args["tabId"]));
       return null;
     },
 
