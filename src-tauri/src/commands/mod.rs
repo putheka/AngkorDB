@@ -7,6 +7,7 @@ pub mod backup;
 pub mod changes;
 pub mod connection_files;
 pub mod connections;
+pub mod diagram_file;
 pub mod export;
 pub mod history;
 pub mod import;

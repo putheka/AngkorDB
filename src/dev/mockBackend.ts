@@ -524,6 +524,15 @@ const handlers: Record<string, Handler> = {
     return { serverVersion: "16.4", latencyMs: 8 };
   },
 
+  // The picture of a diagram is "saved" without writing anything.
+  save_diagram_image: (args) => {
+    const path = String(args["path"]);
+    if (!path.endsWith(`.${String(args["format"])}`)) {
+      throw appError("VALIDATION", `The file must end in .${String(args["format"])}.`);
+    }
+    return null;
+  },
+
   export_connections: (args) => {
     const ids = args["ids"] as string[];
     if (ids.length === 0) throw appError("VALIDATION", "Choose at least one connection.");

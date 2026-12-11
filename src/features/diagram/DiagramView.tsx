@@ -12,10 +12,23 @@ import {
   useReactFlow,
   type Edge,
 } from "@xyflow/react";
-import { LayoutGridIcon, RefreshCwIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  DownloadIcon,
+  LayoutGridIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { exportDiagram, type ImageFormat } from "@/features/diagram/exportImage";
 import { useDiagramFocus } from "@/features/diagram/focus";
 import { diagramKey, mergePositions, movedCards } from "@/features/diagram/positions";
 import { useDiagramPositions } from "@/features/diagram/positionsStore";
@@ -343,6 +356,7 @@ function Canvas({
       </Panel>
       <Panel position="top-right" className="flex items-center gap-2">
         {children}
+        <ExportButton schema={schema} cards={cards} links={links} />
       </Panel>
     </ReactFlow>
   );
@@ -427,5 +441,68 @@ function Centered({ children }: { children: ReactNode }) {
     <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
       {children}
     </div>
+  );
+}
+
+/** Saves the whole diagram, with the cards where they are now, as a PNG or an SVG file. */
+function ExportButton({ schema, cards, links }: { schema: string; cards: Card[]; links: Link[] }) {
+  const flow = useReactFlow<TableNode, Edge>();
+  const [state, setState] = useState<
+    { kind: "idle" } | { kind: "busy" } | { kind: "done" | "failed"; text: string }
+  >({ kind: "idle" });
+
+  async function save(format: ImageFormat) {
+    setState({ kind: "busy" });
+    try {
+      const at = new Map(flow.getNodes().map((n) => [n.id, n.position]));
+      const file = await exportDiagram(format, schema, cards, links, at);
+      if (file === null) {
+        setState({ kind: "idle" });
+        return;
+      }
+      setState({ kind: "done", text: `Saved ${file.slice(file.lastIndexOf("/") + 1)}` });
+      try {
+        const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
+        await revealItemInDir(file);
+      } catch {
+        // No Finder here (a plain browser).
+      }
+    } catch (e) {
+      setState({ kind: "failed", text: errorMessage(e) });
+    }
+  }
+
+  return (
+    <>
+      {(state.kind === "done" || state.kind === "failed") && (
+        <span
+          role={state.kind === "failed" ? "alert" : "status"}
+          className={cn(
+            "max-w-64 truncate rounded-md border bg-background px-2 py-1 text-xs",
+            state.kind === "failed" ? "text-destructive" : "text-muted-foreground",
+          )}
+          title={state.text}
+        >
+          {state.text}
+        </span>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Export the diagram as an image"
+            title="Export the diagram as an image"
+            disabled={state.kind === "busy"}
+          >
+            <DownloadIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => void save("png")}>Save as PNG…</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void save("svg")}>Save as SVG…</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }

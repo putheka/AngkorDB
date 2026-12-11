@@ -137,6 +137,12 @@ export const commands = {
 	completionSchema: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<CompletionSchema>("completion_schema", { connectionId }, options),
 	/**  The tables of a schema and the foreign keys between them, for the ER diagram (ANG-91). */
 	schemaDiagram: (connectionId: string, schema: string, options?: InvokeOptions) => __TAURI_INVOKE<SchemaDiagram>("schema_diagram", { connectionId, schema }, options),
+	/**
+	 *  Write the picture of a diagram to the file the person chose. Only `.png` and `.svg` files are
+	 *  written, and only what is a picture of that kind: the page can't use this to write anything
+	 *  else anywhere.
+	 */
+	saveDiagramImage: (path: string, format: DiagramImageFormat, data: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_diagram_image", { path, format, data }, options),
 	/**  Columns, indexes, constraints, triggers, size and DDL of a table or view (ANG-36). */
 	tableStructure: (connectionId: string, schema: string, table: string, options?: InvokeOptions) => __TAURI_INVOKE<TableStructure>("table_structure", { connectionId, schema, table }, options),
 	/**  One page of a table: paging, sorting and filtering happen on the server. */
@@ -726,6 +732,8 @@ export type DiagramForeignKey = {
 	targetTable: string,
 	targetColumns: string[],
 };
+
+export type DiagramImageFormat = "png" | "svg";
 
 export type DiagramTable = {
 	name: string,

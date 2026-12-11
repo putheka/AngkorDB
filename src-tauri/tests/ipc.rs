@@ -9,6 +9,7 @@ use angkordb_lib::specta_builder;
 use angkordb_lib::state::AppState;
 use angkordb_lib::storage::ConnectionManager;
 use angkordb_lib::storage::secrets::{MemorySecrets, SecretStore};
+use base64::Engine as _;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{
@@ -3252,4 +3253,88 @@ fn the_settings_window_and_confirm_on_quit_commands_work_without_a_window() {
     ipc.call("set_confirm_on_quit", json!({ "confirm": false }))
         .unwrap();
     assert!(!state.confirm_quit());
+}
+
+#[test]
+fn a_diagram_image_is_saved_only_as_the_picture_it_says_it_is() {
+    let ipc = setup();
+    let dir = tempfile::tempdir().unwrap();
+    let png_bytes: Vec<u8> = b"\x89PNG\r\n\x1a\n-pixels".to_vec();
+    let png_data = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+    let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"></svg>";
+    let at = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+
+    // Written as chosen, with no half-written file left beside it.
+    let png = at("diagram.png");
+    ipc.call(
+        "save_diagram_image",
+        json!({ "path": png, "format": "png", "data": png_data }),
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(&png).unwrap(), png_bytes);
+    assert!(!dir.path().join("diagram.png.part").exists());
+    let svg_path = at("diagram.svg");
+    ipc.call(
+        "save_diagram_image",
+        json!({ "path": svg_path, "format": "svg", "data": svg }),
+    )
+    .unwrap();
+    assert_eq!(std::fs::read_to_string(&svg_path).unwrap(), svg);
+
+    // A file that was there is replaced.
+    ipc.call(
+        "save_diagram_image",
+        json!({ "path": svg_path, "format": "svg", "data": format!("{svg}\n") }),
+    )
+    .unwrap();
+    assert!(std::fs::read_to_string(&svg_path).unwrap().ends_with('\n'));
+
+    // Everything else is refused, and nothing is written.
+    let notes = at("notes.txt");
+    for (args, what) in [
+        (
+            json!({ "path": notes, "format": "svg", "data": svg }),
+            "a file that doesn't end in .svg",
+        ),
+        (
+            json!({ "path": at("x.png"), "format": "svg", "data": svg }),
+            "the wrong extension for the format",
+        ),
+        (
+            json!({ "path": "relative.png", "format": "png", "data": png_data }),
+            "a path that isn't absolute",
+        ),
+        (
+            json!({ "path": at("no/such/dir.png"), "format": "png", "data": png_data }),
+            "a folder that doesn't exist",
+        ),
+        (
+            json!({ "path": at("bad.png"), "format": "png", "data": "@@@not base64@@@" }),
+            "data that isn't base64",
+        ),
+        (
+            json!({ "path": at("fake.png"), "format": "png",
+                    "data": base64::engine::general_purpose::STANDARD.encode(b"#!/bin/sh\nrm -rf ~") }),
+            "bytes that aren't a PNG",
+        ),
+        (
+            json!({ "path": at("fake.svg"), "format": "svg", "data": "#!/bin/sh\necho hi" }),
+            "text that isn't an SVG",
+        ),
+        (
+            json!({ "path": at("empty.svg"), "format": "svg", "data": "" }),
+            "an empty image",
+        ),
+    ] {
+        assert_eq!(
+            ipc.call("save_diagram_image", args).unwrap_err()["code"],
+            "VALIDATION",
+            "{what}"
+        );
+    }
+    let left: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(left.len(), 2, "only the two pictures are there: {left:?}");
 }

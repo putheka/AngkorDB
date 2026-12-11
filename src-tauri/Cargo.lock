@@ -110,6 +110,7 @@ version = "0.2.2"
 dependencies = [
  "angkordb-macos-window",
  "apple-native-keyring-store",
+ "base64 0.22.1",
  "bytes",
  "csv",
  "deadpool-postgres",
