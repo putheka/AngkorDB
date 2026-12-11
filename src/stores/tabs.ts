@@ -38,13 +38,20 @@ export interface DiagramTab extends TabBase {
   schema: string;
 }
 
-export type Tab = TableTab | QueryTab | ActivityTab | RolesTab | DiagramTab;
+/** Searching a schema for a value (ANG-103). There is one per schema. */
+export interface SearchTab extends TabBase {
+  kind: "search";
+  schema: string;
+}
+
+export type Tab = TableTab | QueryTab | ActivityTab | RolesTab | DiagramTab | SearchTab;
 
 export const ACTIVITY_TAB_ID = "activity";
 export const ROLES_TAB_ID = "roles";
 
 export const tableTabId = (schema: string, name: string) => `table:${schema}.${name}`;
 export const diagramTabId = (schema: string) => `diagram:${schema}`;
+export const searchTabId = (schema: string) => `search:${schema}`;
 
 export const tabTitle = (tab: Tab) => {
   switch (tab.kind) {
@@ -56,6 +63,8 @@ export const tabTitle = (tab: Tab) => {
       return "Roles";
     case "diagram":
       return `${tab.schema} diagram`;
+    case "search":
+      return `Search ${tab.schema}`;
     case "query":
       return `Query ${tab.number}`;
   }
@@ -78,6 +87,8 @@ interface TabsState {
   openRoles: () => void;
   /** Show the ER diagram of a schema: focus its tab, or open one. */
   openDiagram: (schema: string) => void;
+  /** Search a schema for a value: focus its tab, or open one. */
+  openSearch: (schema: string) => void;
   activate: (id: string) => void;
   /** 0-based; out of range picks the last tab. */
   activateIndex: (index: number) => void;
@@ -149,6 +160,14 @@ export const useTabsStore = create<TabsState>()((set) => ({
       const id = diagramTabId(schema);
       if (state.tabs.some((t) => t.id === id)) return { activeId: id };
       const tab: DiagramTab = { id, kind: "diagram", schema, preview: false };
+      return { tabs: [...state.tabs, tab], activeId: id };
+    }),
+
+  openSearch: (schema) =>
+    set((state) => {
+      const id = searchTabId(schema);
+      if (state.tabs.some((t) => t.id === id)) return { activeId: id };
+      const tab: SearchTab = { id, kind: "search", schema, preview: false };
       return { tabs: [...state.tabs, tab], activeId: id };
     }),
 

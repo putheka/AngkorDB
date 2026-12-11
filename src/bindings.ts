@@ -514,7 +514,7 @@ export type ColumnMap = {
 /**  A column that holds the value, and in how many rows (up to the cap). */
 export type ColumnMatch = {
 	column: string,
-	rows: number | null,
+	rows: number,
 };
 
 export type CommentChange = { kind: "set"; text: string } | 
@@ -1813,7 +1813,7 @@ export type TableMatch = {
 	keyColumns: string[],
 	columns: ColumnMatch[],
 	/**  Rows that hold the value, counted up to `MAX_COUNT`. */
-	rows: number | null,
+	rows: number,
 	/**  There are more than `MAX_COUNT` of them. */
 	more: boolean,
 	/**  The first few of them. */
@@ -1954,12 +1954,12 @@ export type ValueSearchState = "running" | "done" | "failed" | "cancelled";
 export type ValueSearchStatus = {
 	state: ValueSearchState,
 	/**  Tables searched so far, and how many there are to search. */
-	tablesDone: number | null,
-	tablesTotal: number | null,
+	tablesDone: number,
+	tablesTotal: number,
 	/**  The table being searched. */
 	current: string | null,
 	/**  Tables without a column that could hold the value, or that can't be read. */
-	tablesSkipped: number | null,
+	tablesSkipped: number,
 	matches: TableMatch[],
 	problems: TableProblem[],
 	error: AppError | null,

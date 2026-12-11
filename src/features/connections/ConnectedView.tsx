@@ -20,6 +20,9 @@ const TableTabView = lazy(() =>
 const DiagramView = lazy(() =>
   import("@/features/diagram/DiagramView").then((m) => ({ default: m.DiagramView })),
 );
+const SearchView = lazy(() =>
+  import("@/features/search/SearchView").then((m) => ({ default: m.SearchView })),
+);
 const QueryView = lazy(() =>
   import("@/features/query/QueryView").then((m) => ({ default: m.QueryView })),
 );
@@ -84,6 +87,19 @@ function FrontTab() {
     return (
       <div className="min-h-0 flex-1">
         <DiagramView key={connectionId} connectionId={connectionId} schema={tab.schema} />
+      </div>
+    );
+  }
+
+  if (tab.kind === "search") {
+    return (
+      <div className="min-h-0 flex-1">
+        <SearchView
+          key={`${connectionId}:${tab.id}`}
+          connectionId={connectionId}
+          tabId={tab.id}
+          schema={tab.schema}
+        />
       </div>
     );
   }

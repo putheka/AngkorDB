@@ -185,10 +185,10 @@ impl ValueSearchJob {
         Self {
             status: StdMutex::new(ValueSearchStatus {
                 state: ValueSearchState::Running,
-                tables_done: 0.0,
-                tables_total: 0.0,
+                tables_done: 0,
+                tables_total: 0,
                 current: None,
-                tables_skipped: 0.0,
+                tables_skipped: 0,
                 matches: Vec::new(),
                 problems: Vec::new(),
                 error: None,
@@ -322,7 +322,7 @@ pub async fn run(
     let all = candidates(&meta, &request.schema).await?;
     drop(meta);
     let mut work = Vec::new();
-    let mut skipped = 0.0;
+    let mut skipped = 0;
     for candidate in all {
         if !request.tables.is_empty() && !request.tables.contains(&candidate.table) {
             continue;
@@ -333,14 +333,14 @@ pub async fn run(
             Vec::new()
         };
         if found.is_empty() {
-            skipped += 1.0;
+            skipped += 1;
         } else {
             work.push((candidate, found));
         }
     }
     {
         let mut status = job.lock();
-        status.tables_total = work.len() as f64;
+        status.tables_total = u32::try_from(work.len()).unwrap_or(u32::MAX);
         status.tables_skipped = skipped;
     }
 
@@ -368,7 +368,7 @@ pub async fn run(
                     .map_or_else(|| e.to_string(), |d| d.message().to_owned()),
             }),
         }
-        job.lock().tables_done += 1.0;
+        job.lock().tables_done += 1;
     }
     session.close_tab(job.tab()).await;
     result
@@ -410,7 +410,7 @@ async fn search_table(
                 let rows: i64 = counted.get(i + 1);
                 (rows > 0).then(|| ColumnMatch {
                     column: p.column.clone(),
-                    rows: rows.min(MAX_COUNT) as f64,
+                    rows: u32::try_from(rows.min(MAX_COUNT)).unwrap_or(0),
                 })
             })
             .collect();
@@ -426,7 +426,7 @@ async fn search_table(
             table: candidate.table.clone(),
             key_columns: candidate.key_columns.clone(),
             columns,
-            rows: total.min(MAX_COUNT) as f64,
+            rows: u32::try_from(total.min(MAX_COUNT)).unwrap_or(0),
             more: total > MAX_COUNT,
             sample,
         }))

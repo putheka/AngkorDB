@@ -107,7 +107,7 @@ async fn a_word_is_found_in_every_table_and_the_case_option_is_respected() {
     assert_eq!(tables(&status), ["nokey", "orders", "people"]);
     let people = found(&status, "people");
     assert_eq!(columns(people), ["email"]);
-    assert_eq!((people.rows, people.more), (1.0, false));
+    assert_eq!((people.rows, people.more), (1, false));
     assert_eq!(people.key_columns, ["id"]);
     assert_eq!(people.sample[0].key, [Some("1".to_owned())]);
     assert_eq!(people.sample[0].cells[0].column, "email");
@@ -149,7 +149,7 @@ async fn a_word_is_found_in_every_table_and_the_case_option_is_respected() {
     one.tables = vec!["orders".into()];
     let only = search(&session, &one).await.unwrap();
     assert_eq!(tables(&only), ["orders"]);
-    assert_eq!(only.tables_total, 1.0);
+    assert_eq!(only.tables_total, 1);
 
     drop(session);
     db.drop_it(&admin).await;
@@ -225,14 +225,14 @@ async fn a_table_with_many_hits_is_capped_and_one_without_a_fitting_column_is_sk
     lots.tables = vec!["lots".into()];
     let status = search(&session, &lots).await.unwrap();
     let m = found(&status, "lots");
-    assert_eq!((m.rows, m.more, m.sample.len()), (1_000.0, true, 20));
-    assert_eq!(m.columns[0].rows, 1_000.0);
+    assert_eq!((m.rows, m.more, m.sample.len()), (1_000, true, 20));
+    assert_eq!(m.columns[0].rows, 1_000);
 
     // A boolean-only table has nowhere to look.
     let mut flags = request("42", ValueMatch::Exact, true);
     flags.tables = vec!["flags".into()];
     let none = search(&session, &flags).await.unwrap();
-    assert_eq!((none.tables_total, none.tables_skipped), (0.0, 1.0));
+    assert_eq!((none.tables_total, none.tables_skipped), (0, 1));
     assert!(none.matches.is_empty());
 
     // A schema that doesn't exist is an empty search, not an error.
@@ -240,7 +240,7 @@ async fn a_table_with_many_hits_is_capped_and_one_without_a_fitting_column_is_sk
     missing.schema = "no_such_schema".into();
     let empty = search(&session, &missing).await.unwrap();
     assert_eq!(empty.state, ValueSearchState::Done);
-    assert_eq!(empty.tables_total, 0.0);
+    assert_eq!(empty.tables_total, 0);
 
     drop(session);
     db.drop_it(&admin).await;
@@ -303,7 +303,7 @@ async fn a_table_that_takes_too_long_is_reported_and_the_search_goes_on() {
     assert!(started.elapsed() < Duration::from_secs(5));
     assert_eq!(status.state, ValueSearchState::Done);
     assert_eq!(tables(&status), ["people"]);
-    assert_eq!((status.tables_done, status.tables_total), (2.0, 2.0));
+    assert_eq!((status.tables_done, status.tables_total), (2, 2));
     assert_eq!(status.problems.len(), 1);
     assert_eq!(status.problems[0].table, "lots");
     assert!(status.problems[0].timed_out);

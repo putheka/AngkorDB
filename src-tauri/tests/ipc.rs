@@ -3393,7 +3393,7 @@ fn a_value_search_through_ipc_reports_what_it_found_and_can_be_stopped() {
     let search = search.as_str().unwrap();
     let status = wait(search);
     assert_eq!(status["state"], "done");
-    assert!(status["tablesTotal"].as_f64().unwrap() >= 5.0);
+    assert!(status["tablesTotal"].as_u64().unwrap() >= 5);
     let users = status["matches"]
         .as_array()
         .unwrap()
@@ -3402,7 +3402,7 @@ fn a_value_search_through_ipc_reports_what_it_found_and_can_be_stopped() {
         .expect("users is in the result");
     assert_eq!(users["keyColumns"], json!(["id"]));
     assert_eq!(users["columns"][0]["column"], "email");
-    assert_eq!(users["rows"], json!(1.0));
+    assert_eq!(users["rows"], json!(1));
     assert_eq!(users["more"], json!(false));
     assert_eq!(users["sample"][0]["cells"][0]["value"], "dara@example.com");
     assert!(status["error"].is_null());

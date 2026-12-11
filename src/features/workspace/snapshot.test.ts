@@ -122,6 +122,28 @@ test("tabs that can't be trusted are dropped, and the rest still opens", () => {
   assert.equal(workspace?.tabs[1]?.preview, true);
 });
 
+test("a diagram or a search tab comes back for its schema, and a tampered one does not", () => {
+  const workspace = parseWorkspace(
+    JSON.stringify({
+      version: 1,
+      tabs: [
+        { id: "diagram:sales", kind: "diagram", schema: "sales" },
+        { id: "search:sales", kind: "search", schema: "sales", preview: true },
+        { id: "search:other", kind: "search", schema: "sales" }, // id of another schema
+        { id: "search:", kind: "search", schema: "" }, // no schema
+        { id: "search:x", kind: "search" },
+      ],
+      activeId: "search:sales",
+      nextQueryNumber: 1,
+    }),
+  );
+  assert.deepEqual(workspace?.tabs, [
+    { id: "diagram:sales", kind: "diagram", schema: "sales", preview: false },
+    { id: "search:sales", kind: "search", schema: "sales", preview: false },
+  ]);
+  assert.equal(workspace?.activeId, "search:sales");
+});
+
 test("the next query number never reuses the number of a query that is back", () => {
   const text = JSON.stringify({
     version: 1,

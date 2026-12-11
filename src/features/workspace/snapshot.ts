@@ -188,6 +188,12 @@ function readTab(value: unknown): Tab | null {
         ? { id, kind: "diagram", schema, preview: false }
         : null;
     }
+    case "search": {
+      const schema = str(value["schema"]);
+      return schema && id === `search:${schema}`
+        ? { id, kind: "search", schema, preview: false }
+        : null;
+    }
     case "table": {
       const schema = str(value["schema"]);
       const name = str(value["name"]);

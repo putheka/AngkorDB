@@ -43,7 +43,7 @@ pub enum ValueSearchState {
 #[serde(rename_all = "camelCase")]
 pub struct ColumnMatch {
     pub column: String,
-    pub rows: f64,
+    pub rows: u32,
 }
 
 /// The value in one cell of a row that was found.
@@ -73,7 +73,7 @@ pub struct TableMatch {
     pub key_columns: Vec<String>,
     pub columns: Vec<ColumnMatch>,
     /// Rows that hold the value, counted up to `MAX_COUNT`.
-    pub rows: f64,
+    pub rows: u32,
     /// There are more than `MAX_COUNT` of them.
     pub more: bool,
     /// The first few of them.
@@ -96,12 +96,12 @@ pub struct TableProblem {
 pub struct ValueSearchStatus {
     pub state: ValueSearchState,
     /// Tables searched so far, and how many there are to search.
-    pub tables_done: f64,
-    pub tables_total: f64,
+    pub tables_done: u32,
+    pub tables_total: u32,
     /// The table being searched.
     pub current: Option<String>,
     /// Tables without a column that could hold the value, or that can't be read.
-    pub tables_skipped: f64,
+    pub tables_skipped: u32,
     pub matches: Vec<TableMatch>,
     pub problems: Vec<TableProblem>,
     pub error: Option<AppErrorPayload>,
