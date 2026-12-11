@@ -442,6 +442,12 @@ fn schema_commands_need_an_open_connection() {
             json!({ "connectionId": "nope", "request": { "source": { "kind": "query", "sql": "SELECT 1", "name": null },
                     "format": { "kind": "markdown" }, "path": "/tmp/x.md" } }),
         ),
+        (
+            "start_value_search",
+            json!({ "connectionId": "nope", "request": { "schema": "public", "value": "x",
+                    "mode": "exact", "caseSensitive": false, "includeJson": false,
+                    "tables": [], "tableTimeoutMs": null } }),
+        ),
         ("default_privileges", json!({ "connectionId": "nope" })),
         (
             "object_privileges",
@@ -3337,4 +3343,101 @@ fn a_diagram_image_is_saved_only_as_the_picture_it_says_it_is() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(left.len(), 2, "only the two pictures are there: {left:?}");
+}
+
+#[test]
+fn a_value_search_through_ipc_reports_what_it_found_and_can_be_stopped() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let mut form = config("Dev", "localhost", 54329);
+    form["user"] = json!("angkor");
+    form["database"] = json!("angkordb_dev");
+    // Searching only reads, so a read-only connection may do it.
+    form["safeMode"] = json!("read-only");
+    let saved = ipc
+        .call(
+            "save_connection",
+            json!({ "config": form, "password": { "kind": "set", "value": "angkor" },
+                    "sshSecret": null, "sslKeySecret": null }),
+        )
+        .unwrap();
+    let id = saved["id"].as_str().unwrap();
+    ipc.call("connect_connection", json!({ "id": id })).unwrap();
+
+    let wait = |search: &str| -> Value {
+        for _ in 0..400 {
+            let status = ipc
+                .call("value_search_status", json!({ "id": search }))
+                .unwrap();
+            if status["state"] != "running" {
+                return status;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        panic!("the search never finished");
+    };
+    let request = |value: &str| {
+        json!({ "schema": "public", "value": value, "mode": "exact", "caseSensitive": false,
+                "includeJson": false, "tables": [], "tableTimeoutMs": null })
+    };
+
+    // The seed's first user, found in the citext column, with the shape the page reads.
+    let search = ipc
+        .call(
+            "start_value_search",
+            json!({ "connectionId": id, "request": request("dara@example.com") }),
+        )
+        .unwrap();
+    let search = search.as_str().unwrap();
+    let status = wait(search);
+    assert_eq!(status["state"], "done");
+    assert!(status["tablesTotal"].as_f64().unwrap() >= 5.0);
+    let users = status["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["table"] == "users")
+        .expect("users is in the result");
+    assert_eq!(users["keyColumns"], json!(["id"]));
+    assert_eq!(users["columns"][0]["column"], "email");
+    assert_eq!(users["rows"], json!(1.0));
+    assert_eq!(users["more"], json!(false));
+    assert_eq!(users["sample"][0]["cells"][0]["value"], "dara@example.com");
+    assert!(status["error"].is_null());
+
+    // Refused before anything starts running: an empty value.
+    let refused = ipc
+        .call(
+            "start_value_search",
+            json!({ "connectionId": id, "request": request("  ") }),
+        )
+        .unwrap();
+    let failed = wait(refused.as_str().unwrap());
+    assert_eq!(failed["state"], "failed");
+    assert_eq!(failed["error"]["code"], "VALIDATION");
+
+    // Stopping a finished search is harmless; an unknown one is not found.
+    assert_eq!(
+        ipc.call(
+            "cancel_value_search",
+            json!({ "connectionId": id, "id": search })
+        )
+        .unwrap(),
+        json!(true)
+    );
+    assert_eq!(
+        ipc.call(
+            "cancel_value_search",
+            json!({ "connectionId": id, "id": "nope" })
+        )
+        .unwrap(),
+        json!(false)
+    );
+    assert_eq!(
+        ipc.call("value_search_status", json!({ "id": "nope" }))
+            .unwrap_err()["code"],
+        "NOT_FOUND"
+    );
 }

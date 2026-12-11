@@ -258,6 +258,15 @@ export const commands = {
 	/**  Stop an export after the batch it is on. The file is not kept. */
 	cancelExport: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_export", { id }, options),
 	/**
+	 *  Start looking for a value in the background. Returns the id to ask about it with.
+	 *  Reading only, so it works on a read-only connection.
+	 */
+	startValueSearch: (connectionId: string, request: ValueSearchRequest, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_value_search", { connectionId, request }, options),
+	/**  How far a search is: the tables done, what it found so far, and how it ended. */
+	valueSearchStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ValueSearchStatus>("value_search_status", { id }, options),
+	/**  Stop a search: the query it is running is interrupted, and no further table is read. */
+	cancelValueSearch: (connectionId: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_value_search", { connectionId, id }, options),
+	/**
 	 *  Run the statements of `sql` one after another on the query tab's own connection. A
 	 *  statement that fails ends the run and is reported as the last result.
 	 */
@@ -442,6 +451,13 @@ export type BackupRequest = {
 	noOwner: boolean,
 };
 
+/**  The value in one cell of a row that was found. */
+export type CellMatch = {
+	column: string,
+	/**  The cell as text, cut at 200 characters. */
+	value: string,
+};
+
 /**
  *  What a cell is to become. Text stays text until the server casts it (`$1::text::<type>`),
  *  so a bigint above 2^53, a numeric or a jsonb document reaches the table exactly as typed.
@@ -493,6 +509,12 @@ export type ColumnMap = {
 	source: string,
 	/**  The column of the table it is written to. */
 	column: string,
+};
+
+/**  A column that holds the value, and in how many rows (up to the cap). */
+export type ColumnMatch = {
+	column: string,
+	rows: number | null,
 };
 
 export type CommentChange = { kind: "set"; text: string } | 
@@ -1368,6 +1390,13 @@ export type RowInsert = {
 	values: { [key in string]: CellValue },
 };
 
+/**  One row that holds the value. */
+export type RowMatch = {
+	/**  The primary key of the row, in the order of `TableMatch::key_columns`. */
+	key: (string | null)[],
+	cells: CellMatch[],
+};
+
 export type RowPage = {
 	columns: ResultColumn[],
 	/**  Every cell as text, `None` for SQL `NULL`. One entry per column. */
@@ -1777,6 +1806,29 @@ export type TableInfo = {
 	populated: boolean | null,
 };
 
+export type TableMatch = {
+	schema: string,
+	table: string,
+	/**  The primary key columns; empty when the table has none. */
+	keyColumns: string[],
+	columns: ColumnMatch[],
+	/**  Rows that hold the value, counted up to `MAX_COUNT`. */
+	rows: number | null,
+	/**  There are more than `MAX_COUNT` of them. */
+	more: boolean,
+	/**  The first few of them. */
+	sample: RowMatch[],
+};
+
+/**  A table that could not be searched, and why. The search goes on without it. */
+export type TableProblem = {
+	schema: string,
+	table: string,
+	/**  It ran past the time one table is given. */
+	timedOut: boolean,
+	message: string,
+};
+
 export type TableRef = {
 	schema: string,
 	table: string,
@@ -1876,3 +1928,39 @@ export type TxState =
 "open" | 
 /**  A statement failed inside the transaction. Nothing runs until `ROLLBACK`. */
 "failed";
+
+/**  How the value is compared with a text column. Numbers and uuids are always compared whole. */
+export type ValueMatch = 
+/**  The whole cell is the value. */
+"exact" | 
+/**  The value is somewhere inside the cell. */
+"contains";
+
+export type ValueSearchRequest = {
+	schema: string,
+	value: string,
+	mode: ValueMatch,
+	caseSensitive: boolean,
+	/**  Also look inside `json` and `jsonb` columns (as text, so only with `Contains`). */
+	includeJson: boolean,
+	/**  Only these tables. All the tables of the schema when empty. */
+	tables: string[],
+	/**  How long one table may take, in milliseconds. 5 seconds when not given. */
+	tableTimeoutMs: number | null,
+};
+
+export type ValueSearchState = "running" | "done" | "failed" | "cancelled";
+
+export type ValueSearchStatus = {
+	state: ValueSearchState,
+	/**  Tables searched so far, and how many there are to search. */
+	tablesDone: number | null,
+	tablesTotal: number | null,
+	/**  The table being searched. */
+	current: string | null,
+	/**  Tables without a column that could hold the value, or that can't be read. */
+	tablesSkipped: number | null,
+	matches: TableMatch[],
+	problems: TableProblem[],
+	error: AppError | null,
+};

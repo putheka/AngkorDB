@@ -23,6 +23,7 @@ import type {
   ObjectOperation,
   SslMode,
   StructureChange,
+  ValueSearchRequest,
 } from "@/bindings";
 
 import { mockCancelBackend, mockListActivity, mockTerminateBackend } from "@/dev/mockActivity";
@@ -49,6 +50,11 @@ import {
   startMockImport,
 } from "@/dev/mockImport";
 import { cancelMockExport, mockExportStatus, startMockExport } from "@/dev/mockExport";
+import {
+  cancelMockValueSearch,
+  mockValueSearchStatus,
+  startMockValueSearch,
+} from "@/dev/mockValueSearch";
 import { createChangeHandlers } from "@/dev/mockChanges";
 import { createHistoryHandlers } from "@/dev/mockHistory";
 import { createQueryHandlers } from "@/dev/mockQuery";
@@ -493,6 +499,13 @@ const handlers: Record<string, Handler> = {
   },
   export_status: (args): ExportStatus => mockExportStatus(String(args["id"])),
   cancel_export: (args) => cancelMockExport(String(args["id"])),
+
+  start_value_search: (args) => {
+    requireOpen(String(args["connectionId"]));
+    return startMockValueSearch(args["request"] as ValueSearchRequest);
+  },
+  value_search_status: (args) => mockValueSearchStatus(String(args["id"])),
+  cancel_value_search: (args) => cancelMockValueSearch(String(args["id"])),
 
   trust_ssh_host: (args) => {
     const where = pendingHostKeys.get(String(args["fingerprint"]));

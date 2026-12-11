@@ -18,4 +18,5 @@ pub mod roles;
 pub mod rows;
 pub mod safety;
 pub mod schema;
+pub mod value_search;
 pub mod workspace;
