@@ -12,11 +12,14 @@ import {
   useReactFlow,
   type Edge,
 } from "@xyflow/react";
-import { RefreshCwIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
+import { LayoutGridIcon, RefreshCwIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useDiagramFocus } from "@/features/diagram/focus";
+import { diagramKey, mergePositions, movedCards } from "@/features/diagram/positions";
+import { useDiagramPositions } from "@/features/diagram/positionsStore";
+import { useDatabases } from "@/features/sidebar/useSchema";
 import {
   buildDiagram,
   cardId,
@@ -25,6 +28,7 @@ import {
   related,
   type Card,
   type Link,
+  type Point,
 } from "@/features/diagram/layout";
 import { TableCard, type TableNode } from "@/features/diagram/TableCard";
 import { errorMessage } from "@/lib/errors";
@@ -83,10 +87,20 @@ export function DiagramView({ connectionId, schema }: { connectionId: string; sc
     retry: false,
   });
 
+  // The database is part of the key: two databases can have a schema of the same name.
+  const databases = useDatabases(connectionId);
+  const database = databases.data?.find((d) => d.isCurrent)?.name ?? null;
+  const key = database === null ? null : diagramKey(connectionId, database, schema);
+  // Bumped by "Lay out the cards again": the kept places are forgotten and the canvas starts over.
+  const [layoutRun, setLayoutRun] = useState(0);
+
   const built = useMemo(() => {
     if (!diagram.data) return null;
     const { cards, links } = buildDiagram(diagram.data);
-    const at = layoutCards(cards, links);
+    const automatic = layoutCards(cards, links);
+    // Read when the schema is read, not as cards are dragged: saving must not lay out again.
+    const kept = key === null ? {} : (useDiagramPositions.getState().byDiagram[key] ?? {});
+    const at = mergePositions(automatic, kept);
     const nodes: TableNode[] = cards.map((card) => ({
       id: card.id,
       type: "table",
@@ -108,10 +122,12 @@ export function DiagramView({ connectionId, schema }: { connectionId: string; sc
       label: undefined,
       data: { label: l.label },
     }));
-    return { cards, links, nodes, edges };
-  }, [diagram.data]);
+    return { cards, links, automatic, nodes, edges };
+    // `layoutRun` makes this read what is kept again, after it was cleared.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diagram.data, key, layoutRun]);
 
-  if (diagram.isPending) {
+  if (diagram.isPending || key === null) {
     return <Centered>Reading the tables of {schema}…</Centered>;
   }
   if (diagram.isError) {
@@ -133,9 +149,11 @@ export function DiagramView({ connectionId, schema }: { connectionId: string; sc
       <Markers />
       <ReactFlowProvider
         // A new reading of the schema starts from a fresh layout and a fitted view.
-        key={`${connectionId}:${schema}:${diagram.dataUpdatedAt}`}
+        key={`${connectionId}:${schema}:${diagram.dataUpdatedAt}:${layoutRun}`}
       >
         <Canvas
+          diagramId={key}
+          automatic={built.automatic}
           schema={schema}
           cards={built.cards}
           links={built.links}
@@ -154,6 +172,18 @@ export function DiagramView({ connectionId, schema }: { connectionId: string; sc
           <Button
             variant="outline"
             size="icon-sm"
+            aria-label="Lay out the cards again"
+            title="Lay out the cards again"
+            onClick={() => {
+              useDiagramPositions.getState().forget(key);
+              setLayoutRun((n) => n + 1);
+            }}
+          >
+            <LayoutGridIcon />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
             aria-label="Read the schema again"
             title="Read the schema again"
             onClick={() => void diagram.refetch()}
@@ -168,6 +198,8 @@ export function DiagramView({ connectionId, schema }: { connectionId: string; sc
 
 /** The canvas of one reading of the schema; the cards can be dragged until the next one. */
 function Canvas({
+  diagramId,
+  automatic,
   schema,
   cards,
   links,
@@ -175,6 +207,10 @@ function Canvas({
   edges,
   children,
 }: {
+  /** What the moved cards are kept under. */
+  diagramId: string;
+  /** Where the automatic layout puts each card. */
+  automatic: ReadonlyMap<string, Point>;
   schema: string;
   cards: Card[];
   links: Link[];
@@ -278,6 +314,10 @@ function Canvas({
       onNodeClick={(_, node) => setChosen(node.id)}
       onNodeDoubleClick={(_, node) => open(node.id)}
       onPaneClick={() => setChosen(null)}
+      onNodeDragStop={() => {
+        const now = new Map(flow.getNodes().map((n) => [n.id, n.position]));
+        useDiagramPositions.getState().save(diagramId, movedCards(now, automatic));
+      }}
       onKeyDown={(e) => {
         if (e.key === "Escape" && chosen) {
           e.stopPropagation();
