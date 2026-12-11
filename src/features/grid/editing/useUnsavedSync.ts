@@ -2,6 +2,7 @@ import { useEffect } from "react";
 
 import { dirtyTabs, useUnsavedTabCount } from "@/features/grid/editing/unsaved";
 import { guardUnsaved } from "@/features/grid/editing/unsavedGuard";
+import { transactionTabs, useOpenTransactionCount } from "@/features/query/transactionGuard";
 import { useQuitConfirm } from "@/stores/quitConfirm";
 import { commands } from "@/lib/ipc";
 import { listenInWindow, windowLabel } from "@/lib/windowEvents";
@@ -16,13 +17,14 @@ const CLOSE_REQUESTED = "window-close-requested";
 /**
  * The page's side of the unsaved-changes guard for the app itself (ANG-29):
  *
- * - Tells Rust how many tabs of this window have staged edits. Rust shows the window's "edited" dot, and holds
+ * - Tells Rust how many tabs of this window have staged edits or an open transaction. Rust shows the window's "edited" dot, and holds
  *   back ⌘Q and the close button while there are any.
  * - Answers when Rust holds one back: the same Commit / Discard / Cancel dialog, then quits.
  * - In a browser (dev mode), the browser's own "leave this page?" question on reload.
  */
 export function useUnsavedSync() {
-  const count = useUnsavedTabCount();
+  // An open transaction counts like staged edits: Rust holds back the quit and close for it too.
+  const count = useUnsavedTabCount() + useOpenTransactionCount();
   useEffect(() => {
     // No native app behind the page in browser dev mode: nothing to tell.
     commands.setUnsavedChanges(windowLabel(), count).catch(() => undefined);
@@ -36,7 +38,7 @@ export function useUnsavedSync() {
 
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (dirtyTabs().length === 0) return;
+      if (dirtyTabs().length === 0 && transactionTabs().length === 0) return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -56,7 +58,7 @@ export function useUnsavedSync() {
       const connectionId = useSessionStore.getState().activeConnectionId;
       // With edits the dialog above asked already; "Confirm on quit" asks the plain question
       // only when there was nothing to save.
-      const hadEdits = dirtyTabs().length > 0;
+      const hadEdits = dirtyTabs().length > 0 || transactionTabs().length > 0;
       if (!(await guardUnsaved(connectionId, "quit"))) return;
       if (
         hadEdits ||

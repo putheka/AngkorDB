@@ -24,6 +24,7 @@ import { refreshSchema } from "@/features/sidebar/useSchema";
 import { ConnectionRail } from "@/features/connections/ConnectionRail";
 import { WelcomeScreen } from "@/features/connections/WelcomeScreen";
 import { UnsavedChangesDialog } from "@/features/grid/editing/UnsavedChangesDialog";
+import { TransactionDialog } from "@/features/query/TransactionDialog";
 import { useUnsavedSync } from "@/features/grid/editing/useUnsavedSync";
 import { WriteApprovalDialog } from "@/features/safety/WriteApprovalDialog";
 import { useLayoutStore } from "@/stores/layout";
@@ -162,6 +163,7 @@ export function AppShell() {
         </Suspense>
       )}
       <UnsavedChangesDialog />
+      <TransactionDialog />
       <WriteApprovalDialog />
       <Suspense fallback={null}>
         <ShortcutsDialog />

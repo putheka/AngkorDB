@@ -8,6 +8,7 @@ import { useStructureEditStore } from "@/features/structure/edit/structureEditSt
 import { useChangesStore } from "@/features/grid/editing/changeStore";
 import { saveStaged } from "@/features/grid/editing/saveStaged";
 import { describeDirty, dirtyTabs, type DirtyTab } from "@/features/grid/editing/unsaved";
+import { guardTransactions } from "@/features/query/transactionGuard";
 import { approveWrite } from "@/features/safety/approval";
 import { queryClient } from "@/lib/queryClient";
 
@@ -43,11 +44,21 @@ export const useUnsavedGuard = create<GuardState>()((set) => ({
 }));
 
 /**
- * Before something that would lose staged edits (closing tabs, disconnecting, switching
- * database, quitting): with none staged it is `true` at once; otherwise a dialog offers to save
- * them, throw them away or stop. `true` means go ahead (saved or discarded), `false` means don't.
+ * Before something that would lose staged edits or an open transaction (closing tabs,
+ * disconnecting, switching database, quitting): with none it is `true` at once; otherwise a
+ * dialog offers to save them, throw them away or stop. `true` means go ahead (saved, discarded
+ * or ended), `false` means don't. The edits are asked about first, the transactions after.
  */
 export async function guardUnsaved(
+  connectionId: string | null,
+  verb: string,
+  only?: readonly string[],
+): Promise<boolean> {
+  if (!(await guardEdits(connectionId, verb, only))) return false;
+  return guardTransactions(connectionId, verb, only);
+}
+
+async function guardEdits(
   connectionId: string | null,
   verb: string,
   only?: readonly string[],
