@@ -247,3 +247,28 @@ html.translucent-sidebar.dark aside[data-sidebar] {
   --sql-type: oklch(0.88 0 0);
   --sql-comment: oklch(0.6 0 0);
 }
+
+/* The ER diagram (ANG-93): React Flow in the app's colors, light and dark. */
+.angkordb-diagram .react-flow {
+  --xy-background-color: var(--background);
+  --xy-background-pattern-dots-color: var(--border);
+  --xy-edge-stroke: var(--muted-foreground);
+  --xy-edge-stroke-selected: var(--foreground);
+  --xy-edge-stroke-width: 1.25;
+  --xy-node-border-radius: var(--radius);
+  --xy-controls-button-background-color: var(--background);
+  --xy-controls-button-background-color-hover: var(--muted);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: var(--foreground);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: 0 0 0 1px var(--border);
+  --xy-minimap-background-color: var(--background);
+  --xy-minimap-mask-background-color: color-mix(in oklch, var(--muted) 70%, transparent);
+  --xy-minimap-node-background-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
+  --xy-minimap-node-stroke-color: transparent;
+}
+.angkordb-diagram .react-flow__minimap {
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  overflow: hidden;
+}

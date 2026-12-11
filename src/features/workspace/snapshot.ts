@@ -182,6 +182,12 @@ function readTab(value: unknown): Tab | null {
       return id === "activity" ? { id, kind: "activity", preview: false } : null;
     case "roles":
       return id === "roles" ? { id, kind: "roles", preview: false } : null;
+    case "diagram": {
+      const schema = str(value["schema"]);
+      return schema && id === `diagram:${schema}`
+        ? { id, kind: "diagram", schema, preview: false }
+        : null;
+    }
     case "table": {
       const schema = str(value["schema"]);
       const name = str(value["name"]);

@@ -1,4 +1,11 @@
-import { ActivityIcon, PlusIcon, ShieldIcon, SquareTerminalIcon, XIcon } from "lucide-react";
+import {
+  ActivityIcon,
+  NetworkIcon,
+  PlusIcon,
+  ShieldIcon,
+  SquareTerminalIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -157,7 +164,9 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
         ? ActivityIcon
         : tab.kind === "roles"
           ? ShieldIcon
-          : SquareTerminalIcon;
+          : tab.kind === "diagram"
+            ? NetworkIcon
+            : SquareTerminalIcon;
   const title = tabTitle(tab);
 
   return (

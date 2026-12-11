@@ -266,6 +266,16 @@ function CommandResults({
       run: () =>
         useImportDialog.getState().open({ schema: currentSchema ?? "public", table: null }),
     },
+    ...(currentSchema
+      ? [
+          {
+            id: "diagram",
+            group: "Commands" as const,
+            label: `Show the diagram of ${currentSchema}`,
+            run: () => useTabsStore.getState().openDiagram(currentSchema),
+          },
+        ]
+      : []),
     {
       id: "roles",
       group: "Commands",

@@ -265,6 +265,12 @@ export function ObjectTree({ connectionId }: { connectionId: string }) {
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuLabel>Schema</DropdownMenuLabel>
+              <DropdownMenuItem
+                disabled={!schema}
+                onSelect={() => schema && useTabsStore.getState().openDiagram(schema)}
+              >
+                Show diagram
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setManage({ kind: "schema", mode: "create" })}>
                 New schema…
               </DropdownMenuItem>

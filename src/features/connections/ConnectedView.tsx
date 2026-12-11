@@ -17,6 +17,9 @@ const RolesView = lazy(() =>
 const TableTabView = lazy(() =>
   import("@/features/structure/TableTabView").then((m) => ({ default: m.TableTabView })),
 );
+const DiagramView = lazy(() =>
+  import("@/features/diagram/DiagramView").then((m) => ({ default: m.DiagramView })),
+);
 const QueryView = lazy(() =>
   import("@/features/query/QueryView").then((m) => ({ default: m.QueryView })),
 );
@@ -73,6 +76,14 @@ function FrontTab() {
     return (
       <div className="min-h-0 flex-1">
         <RolesView key={connectionId} connectionId={connectionId} />
+      </div>
+    );
+  }
+
+  if (tab.kind === "diagram") {
+    return (
+      <div className="min-h-0 flex-1">
+        <DiagramView key={connectionId} connectionId={connectionId} schema={tab.schema} />
       </div>
     );
   }

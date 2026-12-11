@@ -32,12 +32,19 @@ export interface RolesTab extends TabBase {
   kind: "roles";
 }
 
-export type Tab = TableTab | QueryTab | ActivityTab | RolesTab;
+/** The ER diagram of one schema (ANG-93). There is one per schema. */
+export interface DiagramTab extends TabBase {
+  kind: "diagram";
+  schema: string;
+}
+
+export type Tab = TableTab | QueryTab | ActivityTab | RolesTab | DiagramTab;
 
 export const ACTIVITY_TAB_ID = "activity";
 export const ROLES_TAB_ID = "roles";
 
 export const tableTabId = (schema: string, name: string) => `table:${schema}.${name}`;
+export const diagramTabId = (schema: string) => `diagram:${schema}`;
 
 export const tabTitle = (tab: Tab) => {
   switch (tab.kind) {
@@ -47,6 +54,8 @@ export const tabTitle = (tab: Tab) => {
       return "Activity";
     case "roles":
       return "Roles";
+    case "diagram":
+      return `${tab.schema} diagram`;
     case "query":
       return `Query ${tab.number}`;
   }
@@ -67,6 +76,8 @@ interface TabsState {
   openActivity: () => void;
   /** Show roles and privileges: focus its tab, or open one. */
   openRoles: () => void;
+  /** Show the ER diagram of a schema: focus its tab, or open one. */
+  openDiagram: (schema: string) => void;
   activate: (id: string) => void;
   /** 0-based; out of range picks the last tab. */
   activateIndex: (index: number) => void;
@@ -131,6 +142,14 @@ export const useTabsStore = create<TabsState>()((set) => ({
       if (state.tabs.some((t) => t.id === ROLES_TAB_ID)) return { activeId: ROLES_TAB_ID };
       const tab: RolesTab = { id: ROLES_TAB_ID, kind: "roles", preview: false };
       return { tabs: [...state.tabs, tab], activeId: tab.id };
+    }),
+
+  openDiagram: (schema) =>
+    set((state) => {
+      const id = diagramTabId(schema);
+      if (state.tabs.some((t) => t.id === id)) return { activeId: id };
+      const tab: DiagramTab = { id, kind: "diagram", schema, preview: false };
+      return { tabs: [...state.tabs, tab], activeId: id };
     }),
 
   activate: (id) =>
