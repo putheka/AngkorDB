@@ -135,6 +135,8 @@ export const commands = {
 	listIncomingForeignKeys: (connectionId: string, schema: string, table: string, options?: InvokeOptions) => __TAURI_INVOKE<IncomingForeignKey[]>("list_incoming_foreign_keys", { connectionId, schema, table }, options),
 	/**  Everything the SQL editor completes names from, in one round trip (ANG-30). */
 	completionSchema: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<CompletionSchema>("completion_schema", { connectionId }, options),
+	/**  The tables of a schema and the foreign keys between them, for the ER diagram (ANG-91). */
+	schemaDiagram: (connectionId: string, schema: string, options?: InvokeOptions) => __TAURI_INVOKE<SchemaDiagram>("schema_diagram", { connectionId, schema }, options),
 	/**  Columns, indexes, constraints, triggers, size and DDL of a table or view (ANG-36). */
 	tableStructure: (connectionId: string, schema: string, table: string, options?: InvokeOptions) => __TAURI_INVOKE<TableStructure>("table_structure", { connectionId, schema, table }, options),
 	/**  One page of a table: paging, sorting and filtering happen on the server. */
@@ -700,6 +702,35 @@ export type DefaultPrivilege = {
 	/**  `None`: PUBLIC. */
 	grantee: string | null,
 	privileges: string[],
+};
+
+export type DiagramColumn = {
+	name: string,
+	/**  As Postgres prints it: `numeric(20,6)`. */
+	typeName: string,
+	nullable: boolean,
+	/**  Part of the table's primary key. */
+	primaryKey: boolean,
+};
+
+/**
+ *  `schema.table (columns) → target_schema.target_table (target_columns)`. The two column
+ *  lists are in constraint order: `columns[i]` references `target_columns[i]`.
+ */
+export type DiagramForeignKey = {
+	name: string,
+	schema: string,
+	table: string,
+	columns: string[],
+	targetSchema: string,
+	targetTable: string,
+	targetColumns: string[],
+};
+
+export type DiagramTable = {
+	name: string,
+	kind: ObjectKind,
+	columns: DiagramColumn[],
 };
 
 export type DropColumn = {
@@ -1391,6 +1422,22 @@ export type SavedQueryInput = {
 	name: string,
 	folder: string,
 	sql: string,
+};
+
+export type SchemaDiagram = {
+	schema: string,
+	/**
+	 *  The tables, views and materialized views of the schema, by name. Partitions are left
+	 *  out: their parent stands for them.
+	 */
+	tables: DiagramTable[],
+	/**
+	 *  Every foreign key from a table of the schema, and every one from another schema that
+	 *  points into it. Either end can be in another schema; the UI shows that table as a stub.
+	 */
+	foreignKeys: DiagramForeignKey[],
+	/**  The schema has more tables than are listed. */
+	truncated: boolean,
 };
 
 export type SchemaInfo = {

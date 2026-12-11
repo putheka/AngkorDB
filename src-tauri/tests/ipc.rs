@@ -386,6 +386,10 @@ fn schema_commands_need_an_open_connection() {
         ),
         ("completion_schema", json!({ "connectionId": "nope" })),
         (
+            "schema_diagram",
+            json!({ "connectionId": "nope", "schema": "public" }),
+        ),
+        (
             "count_matching",
             json!({ "connectionId": "nope", "schema": "public", "table": "t",
                     "filters": [], "cap": 10 }),
@@ -703,6 +707,34 @@ fn fetch_and_count_rows_through_ipc() {
             "ctids": [],
             "hasMore": true,
         })
+    );
+
+    let diagram = ipc
+        .call(
+            "schema_diagram",
+            json!({ "connectionId": id, "schema": "public" }),
+        )
+        .unwrap();
+    assert_eq!(diagram["schema"], "public");
+    assert_eq!(diagram["truncated"], false);
+    let orders_key = diagram["foreignKeys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|k| k["table"] == "orders" && k["targetTable"] == "users")
+        .unwrap();
+    assert_eq!(orders_key["columns"], json!(["user_id"]));
+    assert_eq!(orders_key["targetColumns"], json!(["id"]));
+    assert_eq!(orders_key["targetSchema"], "public");
+    let users_table = diagram["tables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "users")
+        .unwrap();
+    assert_eq!(
+        users_table["columns"][0],
+        json!({ "name": "id", "typeName": "bigint", "nullable": false, "primaryKey": true })
     );
 
     let completion = ipc

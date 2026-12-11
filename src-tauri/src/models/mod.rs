@@ -7,6 +7,7 @@ pub mod changes;
 pub mod connection;
 pub mod connection_file;
 pub mod definitions;
+pub mod diagram;
 pub mod explain;
 pub mod export;
 pub mod history;

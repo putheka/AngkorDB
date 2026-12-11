@@ -8,6 +8,7 @@ import type {
   IncomingForeignKey,
   ObjectKind,
   RowIdentity,
+  SchemaDiagram,
   SchemaInfo,
   TableDescription,
 } from "@/bindings";
@@ -234,6 +235,47 @@ export function mockDescribeTable(schema: string, table: string): TableDescripti
   };
 }
 
+/** The ER diagram of a mock schema: its tables and views, and the keys between them. */
+export function mockSchemaDiagram(schema: string): SchemaDiagram {
+  const drawn = (OBJECTS[schema] ?? []).filter((o) =>
+    ["table", "partitionedTable", "view", "materializedView", "foreignTable"].includes(o.kind),
+  );
+  const tables = drawn
+    .map((o) => {
+      const described = mockDescribeTable(schema, o.name);
+      return {
+        name: o.name,
+        kind: o.kind,
+        columns: described.columns.map((c) => ({
+          name: c.name,
+          typeName: c.typeName,
+          nullable: c.nullable,
+          primaryKey: c.isPrimaryKey,
+        })),
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const foreignKeys: SchemaDiagram["foreignKeys"] = [];
+  for (const [key, spec] of Object.entries(TABLES)) {
+    const [owner = "", name = ""] = key.split(".");
+    for (const [column, c] of Object.entries(spec.columns)) {
+      // A mock key always points into the schema of the table that has it.
+      if (c.fk && owner === schema) {
+        foreignKeys.push({
+          name: `fk_${column}`,
+          schema: owner,
+          table: name,
+          columns: [column],
+          targetSchema: owner,
+          targetTable: c.fk[0],
+          targetColumns: [c.fk[1]],
+        });
+      }
+    }
+  }
+  return { schema, tables, foreignKeys, truncated: false };
+}
+
 /** The foreign keys of other mock tables that point at this one. */
 export function mockIncomingForeignKeys(schema: string, table: string): IncomingForeignKey[] {
   const found: IncomingForeignKey[] = [];
@@ -286,6 +328,11 @@ export function createSchemaHandlers(requireOpen: (id: string) => void): Record<
         }
       }
       return { searchPath: ["public"], tables, functions };
+    },
+
+    schema_diagram: (args): SchemaDiagram => {
+      requireOpen(String(args["connectionId"]));
+      return mockSchemaDiagram(String(args["schema"]));
     },
 
     list_incoming_foreign_keys: (args): IncomingForeignKey[] => {

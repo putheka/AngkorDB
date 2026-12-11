@@ -85,6 +85,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::schema::list_enum_values,
             commands::schema::list_incoming_foreign_keys,
             commands::schema::completion_schema,
+            commands::schema::schema_diagram,
             commands::schema::table_structure,
             commands::rows::fetch_rows,
             commands::rows::count_rows,

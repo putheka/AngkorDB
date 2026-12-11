@@ -2,9 +2,10 @@
 
 use tauri::State;
 
-use crate::db::{introspect, structure};
+use crate::db::{diagram, introspect, structure};
 use crate::error::AppResult;
 use crate::models::connection::ConnectionInfo;
+use crate::models::diagram::SchemaDiagram;
 use crate::models::schema::{
     CompletionSchema, DatabaseInfo, DbObject, IncomingForeignKey, SchemaInfo, TableDescription,
 };
@@ -96,6 +97,18 @@ pub async fn completion_schema(
 ) -> AppResult<CompletionSchema> {
     let session = state.session(&connection_id).await?;
     introspect::completion_schema(&*session.meta().await?).await
+}
+
+/// The tables of a schema and the foreign keys between them, for the ER diagram (ANG-91).
+#[tauri::command]
+#[specta::specta]
+pub async fn schema_diagram(
+    state: State<'_, AppState>,
+    connection_id: String,
+    schema: String,
+) -> AppResult<SchemaDiagram> {
+    let session = state.session(&connection_id).await?;
+    diagram::schema_diagram(&*session.meta().await?, &schema).await
 }
 
 /// The foreign keys of other tables that point at this one ("referenced by").

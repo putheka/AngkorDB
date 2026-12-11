@@ -4,6 +4,7 @@
 //! - `tls`     — rustls connector using macOS system root certificates
 //! - `url`     — parse `postgres://` URLs into connection form fields
 //! - `definitions` — the SQL behind a function, view, sequence or enum
+//! - `diagram` — the tables and foreign keys of a schema, for the ER diagram
 //! - `explain` — EXPLAIN / EXPLAIN ANALYZE of one statement, analyzed ones rolled back
 //! - `introspect` — databases, schemas, objects, columns and row identity from `pg_catalog`
 //! - `alter`  — change the structure of a table: plan the statements, run them
@@ -23,6 +24,7 @@ pub mod changes;
 pub mod classify;
 pub mod config;
 pub mod definitions;
+pub mod diagram;
 pub mod explain;
 pub mod export;
 pub mod export_format;
