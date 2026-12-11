@@ -1,12 +1,21 @@
 import {
+  BookmarkPlusIcon,
+  GaugeIcon,
+  HistoryIcon,
   ListFilterIcon,
+  ListVideoIcon,
+  PanelBottomIcon,
   PanelLeftIcon,
   PanelRightIcon,
+  PlayIcon,
   PlusIcon,
   RefreshCwIcon,
   SearchIcon,
+  SquareIcon,
+  WandSparklesIcon,
+  WorkflowIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { AppMenu } from "@/components/layout/AppMenu";
 import { ConnectionTitle } from "@/components/layout/ConnectionTitle";
@@ -17,6 +26,8 @@ import { isCareful } from "@/features/connections/environment";
 import { useConnections } from "@/features/connections/useConnections";
 import { appliedCount } from "@/features/grid/filters";
 import { useTableView } from "@/features/grid/tableViews";
+import { EditorSettingsMenu } from "@/features/query/EditorSettingsMenu";
+import { useQueryView } from "@/features/query/queryViews";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { runCommand, useIsAvailable } from "@/features/shortcuts/registry";
 import { TableModeSwitch } from "@/features/structure/TableModeSwitch";
@@ -24,7 +35,7 @@ import { cn } from "@/lib/utils";
 import { useLayoutStore } from "@/stores/layout";
 import { usePaletteStore } from "@/stores/palette";
 import { useSessionStore } from "@/stores/session";
-import { useTabsStore, type TableTab } from "@/stores/tabs";
+import { useTabsStore, type QueryTab, type TableTab } from "@/stores/tabs";
 
 /** A button's words. They go away when the bar is narrow, so the icons still fit. */
 function Label({ children }: { children: string }) {
@@ -37,6 +48,7 @@ function Action({
   shortcut,
   pressed,
   disabled,
+  variant,
   onClick,
   children,
 }: {
@@ -44,6 +56,8 @@ function Action({
   shortcut?: string;
   pressed?: boolean;
   disabled?: boolean;
+  /** For the one button that is the point of the tab (Run, Stop). */
+  variant?: ComponentProps<typeof Button>["variant"];
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -51,7 +65,7 @@ function Action({
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          variant={pressed ? "secondary" : "ghost"}
+          variant={variant ?? (pressed ? "secondary" : "ghost")}
           size="xs"
           aria-label={label}
           {...(pressed === undefined ? {} : { "aria-pressed": pressed })}
@@ -135,6 +149,110 @@ function TableActions({ tab }: { tab: TableTab }) {
   );
 }
 
+/** Seconds since a statement started, ticking while it runs. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 200);
+    return () => clearInterval(timer);
+  }, []);
+  return <span className="tabular-nums">{Math.max(0, (now - since) / 1000).toFixed(1)} s</span>;
+}
+
+/**
+ * What can be done in a SQL tab: run, stop, explain, and the editor's own tools. As with the
+ * table, each button runs the command its key runs, so the editor stays the one place that
+ * does the work.
+ */
+function QueryActions({ tab }: { tab: QueryTab }) {
+  const { view, update } = useQueryView(tab.id);
+  const horizontal = view.layout === "right";
+  const running = view.running;
+
+  return (
+    <>
+      {running ? (
+        <Action
+          label="Stop the running statement"
+          shortcut="query.stop"
+          variant="destructive"
+          onClick={() => runCommand("query.stop")}
+        >
+          <SquareIcon />
+          <Label>Stop</Label>
+          {view.startedAt !== null && <Elapsed since={view.startedAt} />}
+        </Action>
+      ) : (
+        <Action
+          label="Run the selection or the statement at the cursor"
+          shortcut="editor.run"
+          variant="default"
+          onClick={() => runCommand("editor.run")}
+        >
+          <PlayIcon />
+          <Label>Run</Label>
+        </Action>
+      )}
+      <Action
+        label="Run every statement in the editor"
+        shortcut="editor.runAll"
+        disabled={running}
+        onClick={() => runCommand("editor.runAll")}
+      >
+        <ListVideoIcon />
+        <Label>Run all</Label>
+      </Action>
+      <Action
+        label="Show the plan of the statement without running it"
+        shortcut="query.explain"
+        disabled={running}
+        onClick={() => runCommand("query.explain")}
+      >
+        <WorkflowIcon />
+        <Label>Explain</Label>
+      </Action>
+      <Action
+        label="Run the statement and show real timings (a statement that changes data is rolled back)"
+        shortcut="query.analyze"
+        disabled={running}
+        onClick={() => runCommand("query.analyze")}
+      >
+        <GaugeIcon />
+        <Label>Analyze</Label>
+      </Action>
+      <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
+      <Action
+        label="Format the selection, or all of it"
+        shortcut="editor.format"
+        onClick={() => runCommand("editor.format")}
+      >
+        <WandSparklesIcon />
+      </Action>
+      <EditorSettingsMenu />
+      <Action
+        label="Statements you ran before"
+        pressed={view.historyOpen}
+        onClick={() => update({ historyOpen: !view.historyOpen })}
+      >
+        <HistoryIcon />
+      </Action>
+      <Action
+        label="Save the query: the selection, or all of it"
+        shortcut="query.save"
+        onClick={() => runCommand("query.save")}
+      >
+        <BookmarkPlusIcon />
+      </Action>
+      <Action
+        label={horizontal ? "Results below the editor" : "Results to the right of the editor"}
+        onClick={() => update({ layout: horizontal ? "below" : "right" })}
+      >
+        {horizontal ? <PanelBottomIcon /> : <PanelRightIcon />}
+      </Action>
+    </>
+  );
+}
+
 /**
  * The window's top bar, in the overlay title bar: sidebar, the connection, a search box, the
  * actions of the tab in front, and the window's own menus. One place to look for what you
@@ -194,6 +312,7 @@ export function Toolbar() {
       )}
       <div className="ml-auto flex shrink-0 items-center gap-1">
         {tab?.kind === "table" && <TableActions tab={tab} />}
+        {tab?.kind === "query" && <QueryActions tab={tab} />}
         <AppearanceMenu />
         <AppMenu />
       </div>

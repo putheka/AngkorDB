@@ -1,28 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  BookmarkPlusIcon,
-  HistoryIcon,
-  WandSparklesIcon,
-  PanelBottomIcon,
-  PanelRightIcon,
-  PlayIcon,
-  SquareIcon,
-} from "lucide-react";
-import {
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent,
-} from "react";
+import { Suspense, useCallback, useMemo, useRef, useState, type PointerEvent } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWriteApproval } from "@/features/safety/approval";
 import { buildIndex } from "@/features/query/completion/suggest";
-import { EditorSettingsMenu } from "@/features/query/EditorSettingsMenu";
 import { HistoryPanel } from "@/features/query/history/HistoryPanel";
 import { suggestName } from "@/features/query/history/historyText";
 import { SaveQueryDialog } from "@/features/query/history/SaveQueryDialog";
@@ -43,7 +23,6 @@ import { lazyNamed } from "@/lib/lazyNamed";
 import { cn } from "@/lib/utils";
 import { commands } from "@/lib/ipc";
 import type { QueryTab } from "@/stores/tabs";
-import { Shortcut } from "@/features/shortcuts/Shortcut";
 
 const MIN_EDITOR = 96;
 const MIN_RESULTS = 120;
@@ -241,15 +220,6 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
   });
   useShortcut("query.stop", () => stop(), { enabled: view.running });
 
-  // Elapsed time while a statement runs.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!view.running) return;
-    const timer = setInterval(() => setNow(Date.now()), 200);
-    return () => clearInterval(timer);
-  }, [view.running]);
-  const elapsed = view.running && view.startedAt ? (now - view.startedAt) / 1000 : 0;
-
   // Drag the bar between the editor and the results: up and down, or left and right.
   const horizontal = view.layout === "right";
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -308,136 +278,6 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
           />
         </Suspense>
       )}
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-2">
-        {view.running ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button size="xs" variant="destructive" onClick={stop}>
-                <SquareIcon /> Stop
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              Stop the running statement (<Shortcut id="query.stop" />)
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button size="xs" onClick={() => void onRun("current")}>
-                <PlayIcon /> Run
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              Run the selection or the statement at the cursor (<Shortcut id="editor.run" />)
-            </TooltipContent>
-          </Tooltip>
-        )}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={view.running}
-              onClick={() => void onRun("all")}
-            >
-              Run all
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            Run every statement in the editor (<Shortcut id="editor.runAll" />)
-          </TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={view.running}
-              onClick={() => void explain(false)}
-            >
-              Explain
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Show the plan of the statement without running it</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={view.running}
-              onClick={() => void explain(true)}
-            >
-              Analyze
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            Run the statement and show real timings (a statement that changes data is rolled back)
-          </TooltipContent>
-        </Tooltip>
-        {view.running && (
-          <span className="text-xs text-muted-foreground tabular-nums">
-            Running… {elapsed.toFixed(1)} s
-          </span>
-        )}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="xs"
-              variant="ghost"
-              className="ml-auto"
-              aria-label="Format SQL"
-              onClick={() => editor.current?.format()}
-            >
-              <WandSparklesIcon /> Format
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            Format the selection, or all of it (<Shortcut id="editor.format" />)
-          </TooltipContent>
-        </Tooltip>
-        <EditorSettingsMenu />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon-xs"
-              variant={view.historyOpen ? "secondary" : "ghost"}
-              aria-label="History"
-              aria-pressed={view.historyOpen}
-              onClick={() => update({ historyOpen: !view.historyOpen })}
-            >
-              <HistoryIcon />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Statements you ran before</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button size="icon-xs" variant="ghost" aria-label="Save query" onClick={saveQuery}>
-              <BookmarkPlusIcon />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            Save the query: the selection, or all of it (<Shortcut id="query.save" />)
-          </TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label={horizontal ? "Show results below" : "Show results on the right"}
-              onClick={() => update({ layout: horizontal ? "below" : "right" })}
-            >
-              {horizontal ? <PanelBottomIcon /> : <PanelRightIcon />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {horizontal ? "Results below the editor" : "Results to the right of the editor"}
-          </TooltipContent>
-        </Tooltip>
-      </div>
-
       <div className="flex min-h-0 flex-1">
         {view.historyOpen && (
           <HistoryPanel
