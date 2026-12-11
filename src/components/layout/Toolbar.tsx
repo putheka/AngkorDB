@@ -1,5 +1,7 @@
 import {
   BookmarkPlusIcon,
+  CheckIcon,
+  CircleDotIcon,
   GaugeIcon,
   HistoryIcon,
   ListFilterIcon,
@@ -12,6 +14,7 @@ import {
   RefreshCwIcon,
   SearchIcon,
   SquareIcon,
+  Undo2Icon,
   WandSparklesIcon,
   WorkflowIcon,
 } from "lucide-react";
@@ -26,6 +29,12 @@ import { isCareful } from "@/features/connections/environment";
 import { useConnections } from "@/features/connections/useConnections";
 import { appliedCount } from "@/features/grid/filters";
 import { useTableView } from "@/features/grid/tableViews";
+import {
+  canCommit,
+  holdsTransaction,
+  transactionHint,
+  transactionLabel,
+} from "@/features/query/transaction";
 import { EditorSettingsMenu } from "@/features/query/EditorSettingsMenu";
 import { useQueryView } from "@/features/query/queryViews";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
@@ -40,6 +49,11 @@ import { useTabsStore, type QueryTab, type TableTab } from "@/stores/tabs";
 /** A button's words. They go away when the bar is narrow, so the icons still fit. */
 function Label({ children }: { children: string }) {
   return <span className="@max-[56rem]/toolbar:hidden">{children}</span>;
+}
+
+/** Words that only the widest bar has room for: the transaction badge and its two buttons. */
+function WideLabel({ children }: { children: string }) {
+  return <span className="@max-[80rem]/toolbar:hidden">{children}</span>;
 }
 
 /** An icon button (or icon + word) with its tooltip and, when it has one, its shortcut. */
@@ -220,6 +234,51 @@ function QueryActions({ tab }: { tab: QueryTab }) {
         <GaugeIcon />
         <Label>Analyze</Label>
       </Action>
+      {holdsTransaction(view.transaction) && (
+        <>
+          <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                role="status"
+                aria-label={transactionLabel(view.transaction) ?? undefined}
+                className={cn(
+                  "flex h-6 items-center gap-1 rounded-md px-1.5",
+                  view.transaction === "failed"
+                    ? "bg-red-500/15 text-red-700 dark:text-red-300"
+                    : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                )}
+              >
+                <CircleDotIcon className="size-3.5" />
+                <WideLabel>{transactionLabel(view.transaction) ?? ""}</WideLabel>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-64">
+              {transactionHint(view.transaction)}
+            </TooltipContent>
+          </Tooltip>
+          {canCommit(view.transaction) && (
+            <Action
+              label="Commit: save everything since BEGIN"
+              shortcut="query.commit"
+              disabled={running}
+              onClick={() => runCommand("query.commit")}
+            >
+              <CheckIcon />
+              <WideLabel>Commit</WideLabel>
+            </Action>
+          )}
+          <Action
+            label="Roll back: throw away everything since BEGIN"
+            shortcut="query.rollback"
+            disabled={running}
+            onClick={() => runCommand("query.rollback")}
+          >
+            <Undo2Icon />
+            <WideLabel>Roll back</WideLabel>
+          </Action>
+        </>
+      )}
       <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
       <Action
         label="Format the selection, or all of it"

@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { create } from "zustand";
 
-import type { ExplainRun, QueryRun, StatementOutcome } from "@/bindings";
+import type { ExplainRun, QueryRun, StatementOutcome, TxState } from "@/bindings";
 import { pickTab, type ResultTab } from "@/features/query/resultTabs";
 import { commands } from "@/lib/ipc";
 import { useSessionStore } from "@/stores/session";
@@ -63,6 +63,10 @@ export interface QueryView {
   historyOpen: boolean;
   /** The run itself could not happen (lost connection, ...), as opposed to a statement failing. */
   runError: string | null;
+  /** The tab's transaction, as of the last run: `BEGIN` without a `COMMIT` yet. */
+  transaction: TxState;
+  /** The connection was replaced while a transaction was open, and the person hasn't seen it. */
+  transactionLost: boolean;
 }
 
 export const DEFAULT_QUERY_VIEW: QueryView = {
@@ -79,6 +83,8 @@ export const DEFAULT_QUERY_VIEW: QueryView = {
   editorWidth: 560,
   historyOpen: false,
   runError: null,
+  transaction: "idle",
+  transactionLost: false,
 };
 
 interface QueryViewsState {

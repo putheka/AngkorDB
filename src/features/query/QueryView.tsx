@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useCallback, useMemo, useRef, useState, type PointerEvent } from "react";
 
+import { Button } from "@/components/ui/button";
 import { useWriteApproval } from "@/features/safety/approval";
 import { buildIndex } from "@/features/query/completion/suggest";
 import { HistoryPanel } from "@/features/query/history/HistoryPanel";
@@ -17,6 +18,7 @@ import {
 import { pickTab } from "@/features/query/resultTabs";
 import { ResultsPane } from "@/features/query/ResultsPane";
 import { SqlEditor, type RunMode, type SqlEditorHandle } from "@/features/query/SqlEditor";
+import { canCommit, holdsTransaction, TRANSACTION_LOST } from "@/features/query/transaction";
 import { useShortcut } from "@/features/shortcuts/registry";
 import { errorMessage } from "@/lib/errors";
 import { lazyNamed } from "@/lib/lazyNamed";
@@ -93,6 +95,8 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
           startedAt: null,
           lastRun: { id: nextRunId(), result, base, sql },
           resultTab: pickTab(result.statements),
+          transaction: result.transaction.state,
+          transactionLost: result.transaction.lost,
         });
         // A failed statement: put the cursor where the server pointed (if the tab is in front).
         const failed = result.statements[result.statements.length - 1];
@@ -181,6 +185,28 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     [connectionId, tab.id, update, safeMode, connectionName, approve, pickStatement],
   );
 
+  /** `COMMIT` or `ROLLBACK` the tab's transaction. */
+  const endTransaction = useCallback(
+    async (commit: boolean) => {
+      if (useQueryViews.getState().views[tab.id]?.running) return;
+      try {
+        const status = await (commit ? commands.commitQueryTab : commands.rollbackQueryTab)(
+          connectionId,
+          tab.id,
+        );
+        update({ transaction: status.state, transactionLost: status.lost, runError: null });
+      } catch (error) {
+        update({ runError: errorMessage(error) });
+        // A COMMIT can fail and still end the transaction (a deferred constraint): ask where it stands.
+        void commands
+          .queryTabTransaction(connectionId, tab.id)
+          .then((status) => update({ transaction: status.state }))
+          .catch(() => undefined);
+      }
+    },
+    [connectionId, tab.id, update],
+  );
+
   const stop = useCallback(
     () => void commands.cancelQuery(connectionId, tab.id).catch(() => undefined),
     [connectionId, tab.id],
@@ -219,6 +245,12 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
       update({ runError: "There is no SQL to export: the editor is empty or only has comments." });
   });
   useShortcut("query.stop", () => stop(), { enabled: view.running });
+  useShortcut("query.commit", () => void endTransaction(true), {
+    enabled: canCommit(view.transaction) && !view.running,
+  });
+  useShortcut("query.rollback", () => void endTransaction(false), {
+    enabled: holdsTransaction(view.transaction) && !view.running,
+  });
 
   // Drag the bar between the editor and the results: up and down, or left and right.
   const horizontal = view.layout === "right";
@@ -322,45 +354,62 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
             )}
           />
 
-          <div className="min-h-0 min-w-0 flex-1">
-            <ResultsPane
-              run={view.lastRun}
-              pinned={view.pinned}
-              plan={view.plan}
-              tab={view.resultTab}
-              running={view.running}
-              runError={view.runError}
-              onTab={(resultTab) => update({ resultTab })}
-              onPin={pin}
-              onUnpin={unpin}
-              onExport={setExportSql}
-              onClosePlan={() =>
-                update({
-                  plan: null,
-                  ...(view.resultTab.kind === "plan"
-                    ? { resultTab: pickTab(view.lastRun?.result.statements ?? []) }
-                    : {}),
-                })
-              }
-              onGoToPlanError={() => {
-                const failed = view.plan;
-                if (failed?.run.outcome.kind === "error" && failed.run.outcome.offset !== null) {
-                  editor.current?.showError(failed.base + failed.run.outcome.offset);
-                  editor.current?.focus();
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {view.transactionLost && (
+              <div
+                role="alert"
+                className="flex shrink-0 items-center gap-2 border-b bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200"
+              >
+                <span className="min-w-0 flex-1">{TRANSACTION_LOST}</span>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => update({ transactionLost: false })}
+                >
+                  Dismiss
+                </Button>
+              </div>
+            )}
+            <div className="min-h-0 flex-1">
+              <ResultsPane
+                run={view.lastRun}
+                pinned={view.pinned}
+                plan={view.plan}
+                tab={view.resultTab}
+                running={view.running}
+                runError={view.runError}
+                onTab={(resultTab) => update({ resultTab })}
+                onPin={pin}
+                onUnpin={unpin}
+                onExport={setExportSql}
+                onClosePlan={() =>
+                  update({
+                    plan: null,
+                    ...(view.resultTab.kind === "plan"
+                      ? { resultTab: pickTab(view.lastRun?.result.statements ?? []) }
+                      : {}),
+                  })
                 }
-              }}
-              onGoToError={(index) => {
-                const statement = view.lastRun?.result.statements[index];
-                if (
-                  view.lastRun &&
-                  statement?.outcome.kind === "error" &&
-                  statement.outcome.offset !== null
-                ) {
-                  editor.current?.showError(view.lastRun.base + statement.outcome.offset);
-                  editor.current?.focus();
-                }
-              }}
-            />
+                onGoToPlanError={() => {
+                  const failed = view.plan;
+                  if (failed?.run.outcome.kind === "error" && failed.run.outcome.offset !== null) {
+                    editor.current?.showError(failed.base + failed.run.outcome.offset);
+                    editor.current?.focus();
+                  }
+                }}
+                onGoToError={(index) => {
+                  const statement = view.lastRun?.result.statements[index];
+                  if (
+                    view.lastRun &&
+                    statement?.outcome.kind === "error" &&
+                    statement.outcome.offset !== null
+                  ) {
+                    editor.current?.showError(view.lastRun.base + statement.outcome.offset);
+                    editor.current?.focus();
+                  }
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>

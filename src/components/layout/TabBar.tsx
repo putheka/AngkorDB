@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsDirty } from "@/features/grid/editing/unsaved";
+import { useQueryViews } from "@/features/query/queryViews";
+import { holdsTransaction } from "@/features/query/transaction";
 import { OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import {
   closeAllTabs,
@@ -143,6 +145,9 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
   // Actions never change; the position and count do, and the menu's disabled items depend on them.
   const { pin } = useTabsStore.getState();
   const dirty = useIsDirty(tab.id);
+  // A transaction left open holds locks, so it shows on the tab even when the tab is behind.
+  const transaction = useQueryViews((s) => s.views[tab.id]?.transaction ?? "idle");
+  const inTransaction = tab.kind === "query" && holdsTransaction(transaction);
   const count = useTabsStore((s) => s.tabs.length);
   const index = useTabsStore((s) => s.tabs.findIndex((t) => t.id === tab.id));
   const Icon =
@@ -162,7 +167,13 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
           role="tab"
           data-tab-id={tab.id}
           aria-selected={active}
-          title={tab.kind === "table" ? `${tab.schema}.${tab.name}` : title}
+          title={
+            tab.kind === "table"
+              ? `${tab.schema}.${tab.name}`
+              : inTransaction
+                ? `${title}: ${transaction === "failed" ? "transaction failed" : "transaction open"}`
+                : title
+          }
           onPointerDown={handlers.onPointerDown}
           onPointerMove={handlers.onPointerMove}
           onPointerUp={handlers.onPointerEnd}
@@ -179,7 +190,19 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
             dragging && "relative z-10 shadow-md",
           )}
         >
-          <Icon className="size-3.5 shrink-0" />
+          <span className="relative shrink-0">
+            <Icon className="size-3.5" />
+            {inTransaction && (
+              <span
+                role="img"
+                aria-label={transaction === "failed" ? "Transaction failed" : "Transaction open"}
+                className={cn(
+                  "absolute -top-0.5 -right-1 size-1.5 rounded-full",
+                  transaction === "failed" ? "bg-red-500" : "bg-amber-500",
+                )}
+              />
+            )}
+          </span>
           <span className={cn("truncate", tab.preview && "italic")}>{title}</span>
           <button
             type="button"

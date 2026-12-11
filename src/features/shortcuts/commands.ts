@@ -257,6 +257,20 @@ export const COMMANDS: readonly CommandDef[] = [
     keys: ["Shift+Cmd+KeyS"],
   },
   {
+    id: "query.commit",
+    title: "Commit the transaction",
+    group: "Queries",
+    scope: "query",
+    keys: [],
+  },
+  {
+    id: "query.rollback",
+    title: "Roll back the transaction",
+    group: "Queries",
+    scope: "query",
+    keys: [],
+  },
+  {
     id: "query.stop",
     title: "Stop the running query",
     group: "Queries",
