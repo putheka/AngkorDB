@@ -10,6 +10,7 @@ pub mod definitions;
 pub mod diagram;
 pub mod explain;
 pub mod export;
+pub mod generator;
 pub mod history;
 pub mod import;
 pub mod objects;

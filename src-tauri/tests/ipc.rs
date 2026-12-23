@@ -391,6 +391,10 @@ fn schema_commands_need_an_open_connection() {
             json!({ "connectionId": "nope", "schema": "public" }),
         ),
         (
+            "generator_plan",
+            json!({ "connectionId": "nope", "schema": "public", "table": "t" }),
+        ),
+        (
             "count_matching",
             json!({ "connectionId": "nope", "schema": "public", "table": "t",
                     "filters": [], "cap": 10 }),
@@ -3440,4 +3444,67 @@ fn a_value_search_through_ipc_reports_what_it_found_and_can_be_stopped() {
             .unwrap_err()["code"],
         "NOT_FOUND"
     );
+}
+
+#[test]
+fn a_generator_plan_through_ipc_has_the_shape_the_page_reads() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let mut form = config("Dev", "localhost", 54329);
+    form["user"] = json!("angkor");
+    form["database"] = json!("angkordb_dev");
+    // Planning only reads, so a read-only connection may do it.
+    form["safeMode"] = json!("read-only");
+    let saved = ipc
+        .call(
+            "save_connection",
+            json!({ "config": form, "password": { "kind": "set", "value": "angkor" },
+                    "sshSecret": null, "sslKeySecret": null }),
+        )
+        .unwrap();
+    let id = saved["id"].as_str().unwrap();
+    ipc.call("connect_connection", json!({ "id": id })).unwrap();
+
+    let plan = ipc
+        .call(
+            "generator_plan",
+            json!({ "connectionId": id, "schema": "public", "table": "order_items" }),
+        )
+        .unwrap();
+    assert_eq!(plan["schema"], "public");
+    assert_eq!(plan["table"], "order_items");
+    assert_eq!(plan["columns"][4]["name"], "unit_price");
+    assert_eq!(plan["columns"][4]["numericPrecision"], json!(12));
+    assert_eq!(plan["columns"][4]["numericScale"], json!(2));
+    assert_eq!(plan["columns"][0]["identity"], json!(null));
+    assert_eq!(plan["uniqueSets"][0]["primary"], json!(true));
+    assert_eq!(
+        plan["uniqueSets"][0]["columns"],
+        json!(["order_id", "line_no"])
+    );
+    assert_eq!(
+        plan["checks"][0]["rules"],
+        json!([{ "kind": "min", "column": "qty", "value": "0", "text": false,
+                 "inclusive": false }])
+    );
+    assert_eq!(plan["checks"][0]["understood"], json!(true));
+    let key = &plan["foreignKeys"][0];
+    assert_eq!(key["targetTable"], "orders");
+    assert_eq!(key["targetColumns"], json!(["id"]));
+    assert_eq!(key["parentKeys"].as_array().unwrap().len(), 1_000);
+    assert_eq!(
+        (&key["parentsEmpty"], &key["moreParents"], &key["problem"]),
+        (&json!(false), &json!(false), &json!(null))
+    );
+
+    // A view has no rows of its own to invent.
+    let refused = ipc
+        .call(
+            "generator_plan",
+            json!({ "connectionId": id, "schema": "public", "table": "user_order_totals" }),
+        )
+        .unwrap_err();
+    assert_eq!(refused["code"], "VALIDATION");
 }

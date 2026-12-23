@@ -2,10 +2,11 @@
 
 use tauri::State;
 
-use crate::db::{diagram, introspect, structure};
+use crate::db::{diagram, generator, introspect, structure};
 use crate::error::AppResult;
 use crate::models::connection::ConnectionInfo;
 use crate::models::diagram::SchemaDiagram;
+use crate::models::generator::GeneratorPlan;
 use crate::models::schema::{
     CompletionSchema, DatabaseInfo, DbObject, IncomingForeignKey, SchemaInfo, TableDescription,
 };
@@ -86,6 +87,20 @@ pub async fn table_structure(
 ) -> AppResult<TableStructure> {
     let session = state.session(&connection_id).await?;
     structure::table_structure(&*session.meta().await?, &schema, &table).await
+}
+
+/// What the test data generator needs to know about a table: columns, unique sets, checks, enum
+/// labels and existing parent keys of its foreign keys (ANG-105). Reading only.
+#[tauri::command]
+#[specta::specta]
+pub async fn generator_plan(
+    state: State<'_, AppState>,
+    connection_id: String,
+    schema: String,
+    table: String,
+) -> AppResult<GeneratorPlan> {
+    let session = state.session(&connection_id).await?;
+    generator::generator_plan(&*session.meta().await?, &schema, &table).await
 }
 
 /// Everything the SQL editor completes names from, in one round trip (ANG-30).

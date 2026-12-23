@@ -55,6 +55,7 @@ import {
   mockValueSearchStatus,
   startMockValueSearch,
 } from "@/dev/mockValueSearch";
+import { mockGeneratorPlan } from "@/dev/mockGenerator";
 import { createChangeHandlers } from "@/dev/mockChanges";
 import { createHistoryHandlers } from "@/dev/mockHistory";
 import { createQueryHandlers } from "@/dev/mockQuery";
@@ -505,6 +506,10 @@ const handlers: Record<string, Handler> = {
     return startMockValueSearch(args["request"] as ValueSearchRequest);
   },
   value_search_status: (args) => mockValueSearchStatus(String(args["id"])),
+  generator_plan: (args) => {
+    requireOpen(String(args["connectionId"]));
+    return mockGeneratorPlan(String(args["schema"]), String(args["table"]));
+  },
   cancel_value_search: (args) => cancelMockValueSearch(String(args["id"])),
 
   trust_ssh_host: (args) => {

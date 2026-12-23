@@ -138,6 +138,11 @@ export const commands = {
 	/**  The tables of a schema and the foreign keys between them, for the ER diagram (ANG-91). */
 	schemaDiagram: (connectionId: string, schema: string, options?: InvokeOptions) => __TAURI_INVOKE<SchemaDiagram>("schema_diagram", { connectionId, schema }, options),
 	/**
+	 *  What the test data generator needs to know about a table: columns, unique sets, checks, enum
+	 *  labels and existing parent keys of its foreign keys (ANG-105). Reading only.
+	 */
+	generatorPlan: (connectionId: string, schema: string, table: string, options?: InvokeOptions) => __TAURI_INVOKE<GeneratorPlan>("generator_plan", { connectionId, schema, table }, options),
+	/**
 	 *  Write the picture of a diagram to the file the person chose. Only `.png` and `.svg` files are
 	 *  written, and only what is a picture of that kind: the page can't use this to write anything
 	 *  else anywhere.
@@ -467,6 +472,17 @@ export type CellValue = { kind: "value"; text: string } |
 { kind: "null" } | 
 /**  The keyword `DEFAULT`: the column's own default (a serial, `now()`, …). */
 { kind: "default" };
+
+/**  A part of a check that is simple enough to generate values for. */
+export type CheckRule = 
+/**  `column >= value` (or `>` when `inclusive` is false). */
+{ kind: "min"; column: string; value: string; 
+/**  The value is a quoted string (a date, a word), not a number. */
+text: boolean; inclusive: boolean } | 
+/**  `column <= value` (or `<`). */
+{ kind: "max"; column: string; value: string; text: boolean; inclusive: boolean } | 
+/**  `column IN (…)` (`column = value` is a list of one). */
+{ kind: "oneOf"; column: string; values: string[]; text: boolean };
 
 export type CheckSpec = {
 	name: string | null,
@@ -924,6 +940,15 @@ export type GeneratedKind =
 /**  `GENERATED ALWAYS AS (…) VIRTUAL` (PostgreSQL 18) */
 "virtual";
 
+export type GeneratorPlan = {
+	schema: string,
+	table: string,
+	columns: PlanColumn[],
+	uniqueSets: UniqueSet[],
+	checks: PlanCheck[],
+	foreignKeys: PlanForeignKey[],
+};
+
 /**  A statement that was run, newest first in listings. */
 export type HistoryEntry = {
 	id: number,
@@ -1181,6 +1206,72 @@ export type PgTools = {
 	major: number,
 	/**  Where it was found: `Homebrew`, `Postgres.app`, `PATH`, `Chosen folder`, … */
 	source: string,
+};
+
+export type PlanCheck = {
+	name: string,
+	/**  `CHECK ((qty > 0))` as the server prints it. */
+	definition: string,
+	columns: string[],
+	/**  The simple parts of it: bounds and lists of allowed values. */
+	rules: CheckRule[],
+	/**
+	 *  `rules` say all there is to say. When `false`, the check also needs something this plan
+	 *  can't express (a function, two columns), so a generated row may still be refused by it.
+	 */
+	understood: boolean,
+};
+
+export type PlanColumn = {
+	/**  1-based position in the table. */
+	position: number,
+	name: string,
+	/**  As Postgres prints it: `numeric(12,2)`, `character varying(100)`, `text[]`. */
+	typeName: string,
+	/**
+	 *  The type without length, precision or array: `numeric`, `varchar`, `text`. For a domain,
+	 *  the type it is built on; for an enum, the enum's own name.
+	 */
+	baseType: string,
+	/**  The column is an array of `base_type`. */
+	isArray: boolean,
+	nullable: boolean,
+	/**  The `DEFAULT` expression; for a generated column the expression it is computed from. */
+	defaultValue: string | null,
+	identity: ColumnIdentity | null,
+	/**  `GENERATED ALWAYS AS (…)`: the server computes it, so it is never written. */
+	generated: boolean,
+	/**  `varchar(100)` and `char(8)` hold at most this many characters. */
+	maxLength: number | null,
+	/**  `numeric(12,2)` has precision 12 and scale 2. Both `None` for a plain `numeric`. */
+	numericPrecision: number | null,
+	numericScale: number | null,
+	/**  The labels of an enum column, in their declared order. */
+	enumLabels: string[] | null,
+};
+
+export type PlanForeignKey = {
+	name: string,
+	columns: string[],
+	targetSchema: string,
+	targetTable: string,
+	targetColumns: string[],
+	/**  The key points at the table itself (a parent in the same table). */
+	selfReference: boolean,
+	/**
+	 *  Existing keys of the target table, one entry per row, one value per column (as text, in
+	 *  the order of `columns`). At most `MAX_PARENT_KEYS`.
+	 */
+	parentKeys: string[][],
+	/**  The target has no rows (a foreign key to it can only be `NULL`). */
+	parentsEmpty: boolean,
+	/**  The target has more rows than `parent_keys` holds. */
+	moreParents: boolean,
+	/**
+	 *  Why the target could not be read (no permission, took too long). Then `parent_keys` is
+	 *  empty and `parents_empty` is false.
+	 */
+	problem: string | null,
 };
 
 /**  One statement of the plan. */
@@ -1928,6 +2019,22 @@ export type TxState =
 "open" | 
 /**  A statement failed inside the transaction. Nothing runs until `ROLLBACK`. */
 "failed";
+
+/**
+ *  A set of columns whose values must not repeat: the primary key, a unique constraint or a
+ *  unique index.
+ */
+export type UniqueSet = {
+	name: string,
+	columns: string[],
+	primary: boolean,
+	/**
+	 *  A unique index with a `WHERE`: it only holds for the rows that match it, which this plan
+	 *  does not describe. A caller that can't check the condition should treat the set as unique
+	 *  anyway (generating fewer repeats is always safe).
+	 */
+	partial: boolean,
+};
 
 /**  How the value is compared with a text column. Numbers and uuids are always compared whole. */
 export type ValueMatch = 

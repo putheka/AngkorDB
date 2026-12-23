@@ -28,6 +28,7 @@ pub mod diagram;
 pub mod explain;
 pub mod export;
 pub mod export_format;
+pub mod generator;
 pub mod import;
 pub mod import_sniff;
 pub mod introspect;
