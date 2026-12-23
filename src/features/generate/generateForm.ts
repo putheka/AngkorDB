@@ -179,7 +179,14 @@ export function preview(input: GenerateInput, count = PREVIEW_ROWS): Preview {
   }
 }
 
-const literal = (text: string) => `'${text.replaceAll("'", "''")}'`;
+/**
+ * A text literal that means the same whatever `standard_conforming_strings` is: with a
+ * backslash it is an E-string with backslashes and quotes both doubled.
+ */
+export function literal(text: string): string {
+  const quoted = text.replaceAll("'", "''");
+  return text.includes("\\") ? `E'${quoted.replaceAll("\\", "\\\\")}'` : `'${quoted}'`;
+}
 
 /**
  * `INSERT INTO schema.table (columns) VALUES …` for the rows given. Values are text literals:

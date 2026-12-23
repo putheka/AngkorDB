@@ -9,6 +9,7 @@ import {
   defaultSpec,
   fkKey,
   insertSql,
+  literal,
   kindsFor,
   newSeed,
   preview,
@@ -192,6 +193,18 @@ test("the first INSERT quotes names and values and writes NULL", () => {
     `INSERT INTO public.t (id, "Order Id", note) VALUES\n  ('1', 'a''b', NULL),\n  ('2', 'c', 'x');`,
   );
   assert.equal(insertSql("public.t", [], [], quote), "INSERT INTO public.t DEFAULT VALUES;");
+});
+
+test("a backslash can't end or escape a literal, with the server setting either way", () => {
+  assert.equal(literal("plain"), "'plain'");
+  assert.equal(literal("it's"), "'it''s'");
+  assert.equal(literal("a\\b"), "E'a\\\\b'");
+  // `\'` (a backslash and a quote): both doubled, so the literal stays closed.
+  assert.equal(literal("\\'; DROP TABLE t; --"), "E'\\\\''; DROP TABLE t; --'");
+  assert.equal(
+    insertSql("public.t", ["a"], [["x\\"]], quote),
+    "INSERT INTO public.t (a) VALUES\n  (E'x\\\\');",
+  );
 });
 
 test("the INSERT of the preview carries the rows of the preview", () => {
