@@ -37,6 +37,7 @@ import {
 } from "@/features/grid/editing/changes";
 import { PreviewDialog } from "@/features/grid/editing/PreviewDialog";
 import { useCommitChanges } from "@/features/grid/editing/useCommit";
+import { useGenerateDialog } from "@/stores/generateDialog";
 import { useImportDialog } from "@/stores/importDialog";
 import { FilterBar } from "@/features/grid/FilterBar";
 import {
@@ -497,6 +498,8 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
             ? {
                 onImport: () =>
                   useImportDialog.getState().open({ schema: tab.schema, table: tab.name }),
+                onGenerate: () =>
+                  useGenerateDialog.getState().open({ schema: tab.schema, table: tab.name }),
               }
             : {})}
         />

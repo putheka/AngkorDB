@@ -41,6 +41,7 @@ import { useShortcutLabel } from "@/features/shortcuts/labels";
 import { useShortcut } from "@/features/shortcuts/registry";
 import { commands } from "@/lib/ipc";
 import { useBackupDialog } from "@/stores/backupDialog";
+import { useGenerateDialog } from "@/stores/generateDialog";
 import { useImportDialog } from "@/stores/importDialog";
 import { usePaletteStore } from "@/stores/palette";
 import type { ObjectAction } from "@/features/objects/ObjectActionDialog";
@@ -433,7 +434,11 @@ export function ObjectTree({ connectionId }: { connectionId: string }) {
                         ? useImportDialog
                             .getState()
                             .open({ schema: row.object.schema, table: row.object.name })
-                        : setAction({ kind, object: row.object })
+                        : kind === "generate"
+                          ? useGenerateDialog
+                              .getState()
+                              .open({ schema: row.object.schema, table: row.object.name })
+                          : setAction({ kind, object: row.object })
                   }
                   onDefinition={() => openDefinition(row.object)}
                   onDetails={() => setDetails(row.object)}

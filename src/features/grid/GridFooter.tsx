@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
+  DatabaseZapIcon,
   DownloadIcon,
   UploadIcon,
   MoreHorizontalIcon,
@@ -52,6 +53,8 @@ export interface GridFooterProps {
   onExport?: () => void;
   /** Import a CSV or JSON file into this table. Left out for a view. */
   onImport?: () => void;
+  /** Make test rows for this table. Left out for a view. */
+  onGenerate?: () => void;
 }
 
 /** `‹ 1–500 of ~1.2M ›`, page size, column visibility and import / export. */
@@ -112,7 +115,7 @@ export function GridFooter(props: GridFooterProps) {
       )}
 
       <div className="flex shrink-0 items-center gap-1">
-        {(props.onImport || props.onExport) && (
+        {(props.onImport || props.onExport || props.onGenerate) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -129,6 +132,12 @@ export function GridFooter(props: GridFooterProps) {
                 <DropdownMenuItem onSelect={props.onImport}>
                   <UploadIcon />
                   Import…
+                </DropdownMenuItem>
+              )}
+              {props.onGenerate && (
+                <DropdownMenuItem onSelect={props.onGenerate}>
+                  <DatabaseZapIcon />
+                  Generate rows…
                 </DropdownMenuItem>
               )}
               {props.onExport && (

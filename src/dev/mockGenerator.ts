@@ -58,6 +58,24 @@ function modifiers(
   return { ...none, maxLength: Number(first) };
 }
 
+/** Postgres prints `smallint`, but the catalog's `typname` (what the real plan sends) is `int2`. */
+const TYPNAME: Record<string, string> = {
+  smallint: "int2",
+  integer: "int4",
+  bigint: "int8",
+  real: "float4",
+  "double precision": "float8",
+  boolean: "bool",
+  "character varying": "varchar",
+  character: "bpchar",
+  "timestamp without time zone": "timestamp",
+  "timestamp with time zone": "timestamptz",
+  "time without time zone": "time",
+  "time with time zone": "timetz",
+};
+
+const pgTypeName = (printed: string) => TYPNAME[printed] ?? printed;
+
 export function mockGeneratorPlan(schema: string, table: string): GeneratorPlan {
   const described = mockDescribeTable(schema, table);
   if (described.kind !== "table" && described.kind !== "partitionedTable") {
@@ -75,7 +93,7 @@ export function mockGeneratorPlan(schema: string, table: string): GeneratorPlan 
       position: c.position,
       name: c.name,
       typeName: c.typeName,
-      baseType: base === "character varying" ? "varchar" : base,
+      baseType: pgTypeName(base),
       isArray,
       nullable: c.nullable,
       defaultValue: c.defaultValue,

@@ -35,6 +35,7 @@ import { usePaletteStore, type PaletteMode } from "@/stores/palette";
 import { useShortcuts } from "@/stores/shortcuts";
 import { useSessionStore } from "@/stores/session";
 import { useBackupDialog } from "@/stores/backupDialog";
+import { useGenerateDialog } from "@/stores/generateDialog";
 import { useImportDialog } from "@/stores/importDialog";
 import { openSearch } from "@/features/search/searchTabs";
 import { useTabsStore } from "@/stores/tabs";
@@ -246,6 +247,14 @@ function CommandResults({
   const { data: connections = [] } = useConnections();
   const switchDatabase = useSwitchDatabase(connectionId);
   const overrides = useShortcuts((s) => s.overrides);
+  // The table in front, if it is a table (a view has no rows to add).
+  const frontTable = useTabsStore((s) => {
+    const front = s.tabs.find((t) => t.id === s.activeId);
+    return front?.kind === "table" &&
+      (front.objectKind === "table" || front.objectKind === "partitionedTable")
+      ? front
+      : null;
+  });
 
   const entries: Entry[] = [
     {
@@ -267,6 +276,19 @@ function CommandResults({
       run: () =>
         useImportDialog.getState().open({ schema: currentSchema ?? "public", table: null }),
     },
+    ...(frontTable
+      ? [
+          {
+            id: "generate-rows",
+            group: "Commands" as const,
+            label: `Generate rows for ${frontTable.name}…`,
+            run: () =>
+              useGenerateDialog
+                .getState()
+                .open({ schema: frontTable.schema, table: frontTable.name }),
+          },
+        ]
+      : []),
     ...(currentSchema
       ? [
           {

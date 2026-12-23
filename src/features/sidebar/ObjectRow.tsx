@@ -35,7 +35,9 @@ interface ObjectRowProps {
   /** Open it on its Structure view. */
   onStructure: () => void;
   /** Rename, truncate, drop or refresh it (the menu). */
-  onAction: (action: "rename" | "truncate" | "drop" | "refresh" | "export" | "import") => void;
+  onAction: (
+    action: "rename" | "truncate" | "drop" | "refresh" | "export" | "import" | "generate",
+  ) => void;
   /** Open the SQL that defines it in a query tab (functions, views, …). */
   onDefinition: () => void;
   /** The dialog of a sequence or an enum type. */
@@ -142,6 +144,9 @@ export function ObjectRow({
         )}
         {TABLES.includes(object.kind) && (
           <ContextMenuItem onSelect={() => onAction("import")}>Import…</ContextMenuItem>
+        )}
+        {TABLES.includes(object.kind) && (
+          <ContextMenuItem onSelect={() => onAction("generate")}>Generate rows…</ContextMenuItem>
         )}
         {RENAMEABLE.includes(object.kind) && (
           <ContextMenuItem onSelect={() => onAction("rename")}>Rename…</ContextMenuItem>
