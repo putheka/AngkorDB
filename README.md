@@ -34,6 +34,11 @@
 - **Fast data grid.** Handles very large tables. Sort, filter by conditions or raw `WHERE`, edit cells, follow foreign keys, JSON editor.
 - **SQL editor.** Autocomplete, run statement or selection, several result tabs, `EXPLAIN` plan view, history and saved queries, optional Vim keys.
 - **Structure and admin.** Tables, columns, indexes, constraints, DDL, roles and privileges, and a live activity monitor.
+- **ER diagrams.** See a schema as cards and foreign key lines, then edit it: add tables and columns, draw a foreign key by dragging, review the SQL and apply it in one transaction. Export as PNG or SVG.
+- **Search everywhere.** Find a value in every column of a schema, in the background, with progress and Stop.
+- **Test data.** Generate rows for a table with seeded values that respect keys, checks and enums, written in batches.
+- **Data compare.** Diff the rows of a table in two databases by primary key, see changed cells, and copy, save or run the sync script in one transaction.
+- **SQL notebooks.** Markdown and SQL cells with their results, saved as `.angkordb-notebook` files and exported as Markdown.
 - **Import, export, backup.** CSV and JSON in; CSV, JSON, SQL and Markdown out; `pg_dump` and `pg_restore` for backups.
 - **Feels like a Mac app.** ⌘K command palette, ⌘P find any table, light and soft dark themes, auto-update.
 
