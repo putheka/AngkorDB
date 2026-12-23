@@ -1,19 +1,34 @@
 //! Read what the test data generator needs from a table (ANG-105). Reading only: the catalog
 //! queries, plus one read-only `SELECT` per foreign key to sample existing parent keys, each in
 //! its own transaction that is rolled back and has a time limit.
+//!
+//! The second half writes the rows (ANG-108): in batches, as `text[]` parameters cast to each
+//! column's type, all in one transaction that a stop or an error rolls back.
+
+use std::sync::Arc;
+use std::sync::Mutex as StdMutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use tokio_postgres::Client;
+use tokio_postgres::types::ToSql;
 
+use crate::db::introspect;
 use crate::db::rows::quote_ident;
+use crate::db::session::Session;
 use crate::error::{AppError, AppResult};
 use crate::models::generator::{
-    CheckRule, GeneratorPlan, PlanCheck, PlanColumn, PlanForeignKey, UniqueSet,
+    CheckRule, GenerateRequest, GenerateState, GenerateStatus, GeneratorPlan, PlanCheck,
+    PlanColumn, PlanForeignKey, UniqueSet,
 };
-use crate::models::schema::ColumnIdentity;
+use crate::models::schema::{ColumnIdentity, ObjectKind};
 
 /// Parent keys read per foreign key.
 pub const MAX_PARENT_KEYS: usize = 10_000;
 const PARENT_TIMEOUT_MS: u32 = 5_000;
+/// Rows in one `INSERT`.
+pub const BATCH_ROWS: usize = 1_000;
+/// The most rows one run writes.
+pub const MAX_ROWS: usize = 100_000;
 
 pub async fn generator_plan(
     client: &Client,
@@ -499,9 +514,266 @@ fn parse_term(term: &str, columns: &[String]) -> Option<Vec<CheckRule>> {
     None
 }
 
+// ---- writing the rows ------------------------------------------------------------------------
+
+/// A running (or finished) write, shared between the task that does it and whoever asks.
+pub struct GenerateJob {
+    status: StdMutex<GenerateStatus>,
+    written: AtomicU32,
+    cancel: AtomicBool,
+}
+
+impl GenerateJob {
+    pub fn new(rows_total: u32) -> Self {
+        Self {
+            status: StdMutex::new(GenerateStatus {
+                state: GenerateState::Running,
+                rows_total,
+                rows_written: 0,
+                table: None,
+                error: None,
+            }),
+            written: AtomicU32::new(0),
+            cancel: AtomicBool::new(false),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, GenerateStatus> {
+        self.status.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn snapshot(&self) -> GenerateStatus {
+        let mut status = self.lock().clone();
+        if status.state == GenerateState::Running {
+            status.rows_written = self.written.load(Ordering::Relaxed);
+        }
+        status
+    }
+
+    /// Stop before the next batch; nothing is kept.
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::SeqCst);
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+
+    pub fn finish(&self, result: AppResult<()>) {
+        let mut status = self.lock();
+        match result {
+            Ok(()) if self.cancelled() => {
+                status.state = GenerateState::Cancelled;
+                status.rows_written = 0;
+            }
+            Ok(()) => {
+                status.state = GenerateState::Done;
+                status.rows_written = self.written.load(Ordering::Relaxed);
+            }
+            Err(e) => {
+                status.state = GenerateState::Failed;
+                status.rows_written = 0;
+                status.error = Some((&e).into());
+            }
+        }
+    }
+}
+
+/// The writes of this run, by id.
+#[derive(Default)]
+pub struct Generates {
+    jobs: StdMutex<Vec<(String, Arc<GenerateJob>)>>,
+}
+
+impl Generates {
+    const KEEP: usize = 20;
+
+    pub fn add(&self, id: String, job: Arc<GenerateJob>) {
+        let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        jobs.push((id, job));
+        while jobs.len() > Self::KEEP {
+            match jobs
+                .iter()
+                .position(|(_, j)| j.snapshot().state != GenerateState::Running)
+            {
+                Some(i) => {
+                    jobs.remove(i);
+                }
+                None => break,
+            }
+        }
+    }
+
+    pub fn get(&self, id: &str) -> Option<Arc<GenerateJob>> {
+        self.jobs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|(i, _)| i == id)
+            .map(|(_, j)| Arc::clone(j))
+    }
+}
+
+fn invalid(message: impl Into<String>) -> AppError {
+    AppError::Validation(message.into())
+}
+
+/// The table's columns checked against the request: the relation to write to, and the type each
+/// column's text is cast to.
+struct Target {
+    relation: String,
+    label: String,
+    types: Vec<String>,
+}
+
+/// What is refused before anything is sent: a table that isn't one, a column that doesn't exist
+/// or can't be written, a row of the wrong length, too many rows.
+async fn target(client: &Client, request: &GenerateRequest) -> AppResult<Target> {
+    if request.columns.is_empty() {
+        return Err(invalid("Choose a generator for at least one column."));
+    }
+    if request.rows.is_empty() {
+        return Err(invalid("There are no rows to write."));
+    }
+    if request.rows.len() > MAX_ROWS {
+        return Err(invalid(format!(
+            "At most {MAX_ROWS} rows can be generated at once."
+        )));
+    }
+    if let Some(i) = request
+        .rows
+        .iter()
+        .position(|r| r.len() != request.columns.len())
+    {
+        return Err(invalid(format!(
+            "Row {} has {} values for {} columns.",
+            i + 1,
+            request.rows[i].len(),
+            request.columns.len()
+        )));
+    }
+    let desc = introspect::describe_table(client, &request.schema, &request.table).await?;
+    if !matches!(desc.kind, ObjectKind::Table | ObjectKind::PartitionedTable) {
+        return Err(invalid(format!(
+            "{}.{} is not a table: rows can only be generated for a table",
+            request.schema, request.table
+        )));
+    }
+    let mut types = Vec::new();
+    for (i, name) in request.columns.iter().enumerate() {
+        let info = desc
+            .columns
+            .iter()
+            .find(|c| &c.name == name)
+            .ok_or_else(|| invalid(format!("{} has no column \"{name}\".", request.table)))?;
+        if info.generated {
+            return Err(invalid(format!(
+                "\"{name}\" is generated: it can't be written."
+            )));
+        }
+        if request.columns[..i].contains(name) {
+            return Err(invalid(format!("\"{name}\" is listed twice.")));
+        }
+        types.push(info.type_name.clone());
+    }
+    Ok(Target {
+        relation: format!(
+            "{}.{}",
+            quote_ident(&request.schema),
+            quote_ident(&request.table)
+        ),
+        label: format!("{}.{}", request.schema, request.table),
+        types,
+    })
+}
+
+/// Write the rows. Returns when they are all written and committed, it was stopped (nothing is
+/// kept) or it failed (nothing is kept).
+pub async fn run(
+    session: &Session,
+    job: &GenerateJob,
+    id: &str,
+    request: &GenerateRequest,
+) -> AppResult<()> {
+    let tab = format!("generate:{id}");
+    let client = session.tab_client(&tab).await?;
+    let result = write_all(&client, job, request).await;
+    // Whatever happened, the transaction does not go on.
+    let _ = client.batch_execute("ROLLBACK").await;
+    session.close_tab(&tab).await;
+    result
+}
+
+/// `INSERT INTO t (a, b) SELECT v1::int4, v2::text FROM unnest($1::text[], $2::text[]) AS u(v1, v2)`:
+/// the values travel as parameters; only quoted names and the catalog's own type names are in the
+/// text.
+fn insert_statement(relation: &str, columns: &[String], types: &[String]) -> String {
+    let names = columns
+        .iter()
+        .map(|c| quote_ident(c))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let casts = types
+        .iter()
+        .enumerate()
+        .map(|(i, t)| format!("v{}::{t}", i + 1))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let arrays = (1..=types.len())
+        .map(|i| format!("${i}::text[]"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let aliases = (1..=types.len())
+        .map(|i| format!("v{i}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("INSERT INTO {relation} ({names}) SELECT {casts} FROM unnest({arrays}) AS u({aliases})")
+}
+
+async fn write_all(client: &Client, job: &GenerateJob, request: &GenerateRequest) -> AppResult<()> {
+    let target = target(client, request).await?;
+    job.lock().table = Some(target.label.clone());
+    let insert = insert_statement(&target.relation, &request.columns, &target.types);
+
+    client.batch_execute("BEGIN").await?;
+    for batch in request.rows.chunks(BATCH_ROWS) {
+        if job.cancelled() {
+            return Ok(());
+        }
+        // One array per column, one value per row.
+        let arrays: Vec<Vec<Option<String>>> = (0..request.columns.len())
+            .map(|c| batch.iter().map(|row| row[c].clone()).collect())
+            .collect();
+        let params: Vec<&(dyn ToSql + Sync)> =
+            arrays.iter().map(|a| a as &(dyn ToSql + Sync)).collect();
+        client.execute(&insert, &params).await?;
+        job.written.fetch_add(batch.len() as u32, Ordering::Relaxed);
+    }
+    if job.cancelled() {
+        return Ok(());
+    }
+    client.batch_execute("COMMIT").await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_insert_casts_each_array_to_the_column_type_and_holds_no_values() {
+        let sql = insert_statement(
+            "public.order_items",
+            &["order_id".to_owned(), "Unit Price".to_owned()],
+            &["bigint".to_owned(), "numeric(12,2)".to_owned()],
+        );
+        assert_eq!(
+            sql,
+            "INSERT INTO public.order_items (\"order_id\", \"Unit Price\") \
+             SELECT v1::bigint, v2::numeric(12,2) \
+             FROM unnest($1::text[], $2::text[]) AS u(v1, v2)"
+        );
+    }
 
     fn cols(names: &[&str]) -> Vec<String> {
         names.iter().map(|n| (*n).to_owned()).collect()

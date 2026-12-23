@@ -240,6 +240,15 @@ export const commands = {
 	 */
 	cancelTool: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_tool", { id }, options),
 	/**
+	 *  Start writing the rows in the background, in batches inside one transaction. Refused on a
+	 *  read-only connection. Returns the id to ask about it with.
+	 */
+	startGenerate: (connectionId: string, request: GenerateRequest, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_generate", { connectionId, request }, options),
+	/**  How many rows are sent, and how the write ended. */
+	generateStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<GenerateStatus>("generate_status", { id }, options),
+	/**  Stop before the next batch. Nothing it wrote is kept. */
+	cancelGenerate: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_generate", { id }, options),
+	/**
 	 *  The start of a file: its columns, the first 50 rows and a type for each column. Reads the
 	 *  file only; needs no connection.
 	 */
@@ -932,6 +941,34 @@ export type ForeignKeySpec = {
 	onDelete: RefAction,
 	onUpdate: RefAction,
 	notValid: boolean,
+};
+
+/**  Rows to write into a table: values as text for the server to cast, `None` for `NULL`. */
+export type GenerateRequest = {
+	schema: string,
+	table: string,
+	/**
+	 *  The columns written, in the order of the values of each row. The others get their
+	 *  defaults.
+	 */
+	columns: string[],
+	rows: ((string | null)[])[],
+};
+
+export type GenerateState = "running" | "done" | "failed" | "cancelled";
+
+export type GenerateStatus = {
+	state: GenerateState,
+	rowsTotal: number,
+	/**
+	 *  Rows sent so far. They are kept only when the state is `done`; after `failed` and
+	 *  `cancelled` this is 0, because the transaction was rolled back.
+	 */
+	rowsWritten: number,
+	/**  The table written to (`schema.table`). */
+	table: string | null,
+	/**  What stopped the run, if it failed. */
+	error: AppError | null,
 };
 
 export type GeneratedKind = 

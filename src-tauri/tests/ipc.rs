@@ -395,6 +395,11 @@ fn schema_commands_need_an_open_connection() {
             json!({ "connectionId": "nope", "schema": "public", "table": "t" }),
         ),
         (
+            "start_generate",
+            json!({ "connectionId": "nope", "request": { "schema": "public", "table": "t",
+                "columns": ["a"], "rows": [["1"]] } }),
+        ),
+        (
             "count_matching",
             json!({ "connectionId": "nope", "schema": "public", "table": "t",
                     "filters": [], "cap": 10 }),
@@ -3507,4 +3512,123 @@ fn a_generator_plan_through_ipc_has_the_shape_the_page_reads() {
         )
         .unwrap_err();
     assert_eq!(refused["code"], "VALIDATION");
+}
+
+#[test]
+fn generated_rows_are_written_through_ipc_as_the_dialog_sends_them() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let id = dev_connection(&ipc, "off");
+    let table = format!("angkordb_gen_ipc_{}", std::process::id());
+    let run = |sql: &str| {
+        ipc.call(
+            "run_query",
+            json!({ "connectionId": id, "tabId": "query:gen", "sql": sql }),
+        )
+        .unwrap()
+    };
+    // Shaped like the seed's order_items, with a real foreign key to the seed's orders.
+    run(&format!(
+        "DROP TABLE IF EXISTS public.{table};
+         CREATE TABLE public.{table} (
+           order_id bigint NOT NULL REFERENCES public.orders (id),
+           line_no smallint NOT NULL,
+           product_sku text NOT NULL,
+           qty integer NOT NULL CHECK (qty > 0),
+           unit_price numeric(12, 2) NOT NULL,
+           PRIMARY KEY (order_id, line_no)
+         )"
+    ));
+    let count = || {
+        ipc.call(
+            "count_rows",
+            json!({ "connectionId": id, "schema": "public", "table": table,
+                    "filters": [], "rawWhere": null, "exact": true }),
+        )
+        .unwrap()["count"]
+            .as_f64()
+            .unwrap()
+    };
+    let wait = |job: &str| -> Value {
+        for _ in 0..800 {
+            let status = ipc.call("generate_status", json!({ "id": job })).unwrap();
+            if status["state"] != "running" {
+                return status;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        panic!("the write never finished");
+    };
+
+    // The JSON the dialog sends: names, then one array of text-or-null per row.
+    let rows: Vec<Value> = (0..10_000)
+        .map(|i| {
+            json!([
+                (i % 1000 + 1).to_string(),
+                (i / 1000 + 1).to_string(),
+                format!("sku-{i}"),
+                (1 + i % 9).to_string(),
+                "12.50"
+            ])
+        })
+        .collect();
+    let request = json!({ "schema": "public", "table": table,
+        "columns": ["order_id", "line_no", "product_sku", "qty", "unit_price"], "rows": rows });
+    let job = ipc
+        .call(
+            "start_generate",
+            json!({ "connectionId": id, "request": request }),
+        )
+        .unwrap();
+    let status = wait(job.as_str().unwrap());
+    assert_eq!(status["state"], "done", "{status}");
+    assert_eq!(status["rowsTotal"], json!(10_000));
+    assert_eq!(status["rowsWritten"], json!(10_000));
+    assert_eq!(status["table"], format!("public.{table}"));
+    assert_eq!(status["error"], json!(null));
+    assert_eq!(count(), 10_000.0);
+
+    // The same keys again: refused, and the 10,000 stay as they were.
+    let again = ipc
+        .call(
+            "start_generate",
+            json!({ "connectionId": id, "request": request }),
+        )
+        .unwrap();
+    let failed = wait(again.as_str().unwrap());
+    assert_eq!(failed["state"], "failed", "{failed}");
+    assert_eq!(failed["rowsWritten"], json!(0));
+    assert!(
+        failed["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("duplicate key"),
+        "{failed}"
+    );
+    assert_eq!(count(), 10_000.0);
+
+    assert_eq!(
+        ipc.call("cancel_generate", json!({ "id": "nope" }))
+            .unwrap(),
+        json!(false)
+    );
+    assert_eq!(
+        ipc.call("generate_status", json!({ "id": "nope" }))
+            .unwrap_err()["code"],
+        "NOT_FOUND"
+    );
+    run(&format!("DROP TABLE public.{table}"));
+
+    // A read-only connection can't write.
+    let read_only = dev_connection(&ipc, "read-only");
+    let refused = ipc
+        .call(
+            "start_generate",
+            json!({ "connectionId": read_only, "request": request }),
+        )
+        .unwrap_err();
+    assert_eq!(refused["code"], "VALIDATION");
+    assert!(refused["message"].as_str().unwrap().contains("read-only"));
 }

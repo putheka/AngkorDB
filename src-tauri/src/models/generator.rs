@@ -2,8 +2,9 @@
 //! (ANG-105): its columns, which sets of columns must be unique, the check constraints it can
 //! read, the labels of enum columns and the parent rows that foreign keys can point at.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
+use crate::error::AppErrorPayload;
 use crate::models::schema::ColumnIdentity;
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -120,4 +121,41 @@ pub struct GeneratorPlan {
     pub unique_sets: Vec<UniqueSet>,
     pub checks: Vec<PlanCheck>,
     pub foreign_keys: Vec<PlanForeignKey>,
+}
+
+// ---- writing the rows (ANG-108) -------------------------------------------------------------
+
+/// Rows to write into a table: values as text for the server to cast, `None` for `NULL`.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct GenerateRequest {
+    pub schema: String,
+    pub table: String,
+    /// The columns written, in the order of the values of each row. The others get their
+    /// defaults.
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<Option<String>>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum GenerateState {
+    Running,
+    Done,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct GenerateStatus {
+    pub state: GenerateState,
+    pub rows_total: u32,
+    /// Rows sent so far. They are kept only when the state is `done`; after `failed` and
+    /// `cancelled` this is 0, because the transaction was rolled back.
+    pub rows_written: u32,
+    /// The table written to (`schema.table`).
+    pub table: Option<String>,
+    /// What stopped the run, if it failed.
+    pub error: Option<AppErrorPayload>,
 }

@@ -58,6 +58,7 @@ pub struct AppState {
     exports: crate::db::export::Exports,
     value_searches: crate::db::value_search::ValueSearches,
     imports: crate::db::import::Imports,
+    generates: crate::db::generator::Generates,
     tool_jobs: crate::db::backup::ToolJobs,
 }
 
@@ -78,6 +79,7 @@ impl AppState {
             exports: crate::db::export::Exports::default(),
             value_searches: crate::db::value_search::ValueSearches::default(),
             imports: crate::db::import::Imports::default(),
+            generates: crate::db::generator::Generates::default(),
             tool_jobs: crate::db::backup::ToolJobs::default(),
         }
     }
@@ -90,6 +92,11 @@ impl AppState {
     /// The imports of this run, running and done.
     pub fn imports(&self) -> &crate::db::import::Imports {
         &self.imports
+    }
+
+    /// The test data writes of this run, running and done.
+    pub fn generates(&self) -> &crate::db::generator::Generates {
+        &self.generates
     }
 
     /// The value searches of this run, running and done.

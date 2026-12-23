@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { CopyIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { CheckIcon, CopyIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { GeneratorPlan, PlanColumn } from "@/bindings";
+import type { GenerateStatus, GeneratorPlan, PlanColumn } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,7 +32,14 @@ import {
 } from "@/features/generate/generateForm";
 import { KIND_LABELS, type GeneratorKind } from "@/features/generate/generators";
 import { guessPlan } from "@/features/generate/guess";
-import type { ColumnChoice, ParentChoice } from "@/features/generate/rowGenerator";
+import {
+  RowGenerator,
+  type ColumnChoice,
+  type ParentChoice,
+} from "@/features/generate/rowGenerator";
+import { refreshData } from "@/features/grid/useTableData";
+import { useWriteApproval } from "@/features/safety/approval";
+import { refreshSchema } from "@/features/sidebar/useSchema";
 import { NumField, SpecOptions } from "@/features/generate/SpecOptions";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
@@ -85,16 +92,64 @@ export function GenerateDialog({ connectionId, seed, onClose }: Props) {
             ))}
           </div>
         )}
-        {plan.data && <Editor plan={plan.data} onClose={onClose} />}
+        {plan.data && <Editor connectionId={connectionId} plan={plan.data} onClose={onClose} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function Editor({ plan, onClose }: { plan: GeneratorPlan; onClose: () => void }) {
+function Editor({
+  connectionId,
+  plan,
+  onClose,
+}: {
+  connectionId: string;
+  plan: GeneratorPlan;
+  onClose: () => void;
+}) {
+  const { name: connectionName, approve } = useWriteApproval(connectionId);
   const [now] = useState(() => new Date());
   const [form, setForm] = useState<GenerateForm>(() => defaultForm(newSeed()));
   const [copied, setCopied] = useState(false);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<unknown>(null);
+
+  const status = useQuery({
+    queryKey: ["generate", jobId],
+    queryFn: () => commands.generateStatus(jobId ?? ""),
+    enabled: jobId !== null,
+    // A write goes on when the window is in the background.
+    refetchIntervalInBackground: true,
+    refetchInterval: (query) =>
+      !query.state.data || query.state.data.state === "running" ? 250 : false,
+    retry: false,
+    gcTime: 0,
+  });
+  const running = jobId !== null && (status.data === undefined || status.data.state === "running");
+  const finished = status.data && status.data.state !== "running" ? status.data : null;
+
+  // What the write changed is read again once it is over.
+  const refreshed = useRef<string | null>(null);
+  useEffect(() => {
+    if (finished && jobId && refreshed.current !== jobId) {
+      refreshed.current = jobId;
+      void refreshSchema(connectionId);
+      void refreshData(connectionId);
+    }
+  }, [finished, jobId, connectionId]);
+  // Closing the dialog while it writes stops it, and nothing is kept.
+  const live = useRef({ jobId, running });
+  useEffect(() => {
+    live.current = { jobId, running };
+  });
+  useEffect(
+    () => () => {
+      const { jobId: id, running: busy } = live.current;
+      if (id && busy) void commands.cancelGenerate(id);
+    },
+    [],
+  );
 
   const guess = useMemo(() => guessPlan(plan, now), [plan, now]);
   const resolved = useMemo(() => resolve(guess, form), [guess, form]);
@@ -125,7 +180,58 @@ function Editor({ plan, onClose }: { plan: GeneratorPlan; onClose: () => void })
       .catch(() => undefined);
   }
 
+  async function start() {
+    if (!shown.ok || shown.names.length === 0) return;
+    setStarting(true);
+    setStartError(null);
+    try {
+      // Let "Preparing…" show before 100,000 rows are made.
+      await new Promise((tick) => setTimeout(tick, 0));
+      const rows = new RowGenerator(resolved.input).take(form.rowCount);
+      const target = `${plan.schema}.${plan.table}`;
+      const approved = await approve({
+        title: `Add ${form.rowCount.toLocaleString("en-US")} generated rows to ${target} on ${connectionName}?`,
+        lines: [
+          `${form.rowCount.toLocaleString("en-US")} rows of test data (seed ${form.seed}) into ${shown.names.join(", ")}`,
+          "In one transaction: if a row is refused or you stop, none are kept.",
+        ],
+        reason: `add generated rows to ${plan.table} on ${connectionName}`,
+      });
+      if (!approved) return;
+      setJobId(
+        await commands.startGenerate(connectionId, {
+          schema: plan.schema,
+          table: plan.table,
+          columns: shown.names,
+          rows,
+        }),
+      );
+    } catch (error) {
+      setStartError(error);
+    } finally {
+      setStarting(false);
+    }
+  }
+
   const errors = problems.filter((p) => p.level === "error");
+  const total = status.data?.rowsTotal ?? form.rowCount;
+  const sent = status.data?.rowsWritten ?? 0;
+  const fraction = finished?.state === "done" ? 1 : total > 0 ? sent / total : 0;
+
+  if (jobId !== null) {
+    return (
+      <WriteProgress
+        status={status.data}
+        statusError={status.error}
+        running={running}
+        fraction={fraction}
+        table={`${plan.schema}.${plan.table}`}
+        onStop={() => void commands.cancelGenerate(jobId)}
+        onBack={() => setJobId(null)}
+        onClose={onClose}
+      />
+    );
+  }
   const others = problems.filter((p) => p.level === "warning");
 
   return (
@@ -277,13 +383,120 @@ function Editor({ plan, onClose }: { plan: GeneratorPlan; onClose: () => void })
         </section>
       )}
 
+      {startError !== null && (
+        <div role="alert" className="text-xs">
+          <p className="font-medium text-destructive">{errorMessage(startError)}</p>
+          {errorDetails(startError).map((line) => (
+            <p key={line} className="text-muted-foreground">
+              {line}
+            </p>
+          ))}
+        </div>
+      )}
+
       <DialogFooter className="items-center sm:justify-between">
         <p className="text-xs text-muted-foreground">
-          This shows what would be written. Nothing is written to the table yet.
+          One transaction: if a row is refused or you stop, none are kept.
         </p>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Close
-        </Button>
+        <div className="flex gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            disabled={errors.length > 0 || !shown.ok || shown.names.length === 0 || starting}
+            onClick={() => void start()}
+          >
+            {starting ? "Preparing…" : `Generate ${form.rowCount.toLocaleString("en-US")} rows`}
+          </Button>
+        </div>
+      </DialogFooter>
+    </>
+  );
+}
+
+function WriteProgress({
+  status,
+  statusError,
+  running,
+  fraction,
+  table,
+  onStop,
+  onBack,
+  onClose,
+}: {
+  status: GenerateStatus | undefined;
+  statusError: unknown;
+  running: boolean;
+  fraction: number;
+  table: string;
+  onStop: () => void;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const total = status?.rowsTotal ?? 0;
+  const sent = status?.rowsWritten ?? 0;
+  const rows = (n: number) => n.toLocaleString("en-US");
+  return (
+    <>
+      <div className="flex flex-col gap-3" aria-live="polite">
+        <div
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(fraction * 100)}
+          className="h-2 overflow-hidden rounded-full bg-muted"
+        >
+          <div
+            className="h-full rounded-full bg-primary transition-[width]"
+            style={{ width: `${fraction * 100}%` }}
+          />
+        </div>
+        <p className="flex items-center gap-2 text-sm">
+          {running && <Loader2Icon className="size-4 animate-spin" />}
+          {status?.state === "done" && (
+            <CheckIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
+          )}
+          <span>
+            {status?.state === "done" && `Inserted ${rows(sent)} rows into ${table}.`}
+            {status?.state === "cancelled" && "Stopped: nothing was kept."}
+            {status?.state === "failed" && "A row was refused: nothing was kept."}
+            {(status === undefined || status.state === "running") &&
+              `Writing ${rows(sent)} of ${rows(total)} rows…`}
+          </span>
+        </p>
+        {status?.state === "failed" && status.error && (
+          <div role="alert" className="text-xs">
+            <p className="font-medium text-destructive">{status.error.message}</p>
+            {status.error.detail && <p className="text-muted-foreground">{status.error.detail}</p>}
+            {status.error.hint && (
+              <p className="text-muted-foreground">Hint: {status.error.hint}</p>
+            )}
+          </div>
+        )}
+        {statusError !== null && statusError !== undefined && (
+          <p role="alert" className="text-xs font-medium text-destructive">
+            {errorMessage(statusError)}
+          </p>
+        )}
+      </div>
+      <DialogFooter>
+        {running ? (
+          <Button type="button" variant="outline" onClick={onStop}>
+            Stop
+          </Button>
+        ) : (
+          <>
+            {status?.state !== "done" && (
+              <Button type="button" variant="ghost" onClick={onBack}>
+                Back to the settings
+              </Button>
+            )}
+            <Button type="button" onClick={onClose}>
+              Close
+            </Button>
+          </>
+        )}
       </DialogFooter>
     </>
   );

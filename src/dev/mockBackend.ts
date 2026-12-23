@@ -7,6 +7,7 @@ import type {
   SharedConnection,
   BackupRequest,
   RestoreRequest,
+  GenerateRequest,
   ImportRequest,
   PreviewRequest,
   ExportRequest,
@@ -55,7 +56,12 @@ import {
   mockValueSearchStatus,
   startMockValueSearch,
 } from "@/dev/mockValueSearch";
-import { mockGeneratorPlan } from "@/dev/mockGenerator";
+import {
+  cancelMockGenerate,
+  mockGenerateStatus,
+  mockGeneratorPlan,
+  startMockGenerate,
+} from "@/dev/mockGenerator";
 import { createChangeHandlers } from "@/dev/mockChanges";
 import { createHistoryHandlers } from "@/dev/mockHistory";
 import { createQueryHandlers } from "@/dev/mockQuery";
@@ -492,6 +498,13 @@ const handlers: Record<string, Handler> = {
     return startMockImport(args["request"] as ImportRequest);
   },
   import_status: (args) => mockImportStatus(String(args["id"])),
+  start_generate: (args) => {
+    requireOpen(String(args["connectionId"]));
+    requireWritable(String(args["connectionId"]));
+    return startMockGenerate(args["request"] as GenerateRequest);
+  },
+  generate_status: (args) => mockGenerateStatus(String(args["id"])),
+  cancel_generate: (args) => cancelMockGenerate(String(args["id"])),
   cancel_import: (args) => cancelMockImport(String(args["id"])),
 
   start_export: (args) => {

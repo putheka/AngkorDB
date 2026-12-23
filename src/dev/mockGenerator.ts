@@ -1,9 +1,12 @@
 /**
  * A pretend `generator_plan` for the in-browser mock: columns from the mock schema, with what the
- * seed adds on top (an enum, a unique email, two checks) and parent ids for foreign keys.
+ * seed adds on top (an enum, a unique email, two checks) and parent ids for foreign keys; and a
+ * pretend write of generated rows that counts up over time and can be stopped (ANG-108).
  */
 import type {
   CheckRule,
+  GenerateRequest,
+  GenerateStatus,
   GeneratorPlan,
   PlanCheck,
   PlanColumn,
@@ -145,4 +148,58 @@ export function mockGeneratorPlan(schema: string, table: string): GeneratorPlan 
   );
 
   return { schema, table, columns, uniqueSets, checks, foreignKeys };
+}
+
+// ---- Writing the rows ----------------------------------------------------------------------
+
+interface WriteJob {
+  startedAt: number;
+  cancelledAt: number | null;
+  request: GenerateRequest;
+}
+
+const writes = new Map<string, WriteJob>();
+/// Rows per second the pretend server takes.
+const WRITE_SPEED = 4_000;
+
+export function startMockGenerate(request: GenerateRequest): string {
+  const id = crypto.randomUUID();
+  writes.set(id, { startedAt: Date.now(), cancelledAt: null, request });
+  return id;
+}
+
+export function cancelMockGenerate(id: string): boolean {
+  const job = writes.get(id);
+  if (!job) return false;
+  job.cancelledAt ??= Date.now();
+  return true;
+}
+
+export function mockGenerateStatus(id: string): GenerateStatus {
+  const job = writes.get(id);
+  if (!job) throw appError("NOT_FOUND", `generate ${id} not found`);
+  const { request } = job;
+  const total = request.rows.length;
+  const now = job.cancelledAt ?? Date.now();
+  const sent = Math.min(total, Math.floor(((now - job.startedAt) / 1000) * WRITE_SPEED));
+  const base = { rowsTotal: total, table: `${request.schema}.${request.table}`, error: null };
+  // A value `fail` stands for a row the server refuses: the run stops there and keeps nothing.
+  const bad = request.rows.findIndex((row) => row.includes("fail"));
+  if (bad >= 0 && sent > bad) {
+    return {
+      ...base,
+      state: "failed",
+      rowsWritten: 0,
+      error: appError(
+        "DATABASE",
+        `new row for relation "${request.table}" violates check constraint "${request.table}_check"`,
+        { pgCode: "23514", detail: `Failing row contains (${request.rows[bad]?.join(", ")}).` },
+      ),
+    };
+  }
+  if (job.cancelledAt !== null && sent < total) {
+    return { ...base, state: "cancelled", rowsWritten: 0 };
+  }
+  if (sent < total) return { ...base, state: "running", rowsWritten: sent };
+  return { ...base, state: "done", rowsWritten: total };
 }

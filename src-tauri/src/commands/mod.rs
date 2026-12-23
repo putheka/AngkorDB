@@ -9,6 +9,7 @@ pub mod connection_files;
 pub mod connections;
 pub mod diagram_file;
 pub mod export;
+pub mod generate;
 pub mod history;
 pub mod import;
 pub mod objects;
