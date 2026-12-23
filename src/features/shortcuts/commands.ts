@@ -9,10 +9,18 @@
  * the table, or the sidebar when the focus is there); not by two commands that can be active at
  * the same time, and `app` is active with everything.
  */
-export type Scope = "app" | "sidebar" | "table" | "structure" | "query" | "editor";
+export type Scope = "app" | "sidebar" | "table" | "structure" | "query" | "editor" | "notebook";
 
 export type Group =
-  "General" | "File" | "View" | "Tabs" | "Tables" | "Structure" | "Queries" | "SQL editor";
+  | "General"
+  | "File"
+  | "View"
+  | "Tabs"
+  | "Tables"
+  | "Structure"
+  | "Queries"
+  | "SQL editor"
+  | "Notebooks";
 
 export interface CommandDef {
   id: string;
@@ -257,6 +265,13 @@ export const COMMANDS: readonly CommandDef[] = [
     keys: ["Cmd+KeyS"],
   },
 
+  {
+    id: "notebook.save",
+    title: "Save the notebook",
+    group: "Notebooks",
+    scope: "notebook",
+    keys: ["Cmd+KeyS"],
+  },
   {
     id: "query.save",
     title: "Save the query",

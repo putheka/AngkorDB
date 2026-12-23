@@ -9,6 +9,7 @@ import { useChangesStore } from "@/features/grid/editing/changeStore";
 import { saveStaged } from "@/features/grid/editing/saveStaged";
 import { describeDirty, dirtyTabs, type DirtyTab } from "@/features/grid/editing/unsaved";
 import { guardDiagrams } from "@/features/diagram/edit/pendingStore";
+import { guardNotebooks } from "@/features/notebook/notebookGuard";
 import { guardTransactions } from "@/features/query/transactionGuard";
 import { approveWrite } from "@/features/safety/approval";
 import { queryClient } from "@/lib/queryClient";
@@ -57,6 +58,7 @@ export async function guardUnsaved(
 ): Promise<boolean> {
   if (!(await guardEdits(connectionId, verb, only))) return false;
   if (!(await guardDiagrams(verb, only))) return false;
+  if (!(await guardNotebooks(verb, only))) return false;
   return guardTransactions(connectionId, verb, only);
 }
 

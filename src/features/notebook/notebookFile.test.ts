@@ -32,6 +32,7 @@ const result = (patch: Partial<NotebookResult> = {}): NotebookResult => ({
   ranAt: "2026-12-23T08:00:00.000Z",
   durationMs: 12,
   error: null,
+  message: null,
   ...patch,
 });
 

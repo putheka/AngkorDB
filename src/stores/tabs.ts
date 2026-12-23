@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import type { ObjectKind } from "@/bindings";
 import { compareTitle, type CompareSpec } from "@/features/compare/compareSetup";
+import { titleFromPath } from "@/features/notebook/notebookFile";
 
 interface TabBase {
   id: string;
@@ -51,8 +52,17 @@ export interface CompareTab extends TabBase {
   spec: CompareSpec;
 }
 
+/**
+ * A SQL notebook (ANG-118). The id is `notebook:` and a number. `path` is its file, or `null`
+ * while it has never been saved; only a notebook with a file is restored at the next launch.
+ */
+export interface NotebookTab extends TabBase {
+  kind: "notebook";
+  path: string | null;
+}
+
 export type Tab =
-  TableTab | QueryTab | ActivityTab | RolesTab | DiagramTab | SearchTab | CompareTab;
+  TableTab | QueryTab | ActivityTab | RolesTab | DiagramTab | SearchTab | CompareTab | NotebookTab;
 
 export const ACTIVITY_TAB_ID = "activity";
 export const ROLES_TAB_ID = "roles";
@@ -75,6 +85,8 @@ export const tabTitle = (tab: Tab) => {
       return `Search ${tab.schema}`;
     case "compare":
       return compareTitle(tab.spec);
+    case "notebook":
+      return tab.path ? titleFromPath(tab.path) : `Untitled ${tab.id.slice("notebook:".length)}`;
     case "query":
       return `Query ${tab.number}`;
   }
@@ -102,6 +114,13 @@ interface TabsState {
   /** A new Compare tab (there can be several). */
   /** Opens a Compare tab and returns its id. */
   openCompare: (spec: CompareSpec) => string;
+  /**
+   * A notebook: the tab already showing the file at `path`, or a new one (`path` `null` for a
+   * new empty notebook). Returns the tab's id.
+   */
+  openNotebook: (path: string | null) => string;
+  /** The notebook of a tab was saved to `path`. */
+  setNotebookPath: (id: string, path: string) => void;
   activate: (id: string) => void;
   /** 0-based; out of range picks the last tab. */
   activateIndex: (index: number) => void;
@@ -193,6 +212,28 @@ export const useTabsStore = create<TabsState>()((set, get) => ({
     set((state) => ({ tabs: [...state.tabs, tab], activeId: id }));
     return id;
   },
+
+  openNotebook: (path) => {
+    const open = path
+      ? get().tabs.find((t) => t.kind === "notebook" && t.path === path)
+      : undefined;
+    if (open) {
+      set({ activeId: open.id });
+      return open.id;
+    }
+    const taken = get().tabs.flatMap((t) =>
+      t.kind === "notebook" ? [Number(t.id.slice("notebook:".length))] : [],
+    );
+    const id = `notebook:${Math.max(0, ...taken) + 1}`;
+    const tab: NotebookTab = { id, kind: "notebook", path, preview: false };
+    set((state) => ({ tabs: [...state.tabs, tab], activeId: id }));
+    return id;
+  },
+
+  setNotebookPath: (id, path) =>
+    set((state) => ({
+      tabs: state.tabs.map((t) => (t.id === id && t.kind === "notebook" ? { ...t, path } : t)),
+    })),
 
   activate: (id) =>
     set((state) => (state.tabs.some((t) => t.id === id) ? { activeId: id } : state)),

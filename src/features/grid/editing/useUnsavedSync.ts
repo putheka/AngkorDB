@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { usePendingDiagrams } from "@/features/diagram/edit/pendingStore";
 import { dirtyTabs, useUnsavedTabCount } from "@/features/grid/editing/unsaved";
 import { guardUnsaved } from "@/features/grid/editing/unsavedGuard";
+import { dirtyNotebooks, useDirtyNotebookCount } from "@/features/notebook/notebookDocs";
 import { transactionTabs, useOpenTransactionCount } from "@/features/query/transactionGuard";
 import { useQuitConfirm } from "@/stores/quitConfirm";
 import { commands } from "@/lib/ipc";
@@ -26,7 +27,8 @@ const CLOSE_REQUESTED = "window-close-requested";
 export function useUnsavedSync() {
   // An open transaction counts like staged edits: Rust holds back the quit and close for it too.
   const pendingDiagrams = usePendingDiagrams((s) => Object.keys(s.byTab).length);
-  const count = useUnsavedTabCount() + useOpenTransactionCount() + pendingDiagrams;
+  const notebooks = useDirtyNotebookCount();
+  const count = useUnsavedTabCount() + useOpenTransactionCount() + pendingDiagrams + notebooks;
   useEffect(() => {
     // No native app behind the page in browser dev mode: nothing to tell.
     commands.setUnsavedChanges(windowLabel(), count).catch(() => undefined);
@@ -41,7 +43,13 @@ export function useUnsavedSync() {
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       const diagrams = Object.keys(usePendingDiagrams.getState().byTab).length;
-      if (dirtyTabs().length === 0 && transactionTabs().length === 0 && diagrams === 0) return;
+      if (
+        dirtyTabs().length === 0 &&
+        transactionTabs().length === 0 &&
+        diagrams === 0 &&
+        dirtyNotebooks().length === 0
+      )
+        return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -64,7 +72,8 @@ export function useUnsavedSync() {
       const hadEdits =
         dirtyTabs().length > 0 ||
         transactionTabs().length > 0 ||
-        Object.keys(usePendingDiagrams.getState().byTab).length > 0;
+        Object.keys(usePendingDiagrams.getState().byTab).length > 0 ||
+        dirtyNotebooks().length > 0;
       if (!(await guardUnsaved(connectionId, "quit"))) return;
       if (
         hadEdits ||

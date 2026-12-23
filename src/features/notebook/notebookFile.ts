@@ -34,6 +34,8 @@ export interface NotebookResult {
   durationMs: number | null;
   /** The statement failed: the message, and no rows. */
   error: string | null;
+  /** What a statement without rows did, as the server says it: "UPDATE 3". */
+  message: string | null;
 }
 
 export type NotebookCell =
@@ -106,7 +108,7 @@ export function capResult(result: NotebookResult): NotebookResult {
 
 function readResult(value: unknown): NotebookResult | null {
   if (!isRecord(value)) return null;
-  const { columns, rows, rowCount, truncated, ranAt, durationMs, error } = value;
+  const { columns, rows, rowCount, truncated, ranAt, durationMs, error, message } = value;
   if (!Array.isArray(columns) || !columns.every((c) => typeof c === "string")) return null;
   if (!Array.isArray(rows)) return null;
   const readRows: (string | null)[][] = [];
@@ -116,7 +118,6 @@ function readResult(value: unknown): NotebookResult | null {
     readRows.push(row as (string | null)[]);
   }
   if (typeof ranAt !== "string" || Number.isNaN(Date.parse(ranAt))) return null;
-  const message = typeof error === "string" ? error : null;
   return capResult({
     columns,
     rows: readRows,
@@ -130,7 +131,8 @@ function readResult(value: unknown): NotebookResult | null {
       typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 0
         ? durationMs
         : null,
-    error: message,
+    error: typeof error === "string" ? error : null,
+    message: typeof message === "string" ? cut(message, MAX_TITLE) : null,
   });
 }
 

@@ -53,9 +53,12 @@ export async function saveNotebookAt(path: string, notebook: Notebook): Promise<
 
 /** Ask where to save a notebook. `null` when they cancel. */
 export async function chooseNotebookPath(title: string): Promise<string | null> {
+  // The title can hold characters a file name can't.
+  // eslint-disable-next-line no-control-regex
+  const name = title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").trim() || "Untitled";
   const path = await pickSavePath(
     "Save the notebook",
-    `${title}.angkordb-notebook`,
+    `${name}.angkordb-notebook`,
     "angkordb-notebook",
   );
   return path === null || path.toLowerCase().endsWith(".angkordb-notebook")

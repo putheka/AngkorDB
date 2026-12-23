@@ -35,6 +35,8 @@ import { usePaletteStore, type PaletteMode } from "@/stores/palette";
 import { useShortcuts } from "@/stores/shortcuts";
 import { useSessionStore } from "@/stores/session";
 import { useBackupDialog } from "@/stores/backupDialog";
+import { useRecentNotebooks } from "@/features/notebook/notebookRecentsStore";
+import { pickNotebookFile } from "@/lib/pickFile";
 import { useCompareDialog } from "@/stores/compareDialog";
 import { useGenerateDialog } from "@/stores/generateDialog";
 import { useImportDialog } from "@/stores/importDialog";
@@ -248,6 +250,7 @@ function CommandResults({
   const { data: connections = [] } = useConnections();
   const switchDatabase = useSwitchDatabase(connectionId);
   const overrides = useShortcuts((s) => s.overrides);
+  const recentNotebooks = useRecentNotebooks((s) => s.list);
   // The table in front, if it is a table (a view has no rows to add).
   const frontTable = useTabsStore((s) => {
     const front = s.tabs.find((t) => t.id === s.activeId);
@@ -316,6 +319,27 @@ function CommandResults({
           },
         ]
       : []),
+    {
+      id: "notebook-new",
+      group: "Commands",
+      label: "New notebook",
+      run: () => void useTabsStore.getState().openNotebook(null),
+    },
+    {
+      id: "notebook-open",
+      group: "Commands",
+      label: "Open notebook…",
+      run: () =>
+        void pickNotebookFile().then((path) => {
+          if (path) useTabsStore.getState().openNotebook(path);
+        }),
+    },
+    ...recentNotebooks.slice(0, 5).map((recent) => ({
+      id: `notebook-recent:${recent.path}`,
+      group: "Commands" as const,
+      label: `Open notebook ${recent.title}`,
+      run: () => void useTabsStore.getState().openNotebook(recent.path),
+    })),
     {
       id: "roles",
       group: "Commands",

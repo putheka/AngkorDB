@@ -161,7 +161,7 @@ export const commands = {
 	readNotebookFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("read_notebook_file", { path }, options),
 	/**
 	 *  Write a notebook to the file the person chose. Only JSON that says it is a notebook is
-	 *  written. It goes to a `.part` file first, so a notebook that was there is never half-replaced.
+	 *  written. It goes to a new file first, so a notebook that was there is never half-replaced.
 	 */
 	writeNotebookFile: (path: string, contents: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_notebook_file", { path, contents }, options),
 	/**  Columns, indexes, constraints, triggers, size and DDL of a table or view (ANG-36). */

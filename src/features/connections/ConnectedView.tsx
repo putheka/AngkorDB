@@ -23,6 +23,9 @@ const DiagramView = lazy(() =>
 const SearchView = lazy(() =>
   import("@/features/search/SearchView").then((m) => ({ default: m.SearchView })),
 );
+const NotebookView = lazy(() =>
+  import("@/features/notebook/NotebookView").then((m) => ({ default: m.NotebookView })),
+);
 const CompareView = lazy(() =>
   import("@/features/compare/CompareView").then((m) => ({ default: m.CompareView })),
 );
@@ -116,6 +119,14 @@ function FrontTab() {
           tabId={tab.id}
           spec={tab.spec}
         />
+      </div>
+    );
+  }
+
+  if (tab.kind === "notebook") {
+    return (
+      <div className="min-h-0 flex-1">
+        <NotebookView key={`${connectionId}:${tab.id}`} connectionId={connectionId} tab={tab} />
       </div>
     );
   }

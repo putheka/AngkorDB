@@ -222,6 +222,18 @@ function readTab(value: unknown): Tab | null {
         ? { id, kind: "compare", spec, preview: false }
         : null;
     }
+    case "notebook": {
+      // Only a notebook with a file can come back; one never saved has nothing to read.
+      const path = str(value["path"]);
+      const number = Number(id.slice("notebook:".length));
+      return path &&
+        path.length <= 4096 &&
+        id.startsWith("notebook:") &&
+        Number.isInteger(number) &&
+        number > 0
+        ? { id, kind: "notebook", path, preview: false }
+        : null;
+    }
     case "table": {
       const schema = str(value["schema"]);
       const name = str(value["name"]);

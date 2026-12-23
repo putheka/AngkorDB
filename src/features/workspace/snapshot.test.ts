@@ -170,6 +170,31 @@ test("a compare tab comes back with its spec, and a damaged one does not", () =>
   assert.deepEqual(workspace?.tabs, [{ id: "compare:1", kind: "compare", spec, preview: false }]);
 });
 
+test("only a notebook with a file comes back", () => {
+  const workspace = parseWorkspace(
+    JSON.stringify({
+      version: 1,
+      tabs: [
+        { id: "notebook:1", kind: "notebook", path: "/Users/me/report.angkordb-notebook" },
+        { id: "notebook:2", kind: "notebook", path: null }, // never saved: nothing to read
+        { id: "notebook:3", kind: "notebook" },
+        { id: "notebook:x", kind: "notebook", path: "/a.angkordb-notebook" },
+        { id: "notebook:4", kind: "notebook", path: 7 },
+      ],
+      activeId: "notebook:1",
+      nextQueryNumber: 1,
+    }),
+  );
+  assert.deepEqual(workspace?.tabs, [
+    {
+      id: "notebook:1",
+      kind: "notebook",
+      path: "/Users/me/report.angkordb-notebook",
+      preview: false,
+    },
+  ]);
+});
+
 test("the next query number never reuses the number of a query that is back", () => {
   const text = JSON.stringify({
     version: 1,
