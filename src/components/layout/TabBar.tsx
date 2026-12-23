@@ -2,6 +2,7 @@ import {
   ActivityIcon,
   NetworkIcon,
   PlusIcon,
+  GitCompareIcon,
   SearchIcon,
   ShieldIcon,
   SquareTerminalIcon,
@@ -169,7 +170,9 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
             ? NetworkIcon
             : tab.kind === "search"
               ? SearchIcon
-              : SquareTerminalIcon;
+              : tab.kind === "compare"
+                ? GitCompareIcon
+                : SquareTerminalIcon;
   const title = tabTitle(tab);
 
   return (

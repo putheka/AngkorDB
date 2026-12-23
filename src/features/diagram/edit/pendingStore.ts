@@ -18,9 +18,6 @@ export const usePendingDiagrams = create<PendingState>()((set) => ({
     }),
 }));
 
-/** The tab id of a schema's diagram. */
-export const diagramTabId = (schema: string) => `diagram:${schema}`;
-
 export interface DiagramRequest {
   /** The diagrams that would lose changes: `[schema, count]`. */
   diagrams: [string, number][];

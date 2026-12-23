@@ -7,12 +7,14 @@ import { useConnections } from "@/features/connections/useConnections";
 import { lazyNamed } from "@/lib/lazyNamed";
 import { useBackupDialog } from "@/stores/backupDialog";
 import { useGenerateDialog } from "@/stores/generateDialog";
+import { useCompareDialog } from "@/stores/compareDialog";
 import { useImportDialog } from "@/stores/importDialog";
 import { useLayoutStore } from "@/stores/layout";
 import { useSessionStore } from "@/stores/session";
 
 const ImportHost = lazyNamed(() => import("@/features/import/ImportHost"), "ImportHost");
 const GenerateHost = lazyNamed(() => import("@/features/generate/GenerateHost"), "GenerateHost");
+const CompareHost = lazyNamed(() => import("@/features/compare/CompareHost"), "CompareHost");
 const BackupDialog = lazyNamed(() => import("@/features/backup/BackupDialog"), "BackupDialog");
 
 /** The open connection's databases, schemas and objects (the connection itself is in the toolbar). */
@@ -23,6 +25,7 @@ export function Sidebar() {
   const active = connections.find((c) => c.id === activeId);
   const importing = useImportDialog((s) => s.seed !== null);
   const generating = useGenerateDialog((s) => s.seed !== null);
+  const comparing = useCompareDialog((s) => s.seed !== null);
   const backing = useBackupDialog((s) => s.open);
 
   return (
@@ -36,6 +39,7 @@ export function Sidebar() {
       <Suspense fallback={null}>
         {activeId && importing && <ImportHost connectionId={activeId} />}
         {activeId && generating && <GenerateHost connectionId={activeId} />}
+        {activeId && comparing && <CompareHost connectionId={activeId} />}
         {activeId && backing && <BackupDialog connectionId={activeId} />}
       </Suspense>
       {activeId && (

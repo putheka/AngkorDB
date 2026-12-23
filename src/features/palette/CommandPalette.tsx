@@ -35,6 +35,7 @@ import { usePaletteStore, type PaletteMode } from "@/stores/palette";
 import { useShortcuts } from "@/stores/shortcuts";
 import { useSessionStore } from "@/stores/session";
 import { useBackupDialog } from "@/stores/backupDialog";
+import { useCompareDialog } from "@/stores/compareDialog";
 import { useGenerateDialog } from "@/stores/generateDialog";
 import { useImportDialog } from "@/stores/importDialog";
 import { openSearch } from "@/features/search/searchTabs";
@@ -278,6 +279,15 @@ function CommandResults({
     },
     ...(frontTable
       ? [
+          {
+            id: "compare-data",
+            group: "Commands" as const,
+            label: `Compare data of ${frontTable.name}…`,
+            run: () =>
+              useCompareDialog
+                .getState()
+                .open({ schema: frontTable.schema, table: frontTable.name }),
+          },
           {
             id: "generate-rows",
             group: "Commands" as const,

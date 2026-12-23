@@ -10,6 +10,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { showInDiagram } from "@/features/diagram/focus";
+import { useCompareDialog } from "@/stores/compareDialog";
 import { Highlighted } from "@/features/sidebar/Highlighted";
 import { OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import { isOpenable, type TreeRow } from "@/features/sidebar/treeRows";
@@ -116,6 +117,15 @@ export function ObjectRow({
         {openable && (
           <ContextMenuItem onSelect={() => showInDiagram(object.schema, object.name)}>
             Show in diagram
+          </ContextMenuItem>
+        )}
+        {(object.kind === "table" || object.kind === "partitionedTable") && (
+          <ContextMenuItem
+            onSelect={() =>
+              useCompareDialog.getState().open({ schema: object.schema, table: object.name })
+            }
+          >
+            Compare data…
           </ContextMenuItem>
         )}
         {DEFINED.includes(object.kind) && (

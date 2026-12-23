@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import type { ObjectKind } from "@/bindings";
+import { compareTitle, type CompareSpec } from "@/features/compare/compareSetup";
 
 interface TabBase {
   id: string;
@@ -44,7 +45,14 @@ export interface SearchTab extends TabBase {
   schema: string;
 }
 
-export type Tab = TableTab | QueryTab | ActivityTab | RolesTab | DiagramTab | SearchTab;
+/** Comparing the rows of two tables (ANG-113). The id is `compare:` and a number. */
+export interface CompareTab extends TabBase {
+  kind: "compare";
+  spec: CompareSpec;
+}
+
+export type Tab =
+  TableTab | QueryTab | ActivityTab | RolesTab | DiagramTab | SearchTab | CompareTab;
 
 export const ACTIVITY_TAB_ID = "activity";
 export const ROLES_TAB_ID = "roles";
@@ -65,6 +73,8 @@ export const tabTitle = (tab: Tab) => {
       return `${tab.schema} diagram`;
     case "search":
       return `Search ${tab.schema}`;
+    case "compare":
+      return compareTitle(tab.spec);
     case "query":
       return `Query ${tab.number}`;
   }
@@ -89,6 +99,8 @@ interface TabsState {
   openDiagram: (schema: string) => void;
   /** Search a schema for a value: focus its tab, or open one. */
   openSearch: (schema: string) => void;
+  /** A new Compare tab (there can be several). */
+  openCompare: (spec: CompareSpec) => void;
   activate: (id: string) => void;
   /** 0-based; out of range picks the last tab. */
   activateIndex: (index: number) => void;
@@ -168,6 +180,16 @@ export const useTabsStore = create<TabsState>()((set) => ({
       const id = searchTabId(schema);
       if (state.tabs.some((t) => t.id === id)) return { activeId: id };
       const tab: SearchTab = { id, kind: "search", schema, preview: false };
+      return { tabs: [...state.tabs, tab], activeId: id };
+    }),
+
+  openCompare: (spec) =>
+    set((state) => {
+      const taken = state.tabs.flatMap((t) =>
+        t.kind === "compare" ? [Number(t.id.slice("compare:".length))] : [],
+      );
+      const id = `compare:${Math.max(0, ...taken) + 1}`;
+      const tab: CompareTab = { id, kind: "compare", spec, preview: false };
       return { tabs: [...state.tabs, tab], activeId: id };
     }),
 

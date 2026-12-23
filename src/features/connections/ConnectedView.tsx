@@ -23,6 +23,9 @@ const DiagramView = lazy(() =>
 const SearchView = lazy(() =>
   import("@/features/search/SearchView").then((m) => ({ default: m.SearchView })),
 );
+const CompareView = lazy(() =>
+  import("@/features/compare/CompareView").then((m) => ({ default: m.CompareView })),
+);
 const QueryView = lazy(() =>
   import("@/features/query/QueryView").then((m) => ({ default: m.QueryView })),
 );
@@ -99,6 +102,18 @@ function FrontTab() {
           connectionId={connectionId}
           tabId={tab.id}
           schema={tab.schema}
+        />
+      </div>
+    );
+  }
+
+  if (tab.kind === "compare") {
+    return (
+      <div className="min-h-0 flex-1">
+        <CompareView
+          key={`${connectionId}:${tab.id}`}
+          connectionId={connectionId}
+          spec={tab.spec}
         />
       </div>
     );

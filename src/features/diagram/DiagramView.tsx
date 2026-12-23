@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useApplyDiagram } from "@/features/diagram/edit/useApplyDiagram";
-import { diagramTabId, usePendingDiagrams } from "@/features/diagram/edit/pendingStore";
+import { usePendingDiagrams } from "@/features/diagram/edit/pendingStore";
 import { EditToolbar, PendingBar } from "@/features/diagram/edit/EditBar";
 import { ForeignKeyDialog } from "@/features/diagram/edit/ForeignKeyDialog";
 import { baseIdsOf, startPositions } from "@/features/diagram/edit/editSupport";
@@ -60,7 +60,7 @@ import { useWriteApproval } from "@/features/safety/approval";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
-import { useTabsStore } from "@/stores/tabs";
+import { diagramTabId, useTabsStore } from "@/stores/tabs";
 
 const NODE_TYPES = { table: TableCard };
 const MANY = "angkordb-diagram-many";

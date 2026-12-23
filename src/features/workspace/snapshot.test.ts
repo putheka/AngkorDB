@@ -144,6 +144,32 @@ test("a diagram or a search tab comes back for its schema, and a tampered one do
   assert.equal(workspace?.activeId, "search:sales");
 });
 
+test("a compare tab comes back with its spec, and a damaged one does not", () => {
+  const spec = {
+    source: { schema: "public", table: "users" },
+    target: { connectionId: "c2", connectionName: "Staging", schema: "public", table: "users" },
+    key: ["id"],
+    columns: ["email"],
+    where: "age > 18",
+  };
+  const workspace = parseWorkspace(
+    JSON.stringify({
+      version: 1,
+      tabs: [
+        { id: "compare:1", kind: "compare", spec },
+        { id: "compare:x", kind: "compare", spec }, // not a number
+        { id: "compare:2", kind: "compare", spec: { ...spec, key: [] } }, // no key
+        { id: "compare:3", kind: "compare", spec: { ...spec, where: "a; b" } }, // not one piece
+        { id: "compare:4", kind: "compare", spec: { ...spec, target: { schema: "x" } } },
+        { id: "compare:5", kind: "compare" },
+      ],
+      activeId: "compare:1",
+      nextQueryNumber: 1,
+    }),
+  );
+  assert.deepEqual(workspace?.tabs, [{ id: "compare:1", kind: "compare", spec, preview: false }]);
+});
+
 test("the next query number never reuses the number of a query that is back", () => {
   const text = JSON.stringify({
     version: 1,

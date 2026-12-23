@@ -558,7 +558,7 @@ function checkName(what: string, name: string): string | null {
 }
 
 /** The same rule as the backend's `check_fragment`: no `;`, no comments, no open quote. */
-function checkFragment(text: string, what: string): string | null {
+export function checkFragment(text: string, what: string): string | null {
   const chars = [...text];
   let i = 0;
   while (i < chars.length) {

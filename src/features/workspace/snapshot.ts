@@ -8,6 +8,7 @@
  */
 import type { FilterOp, ObjectKind, SortSpec } from "../../bindings.ts";
 import type { Tab } from "../../stores/tabs.ts";
+import { checkFilter, type CompareSpec } from "../compare/compareSetup.ts";
 import type { ColumnLayout } from "../grid/columns.ts";
 import type { FilterDraft, FilterState } from "../grid/filters.ts";
 import type { Section, TableMode } from "../structure/sections.ts";
@@ -166,6 +167,26 @@ const isKey = <K extends string>(set: Record<K, true>, value: unknown): value is
 /** The largest text of one editor that is restored (the file as a whole has its own limit). */
 const MAX_TEXT = 2_000_000;
 
+/** A Compare tab's spec, or `null` if anything in it is missing or can't be trusted. */
+function readSpec(value: unknown): CompareSpec | null {
+  if (!isObj(value) || !isObj(value["source"]) || !isObj(value["target"])) return null;
+  const source = { schema: str(value["source"]["schema"]), table: str(value["source"]["table"]) };
+  const target = {
+    connectionId: str(value["target"]["connectionId"]),
+    connectionName: str(value["target"]["connectionName"]),
+    schema: str(value["target"]["schema"]),
+    table: str(value["target"]["table"]),
+  };
+  const key = strings(value["key"]).filter((c) => c !== "");
+  const columns = strings(value["columns"]).filter((c) => c !== "");
+  const where = str(value["where"]);
+  if (!source.schema || !source.table || !target.connectionId) return null;
+  if (!target.schema || !target.table || key.length === 0) return null;
+  if (key.length > 64 || columns.length > 2000 || where.length > 10_000) return null;
+  if (checkFilter(where) !== null) return null;
+  return { source, target, key, columns, where };
+}
+
 function readTab(value: unknown): Tab | null {
   if (!isObj(value)) return null;
   const id = str(value["id"]);
@@ -192,6 +213,13 @@ function readTab(value: unknown): Tab | null {
       const schema = str(value["schema"]);
       return schema && id === `search:${schema}`
         ? { id, kind: "search", schema, preview: false }
+        : null;
+    }
+    case "compare": {
+      const spec = readSpec(value["spec"]);
+      const number = Number(id.slice("compare:".length));
+      return spec && id.startsWith("compare:") && Number.isInteger(number) && number > 0
+        ? { id, kind: "compare", spec, preview: false }
         : null;
     }
     case "table": {
