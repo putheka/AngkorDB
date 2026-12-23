@@ -92,3 +92,32 @@ pub async fn write_notebook_file(path: String, contents: String) -> AppResult<()
     crate::fs_write::write_replacing(path, contents.as_bytes())
         .map_err(|e| invalid(format!("Can't write {}: {e}.", path.display())))
 }
+
+/// Write the Markdown document of a notebook to the file the person chose (ANG-120). Only a
+/// `.md` or `.markdown` file in a folder that exists; written whole, as notebooks are.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_notebook_markdown(path: String, contents: String) -> AppResult<()> {
+    let path = Path::new(&path);
+    if !path.is_absolute() {
+        return Err(invalid("Choose a file to save to."));
+    }
+    if !path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
+    {
+        return Err(invalid("A Markdown file ends in .md."));
+    }
+    if !path.parent().is_some_and(Path::is_dir) {
+        return Err(invalid(format!(
+            "The folder of {} does not exist.",
+            path.display()
+        )));
+    }
+    if contents.len() as u64 > MAX_BYTES {
+        return Err(invalid("The document is too large to save."));
+    }
+    crate::fs_write::write_replacing(path, contents.as_bytes())
+        .map_err(|e| invalid(format!("Can't write {}: {e}.", path.display())))
+}

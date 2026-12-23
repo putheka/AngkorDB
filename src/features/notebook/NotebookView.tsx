@@ -1,5 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Loader2Icon, PlayIcon, PlusIcon, SaveIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  FileDownIcon,
+  Loader2Icon,
+  PlayIcon,
+  PlusIcon,
+  SaveIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -13,6 +20,7 @@ import {
   setCellText,
   setTitle,
 } from "@/features/notebook/notebookEdit";
+import { markdownFileName, notebookToMarkdown } from "@/features/notebook/notebookMarkdown";
 import { saveNotebook, useNotebookDocs } from "@/features/notebook/notebookDocs";
 import type { NotebookCell } from "@/features/notebook/notebookFile";
 import { failedResult, toNotebookResult } from "@/features/notebook/notebookRun";
@@ -31,6 +39,7 @@ import { useWriteApproval } from "@/features/safety/approval";
 import { useShortcut } from "@/features/shortcuts/registry";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
+import { pickSavePath } from "@/lib/pickFile";
 import { queryClient } from "@/lib/queryClient";
 import type { NotebookTab } from "@/stores/tabs";
 
@@ -181,6 +190,25 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
     enabled: holding && !(doc?.running ?? null),
   });
 
+  /** Write the notebook as a Markdown document to a file the person picks. */
+  const exportMarkdown = useCallback(async () => {
+    const book = useNotebookDocs.getState().docs[tab.id]?.notebook;
+    if (!book) return;
+    try {
+      const chosen = await pickSavePath(
+        "Export the notebook as Markdown",
+        markdownFileName(book.title),
+        "md",
+      );
+      if (chosen === null) return;
+      const path = /\.(md|markdown)$/i.test(chosen) ? chosen : `${chosen}.md`;
+      await commands.saveNotebookMarkdown(path, notebookToMarkdown(book));
+      patch(tab.id, { notice: `Exported to ${path}.` });
+    } catch (error) {
+      patch(tab.id, { notice: `Not exported: ${errorMessage(error)}` });
+    }
+  }, [tab.id, patch]);
+
   const save = useCallback(() => {
     // An open Markdown box holds its text in the notebook already; nothing to flush.
     void saveNotebook(tab.id);
@@ -241,6 +269,15 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
           title="Run every SQL cell, top to bottom"
         >
           <PlayIcon /> Run all
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => void exportMarkdown()}
+          title="Write the notebook as a Markdown document"
+        >
+          <FileDownIcon /> Export
         </Button>
         <Button type="button" size="sm" disabled={doc.saving} onClick={save} title="Save (⌘S)">
           {doc.saving ? <Loader2Icon className="animate-spin" /> : <SaveIcon />} Save

@@ -164,6 +164,11 @@ export const commands = {
 	 *  written. It goes to a new file first, so a notebook that was there is never half-replaced.
 	 */
 	writeNotebookFile: (path: string, contents: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_notebook_file", { path, contents }, options),
+	/**
+	 *  Write the Markdown document of a notebook to the file the person chose (ANG-120). Only a
+	 *  `.md` or `.markdown` file in a folder that exists; written whole, as notebooks are.
+	 */
+	saveNotebookMarkdown: (path: string, contents: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_notebook_markdown", { path, contents }, options),
 	/**  Columns, indexes, constraints, triggers, size and DDL of a table or view (ANG-36). */
 	tableStructure: (connectionId: string, schema: string, table: string, options?: InvokeOptions) => __TAURI_INVOKE<TableStructure>("table_structure", { connectionId, schema, table }, options),
 	/**  One page of a table: paging, sorting and filtering happen on the server. */

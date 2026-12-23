@@ -813,6 +813,14 @@ const handlers: Record<string, Handler> = {
     }
     return text;
   },
+  save_notebook_markdown: (args) => {
+    const path = String(args["path"]);
+    if (!/\.(md|markdown)$/i.test(path)) {
+      throw appError("VALIDATION", "A Markdown file ends in .md.");
+    }
+    notebookFiles.set(path, String(args["contents"]));
+    return null;
+  },
   write_notebook_file: (args) => {
     const path = String(args["path"]);
     if (!path.endsWith(".angkordb-notebook")) {

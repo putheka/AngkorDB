@@ -3766,6 +3766,64 @@ fn a_notebook_file_is_written_whole_and_read_back_and_nothing_else_is_touched() 
 }
 
 #[test]
+fn a_notebook_is_exported_only_to_a_markdown_file_in_a_folder_that_exists() {
+    let ipc = setup();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("report.md");
+    let path = file.to_string_lossy().into_owned();
+    ipc.call(
+        "save_notebook_markdown",
+        json!({ "path": path, "contents": "# Report\n" }),
+    )
+    .unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "# Report\n");
+    // Saving again replaces it whole.
+    ipc.call(
+        "save_notebook_markdown",
+        json!({ "path": path, "contents": "# Newer\n" }),
+    )
+    .unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "# Newer\n");
+
+    let refused = [
+        ("a relative path", "report.md".to_owned()),
+        (
+            "a script",
+            dir.path().join("run.sh").to_string_lossy().into_owned(),
+        ),
+        (
+            "a notebook file",
+            dir.path()
+                .join("a.angkordb-notebook")
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        (
+            "no extension",
+            dir.path().join("README").to_string_lossy().into_owned(),
+        ),
+        (
+            "no such folder",
+            dir.path().join("nope/a.md").to_string_lossy().into_owned(),
+        ),
+    ];
+    for (what, path) in refused {
+        let err = ipc
+            .call(
+                "save_notebook_markdown",
+                json!({ "path": path, "contents": "x" }),
+            )
+            .unwrap_err();
+        assert_eq!(err["code"], "VALIDATION", "{what}");
+    }
+    let left: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(left, ["report.md"], "nothing else was written");
+}
+
+#[test]
 fn a_sync_script_is_saved_only_as_a_sql_file_and_only_if_it_is_one() {
     let ipc = setup();
     let dir = tempfile::tempdir().unwrap();
