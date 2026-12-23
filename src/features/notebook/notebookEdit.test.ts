@@ -33,6 +33,7 @@ const result: NotebookResult = {
   error: null,
   message: null,
   ranSql: null,
+  stale: false,
 };
 
 test("a cell is added after another, or at the end", () => {

@@ -34,7 +34,9 @@ const result = (patch: Partial<NotebookResult> = {}): NotebookResult => ({
   durationMs: 12,
   error: null,
   message: null,
-  ranSql: "SELECT id, name FROM users",
+  // Neither of these is in a file: a notebook read back has no SQL kept and is not stale.
+  ranSql: null,
+  stale: false,
   ...patch,
 });
 
@@ -225,19 +227,63 @@ test("a new notebook has one empty SQL cell, and a title comes from the file nam
 });
 
 test("a result is stale once the cell's text differs from what was run", () => {
-  const cell = (text: string, ranSql: string | null): Notebook["cells"][number] => ({
+  const cell = (text: string, ranSql: string | null, stale = false): Notebook["cells"][number] => ({
     id: "a",
     kind: "sql",
     text,
-    result: result({ ranSql }),
+    result: result({ ranSql, stale }),
   });
   assert.equal(isStale(cell("SELECT 1", "SELECT 1")), false);
   assert.equal(isStale(cell("SELECT 2", "SELECT 1")), true);
-  assert.equal(isStale(cell("SELECT 2", null)), false, "an older file doesn't know");
+  assert.equal(isStale(cell("SELECT 2", null)), false, "nothing says it changed");
+  assert.equal(isStale(cell("SELECT 1", null, true)), true, "the file said so");
   assert.equal(isStale({ id: "a", kind: "sql", text: "SELECT 1", result: null }), false);
   assert.equal(isStale({ id: "a", kind: "markdown", text: "x" }), false);
-  // It survives a write and a read.
-  const book: Notebook = { title: "T", connection: null, cells: [cell("SELECT 2", "SELECT 1")] };
-  const read = parseNotebook(serializeNotebook(book), id);
+});
+
+test("a file keeps that a result is stale, never the SQL that was run", () => {
+  const secret = "SELECT * FROM users WHERE token = 'hunter2-s3cret'";
+  const book: Notebook = {
+    title: "T",
+    connection: null,
+    // Edited since it ran: the secret is gone from the text but was in what ran.
+    cells: [
+      {
+        id: "a",
+        kind: "sql",
+        text: "SELECT * FROM users WHERE token = $1",
+        result: result({ ranSql: secret }),
+      },
+    ],
+  };
+  const text = serializeNotebook(book);
+  assert.ok(!text.includes("hunter2"), "the SQL that was run is not written");
+  assert.ok(!text.includes("ranSql"));
+  assert.equal(JSON.parse(text).cells[0].result.stale, true);
+  const read = parseNotebook(text, id);
   assert.ok(read.ok && read.notebook.cells[0] && isStale(read.notebook.cells[0]));
+  // Writing what was read again says the same.
+  assert.ok(read.ok && serializeNotebook(read.notebook) === text);
+});
+
+test("SQL that a file carries with a result is ignored", () => {
+  const read = parseNotebook(
+    JSON.stringify({
+      format: "angkordb-notebook",
+      version: 1,
+      cells: [
+        {
+          kind: "sql",
+          text: "SELECT 2",
+          result: { ...result(), ranSql: "SELECT 1", stale: false },
+        },
+      ],
+    }),
+    id,
+  );
+  assert.ok(read.ok);
+  if (!read.ok) return;
+  const cell = read.notebook.cells[0];
+  assert.ok(cell && cell.kind === "sql" && cell.result?.ranSql === null);
+  assert.ok(cell && !isStale(cell), "an unknown ranSql can't mark it stale");
 });

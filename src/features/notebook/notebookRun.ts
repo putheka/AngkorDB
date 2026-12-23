@@ -13,6 +13,7 @@ export function toNotebookResult(run: QueryRun, ranAt: Date, sql: string): Noteb
     durationMs: run.durationMs,
     truncated: false,
     ranSql: sql,
+    stale: false,
   };
   const failed = run.statements.find((s) => s.outcome.kind === "error");
   if (failed && failed.outcome.kind === "error") {
@@ -61,5 +62,6 @@ export function failedResult(message: string, ranAt: Date, sql: string): Noteboo
     error: message,
     message: null,
     ranSql: sql,
+    stale: false,
   };
 }

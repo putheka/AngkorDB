@@ -36,18 +36,19 @@ export interface NotebookResult {
   error: string | null;
   /** What a statement without rows did, as the server says it: "UPDATE 3". */
   message: string | null;
-  /** The SQL that was run, to tell when the cell's text has changed since. `null` when unknown. */
+  /**
+   * The SQL that was run, to tell when the cell's text has changed since. Kept in memory only:
+   * it is never written to a file, where an edit could not take a secret back out of it.
+   */
   ranSql: string | null;
+  /** The file said the cell's text had changed after this result was made. */
+  stale: boolean;
 }
 
 /** The cell's text is no longer what gave its result: the result may not match any more. */
 export function isStale(cell: NotebookCell): boolean {
-  return (
-    cell.kind === "sql" &&
-    cell.result !== null &&
-    cell.result.ranSql !== null &&
-    cell.result.ranSql !== cell.text
-  );
+  if (cell.kind !== "sql" || cell.result === null) return false;
+  return cell.result.stale || (cell.result.ranSql !== null && cell.result.ranSql !== cell.text);
 }
 
 export type NotebookCell =
@@ -120,7 +121,7 @@ export function capResult(result: NotebookResult): NotebookResult {
 
 function readResult(value: unknown): NotebookResult | null {
   if (!isRecord(value)) return null;
-  const { columns, rows, rowCount, truncated, ranAt, durationMs, error, message, ranSql } = value;
+  const { columns, rows, rowCount, truncated, ranAt, durationMs, error, message, stale } = value;
   if (!Array.isArray(columns) || !columns.every((c) => typeof c === "string")) return null;
   if (!Array.isArray(rows)) return null;
   const readRows: (string | null)[][] = [];
@@ -145,7 +146,9 @@ function readResult(value: unknown): NotebookResult | null {
         : null,
     error: typeof error === "string" ? error : null,
     message: typeof message === "string" ? cut(message, MAX_TITLE) : null,
-    ranSql: typeof ranSql === "string" && ranSql.length <= MAX_TEXT ? ranSql : null,
+    // Whatever SQL a file carries is ignored: only the file's own word that it is stale counts.
+    ranSql: null,
+    stale: stale === true,
   });
 }
 
@@ -227,6 +230,26 @@ export function parseNotebook(text: string, makeId: () => string = newCellId): P
   };
 }
 
+/**
+ * What a file holds of a result: a fixed list of fields, with "stale" worked out now. The SQL
+ * that was run is left out, so nothing that was edited out of a cell stays behind in the file.
+ */
+function fileResult(cell: NotebookCell): object {
+  if (cell.kind !== "sql" || cell.result === null) return {};
+  const r = capResult(cell.result);
+  return {
+    columns: r.columns,
+    rows: r.rows,
+    rowCount: r.rowCount,
+    truncated: r.truncated,
+    ranAt: r.ranAt,
+    durationMs: r.durationMs,
+    error: r.error,
+    message: r.message,
+    stale: isStale(cell),
+  };
+}
+
 /** The text of the file for a notebook: results cut to what is kept, ids left out. */
 export function serializeNotebook(notebook: Notebook): string {
   const file = {
@@ -240,7 +263,7 @@ export function serializeNotebook(notebook: Notebook): string {
         : {
             kind: "sql",
             text: cell.text,
-            result: cell.result === null ? null : capResult(cell.result),
+            result: cell.result === null ? null : fileResult(cell),
           },
     ),
   };
