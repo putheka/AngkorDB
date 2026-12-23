@@ -28,6 +28,26 @@ pub async fn apply_script(
     statements: &[String],
     lock_timeout_ms: u32,
 ) -> AppResult<DiagramApplyResult> {
+    apply_checked(client, statements, lock_timeout_ms, |n, found| {
+        if found.kind != Kind::Schema || found.unlocks_writes {
+            return Err(AppError::Validation(format!(
+                "Statement {n} ({}) doesn't change the schema, so it can't run here.",
+                found.command
+            )));
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Run `statements` in one transaction, all or none, after each has been checked to be one
+/// statement and to be what `allowed` accepts (it gets the statement's number, from 1).
+pub async fn apply_checked(
+    client: &Client,
+    statements: &[String],
+    lock_timeout_ms: u32,
+    allowed: impl Fn(usize, &classify::Classified) -> AppResult<()>,
+) -> AppResult<DiagramApplyResult> {
     for (i, sql) in statements.iter().enumerate() {
         let n = i + 1;
         if script::split(sql).len() != 1 {
@@ -35,13 +55,7 @@ pub async fn apply_script(
                 "Statement {n} is not one statement."
             )));
         }
-        let found = classify::classify(sql);
-        if found.kind != Kind::Schema || found.unlocks_writes {
-            return Err(AppError::Validation(format!(
-                "Statement {n} ({}) doesn't change the schema, so it can't run here.",
-                found.command
-            )));
-        }
+        allowed(n, &classify::classify(sql))?;
     }
     if statements.is_empty() {
         return Ok(DiagramApplyResult {

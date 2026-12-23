@@ -4,10 +4,11 @@ import {
   ExternalLinkIcon,
   Loader2Icon,
   PlayIcon,
+  RefreshCwIcon,
   SquareIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 
 import type { DataCompareStatus, Difference, DifferenceKind } from "@/bindings";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,10 @@ import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { useSessionStore } from "@/stores/session";
+
+const SyncDialog = lazy(() =>
+  import("@/features/compare/SyncDialog").then((m) => ({ default: m.SyncDialog })),
+);
 
 /** Ask about a comparison twice a second while it runs, in the background too. */
 function useCompareStatus(id: string | null) {
@@ -83,6 +88,7 @@ export function CompareView({
   const running =
     compareId !== null && (status === undefined ? !query.isError : status.state === "running");
   const [problem, setProblem] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   async function stop() {
     const now = runOf(tabId);
@@ -147,6 +153,11 @@ export function CompareView({
           label="Target"
         />
         <div className="ml-auto flex items-center gap-2">
+          {status?.state === "done" && status.differences.length > 0 && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setSyncing(true)}>
+              <RefreshCwIcon /> Sync…
+            </Button>
+          )}
           {running ? (
             <Button type="button" size="sm" variant="outline" onClick={() => void stop()}>
               <SquareIcon /> Stop
@@ -202,6 +213,18 @@ export function CompareView({
             </p>
           ))}
       </div>
+
+      {syncing && status && (
+        <Suspense fallback={null}>
+          <SyncDialog
+            connectionId={connectionId}
+            spec={spec}
+            status={status}
+            onClose={() => setSyncing(false)}
+            onRan={() => void start()}
+          />
+        </Suspense>
+      )}
 
       {status && <Chips status={status} chip={chip} tabId={tabId} />}
 

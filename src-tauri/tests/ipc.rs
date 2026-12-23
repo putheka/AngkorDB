@@ -533,6 +533,10 @@ fn schema_commands_need_an_open_connection() {
             json!({ "connectionId": "nope", "statements": [] }),
         ),
         (
+            "apply_data_sync",
+            json!({ "connectionId": "nope", "statements": [] }),
+        ),
+        (
             "table_structure",
             json!({ "connectionId": "nope", "schema": "public", "table": "users" }),
         ),
@@ -1743,6 +1747,18 @@ fn a_read_only_connection_refuses_structure_changes() {
         .call(
             "apply_diagram_changes",
             json!({ "connectionId": id, "statements": ["CREATE TABLE \"public\".\"nope\" (\"id\" int)"] }),
+        )
+        .unwrap_err();
+    assert_eq!(err["code"], "VALIDATION");
+    assert!(
+        err["message"].as_str().unwrap().contains("read-only"),
+        "{err}"
+    );
+    // And for a data sync.
+    let err = ipc
+        .call(
+            "apply_data_sync",
+            json!({ "connectionId": id, "statements": ["DELETE FROM \"public\".\"users\" WHERE false"] }),
         )
         .unwrap_err();
     assert_eq!(err["code"], "VALIDATION");
@@ -3473,6 +3489,181 @@ fn a_value_search_through_ipc_reports_what_it_found_and_can_be_stopped() {
             .unwrap_err()["code"],
         "NOT_FOUND"
     );
+}
+
+#[test]
+fn a_data_sync_makes_the_target_like_the_source_all_or_nothing_through_ipc() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let id = dev_connection(&ipc, "off");
+    let run = |sql: &str| {
+        ipc.call(
+            "run_query",
+            json!({ "connectionId": id, "tabId": "query:1", "sql": sql }),
+        )
+        .unwrap()
+    };
+    let (a, b) = ("ang116_ipc_a", "ang116_ipc_b");
+    run(&format!(
+        "DROP TABLE IF EXISTS public.{a}; DROP TABLE IF EXISTS public.{b};
+         CREATE TABLE public.{a} (id int PRIMARY KEY, name text, note text);
+         CREATE TABLE public.{b} (id int PRIMARY KEY, name text, note text);
+         INSERT INTO public.{a} VALUES (1, 'Dara', 'it''s'), (2, 'Sok', NULL), (3, 'Vanna', 'x\\y');
+         INSERT INTO public.{b} VALUES (1, 'Dara', 'it''s'), (2, 'Sok Chan', ''), (9, 'Gone', NULL);"
+    ));
+    let compare = || -> Value {
+        let started = ipc
+            .call(
+                "start_data_compare",
+                json!({ "connectionId": id, "request": {
+                    "source": { "schema": "public", "table": a },
+                    "target": { "connectionId": id, "schema": "public", "table": b },
+                    "key": ["id"], "columns": ["name", "note"], "filter": "",
+                    "maxRows": null, "pageSize": null, "maxDifferences": null } }),
+            )
+            .unwrap();
+        for _ in 0..400 {
+            let status = ipc
+                .call("data_compare_status", json!({ "id": started }))
+                .unwrap();
+            if status["state"] != "running" {
+                return status;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        panic!("the comparison never finished");
+    };
+    let before = compare();
+    assert_eq!(before["state"], "done");
+    assert_eq!(
+        (
+            before["onlySource"].as_u64(),
+            before["onlyTarget"].as_u64(),
+            before["changed"].as_u64()
+        ),
+        (Some(1), Some(1), Some(1))
+    );
+
+    // Not DML, and more than one statement in one: refused before anything runs.
+    for bad in [
+        format!("DROP TABLE public.{b}"),
+        format!("DELETE FROM public.{b}; DELETE FROM public.{a}"),
+        format!("TRUNCATE public.{b}"),
+        "SELECT 1".to_owned(),
+    ] {
+        let err = ipc
+            .call(
+                "apply_data_sync",
+                json!({ "connectionId": id, "statements": [bad] }),
+            )
+            .unwrap_err();
+        assert_eq!(err["code"], "VALIDATION", "{bad}");
+    }
+
+    // A wrong last statement: the answer names it (from 0) and nothing was changed.
+    let statements = json!([
+        format!("DELETE FROM \"public\".\"{b}\" WHERE \"id\" = '9'"),
+        format!(
+            "UPDATE \"public\".\"{b}\" SET \"name\" = 'Sok', \"note\" = NULL WHERE \"id\" = '2'"
+        ),
+        format!(
+            "INSERT INTO \"public\".\"{b}\" (\"id\", \"name\", \"note\") VALUES ('3', 'Vanna', E'x\\\\y')"
+        ),
+    ]);
+    let mut bad = statements.as_array().unwrap().clone();
+    bad.push(json!(format!(
+        "INSERT INTO \"public\".\"{b}\" (\"id\") VALUES ('1')"
+    )));
+    let failed = ipc
+        .call(
+            "apply_data_sync",
+            json!({ "connectionId": id, "statements": bad }),
+        )
+        .unwrap();
+    assert_eq!(failed["statements"], 0);
+    assert_eq!(failed["failed"]["index"], 3);
+    assert_eq!(
+        compare()["onlyTarget"],
+        1,
+        "rolled back: the row is still there"
+    );
+
+    // The right list runs, and comparing again finds nothing.
+    let applied = ipc
+        .call(
+            "apply_data_sync",
+            json!({ "connectionId": id, "statements": statements }),
+        )
+        .unwrap();
+    assert_eq!(applied["statements"], 3);
+    assert_eq!(applied["failed"], Value::Null);
+    let after = compare();
+    assert_eq!(after["state"], "done");
+    for field in ["onlySource", "onlyTarget", "changed"] {
+        assert_eq!(after[field], json!(0), "{field}");
+    }
+    assert_eq!(after["same"], json!(3));
+    run(&format!("DROP TABLE public.{a}; DROP TABLE public.{b}"));
+}
+
+#[test]
+fn a_sync_script_is_saved_only_as_a_sql_file_and_only_if_it_is_one() {
+    let ipc = setup();
+    let dir = tempfile::tempdir().unwrap();
+    let script = "-- AngkorDB data sync\nBEGIN;\nDELETE FROM \"public\".\"t\" WHERE \"id\" = '1';\nCOMMIT;\n";
+    let file = dir.path().join("sync.sql");
+    ipc.call(
+        "save_sync_script",
+        json!({ "path": file.to_string_lossy(), "script": script }),
+    )
+    .unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), script);
+    // Saving again replaces it, and no half-written file is left.
+    ipc.call(
+        "save_sync_script",
+        json!({ "path": file.to_string_lossy(), "script": "-- AngkorDB data sync\n-- Nothing to do.\n" }),
+    )
+    .unwrap();
+    assert!(
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .ends_with("Nothing to do.\n")
+    );
+
+    let refused = [
+        ("a relative path", "sync.sql".to_owned(), script),
+        (
+            "another extension",
+            dir.path().join("sync.sh").to_string_lossy().into_owned(),
+            script,
+        ),
+        (
+            "no such folder",
+            dir.path()
+                .join("nope/sync.sql")
+                .to_string_lossy()
+                .into_owned(),
+            script,
+        ),
+        (
+            "not a sync script",
+            dir.path().join("other.sql").to_string_lossy().into_owned(),
+            "rm -rf /",
+        ),
+    ];
+    for (what, path, text) in refused {
+        let err = ipc
+            .call("save_sync_script", json!({ "path": path, "script": text }))
+            .unwrap_err();
+        assert_eq!(err["code"], "VALIDATION", "{what}");
+    }
+    let left: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(left, ["sync.sql"], "nothing else was written: {left:?}");
 }
 
 #[test]

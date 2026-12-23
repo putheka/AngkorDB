@@ -21,12 +21,15 @@ use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use tokio_postgres::Client;
 
 use crate::db::alter::check_fragment;
+use crate::db::classify::Kind;
+use crate::db::diagram::{self, LOCK_TIMEOUT_MS};
 use crate::db::rows::quote_ident;
 use crate::db::session::Session;
 use crate::error::{AppError, AppResult};
 use crate::models::data_compare::{
     DataCompareRequest, DataCompareState, DataCompareStatus, Difference, DifferenceKind,
 };
+use crate::models::diagram::DiagramApplyResult;
 
 const DEFAULT_MAX_ROWS: u32 = 1_000_000;
 const DEFAULT_PAGE: u32 = 5_000;
@@ -891,6 +894,24 @@ async fn fill_values(
         }
     }
     Ok(())
+}
+
+/// Run the statements of a data sync in one transaction (ANG-116): all of them or none. They
+/// are what the person saw in the script, but only if each is one `INSERT`, `UPDATE` or `DELETE`:
+/// this is not a way to run anything else. A statement the server refuses rolls everything back
+/// and is named in the result: the table is as it was.
+pub async fn apply_sync(client: &Client, statements: &[String]) -> AppResult<DiagramApplyResult> {
+    diagram::apply_checked(client, statements, LOCK_TIMEOUT_MS, |n, found| {
+        let row_change = matches!(found.command.as_str(), "INSERT" | "UPDATE" | "DELETE");
+        if found.kind != Kind::Write || !row_change || found.unlocks_writes {
+            return Err(invalid(format!(
+                "Statement {n} ({}) isn't an INSERT, UPDATE or DELETE, so it can't run here.",
+                found.command
+            )));
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[cfg(test)]

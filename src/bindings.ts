@@ -297,6 +297,19 @@ export const commands = {
 	/**  Stop a comparison: the queries in flight are interrupted and no more rows are read. */
 	cancelDataCompare: (connectionId: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_data_compare", { connectionId, id }, options),
 	/**
+	 *  Run the statements of a data sync on one connection in one transaction: all of them or none.
+	 *  Only `INSERT`, `UPDATE` and `DELETE`, one statement each. Refused on a read-only connection;
+	 *  if one statement fails everything is rolled back and the result names it. The statements are
+	 *  the ones the sync script showed: nothing is added.
+	 */
+	applyDataSync: (connectionId: string, statements: string[], options?: InvokeOptions) => __TAURI_INVOKE<DiagramApplyResult>("apply_data_sync", { connectionId, statements }, options),
+	/**
+	 *  Write a data sync script to the `.sql` file the person chose. Only text that is a sync script
+	 *  is written, and only to a `.sql` file: the page can't use this to write anything else
+	 *  anywhere.
+	 */
+	saveSyncScript: (path: string, script: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_sync_script", { path, script }, options),
+	/**
 	 *  Run the statements of `sql` one after another on the query tab's own connection. A
 	 *  statement that fails ends the run and is reported as the last result.
 	 */

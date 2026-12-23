@@ -131,6 +131,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::data_compare::start_data_compare,
             commands::data_compare::data_compare_status,
             commands::data_compare::cancel_data_compare,
+            commands::data_compare::apply_data_sync,
+            commands::data_compare::save_sync_script,
             commands::query::run_query,
             commands::query::explain_query,
             commands::query::cancel_query,

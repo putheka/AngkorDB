@@ -793,6 +793,18 @@ const handlers: Record<string, Handler> = {
     }
     return { statements: statements.length, failed: null };
   },
+  // Same as the diagram's: read-only refuses, and a statement mentioning `fail_here` fails.
+  apply_data_sync: (args) => {
+    const handler = handlers["apply_diagram_changes"];
+    if (!handler) throw appError("INTERNAL", "mock handler missing");
+    return handler(args);
+  },
+  save_sync_script: (args) => {
+    if (!String(args["path"]).endsWith(".sql")) {
+      throw appError("VALIDATION", "The file must end in .sql.");
+    }
+    return null;
+  },
   apply_structure_changes: async (args) => {
     requireOpen(String(args["connectionId"]));
     await sleep(150);
