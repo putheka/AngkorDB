@@ -331,6 +331,8 @@ const mockConnectionFile: SharedConnection[] = [
   },
 ];
 
+const notebookFiles = new Map<string, string>();
+
 const handlers: Record<string, Handler> = {
   app_info: () => ({ name: "AngkorDB", version: "0.1.0 (browser mock)", build: "mock" }),
 
@@ -798,6 +800,33 @@ const handlers: Record<string, Handler> = {
     const handler = handlers["apply_diagram_changes"];
     if (!handler) throw appError("INTERNAL", "mock handler missing");
     return handler(args);
+  },
+  // Notebook files, kept in memory by the page (a reload of the mock forgets them).
+  read_notebook_file: (args) => {
+    const path = String(args["path"]);
+    if (!path.endsWith(".angkordb-notebook")) {
+      throw appError("VALIDATION", "A notebook file ends in .angkordb-notebook.");
+    }
+    const text = notebookFiles.get(path);
+    if (text === undefined) {
+      throw appError("NOT_FOUND", `The notebook ${path} is not there any more.`);
+    }
+    return text;
+  },
+  write_notebook_file: (args) => {
+    const path = String(args["path"]);
+    if (!path.endsWith(".angkordb-notebook")) {
+      throw appError("VALIDATION", "A notebook file ends in .angkordb-notebook.");
+    }
+    try {
+      const parsed: unknown = JSON.parse(String(args["contents"]));
+      if (typeof parsed !== "object" || parsed === null || !("format" in parsed))
+        throw new Error("not a notebook");
+    } catch {
+      throw appError("VALIDATION", "That is not a notebook.");
+    }
+    notebookFiles.set(path, String(args["contents"]));
+    return null;
   },
   save_sync_script: (args) => {
     if (!String(args["path"]).endsWith(".sql")) {

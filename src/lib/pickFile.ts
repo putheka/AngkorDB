@@ -56,3 +56,15 @@ export async function pickConnectionFile(title: string): Promise<string | null> 
   });
   return typeof chosen === "string" ? chosen : null;
 }
+
+/** Ask for a notebook file to open. `null` when they cancel. */
+export async function pickNotebookFile(): Promise<string | null> {
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const chosen = await open({
+    title: "Open a notebook",
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Notebooks", extensions: ["angkordb-notebook"] }],
+  });
+  return typeof chosen === "string" ? chosen : null;
+}

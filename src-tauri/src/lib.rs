@@ -89,6 +89,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::schema::apply_diagram_changes,
             commands::schema::generator_plan,
             commands::diagram_file::save_diagram_image,
+            commands::notebook_file::read_notebook_file,
+            commands::notebook_file::write_notebook_file,
             commands::schema::table_structure,
             commands::rows::fetch_rows,
             commands::rows::count_rows,

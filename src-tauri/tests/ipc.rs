@@ -3609,6 +3609,163 @@ fn a_data_sync_makes_the_target_like_the_source_all_or_nothing_through_ipc() {
 }
 
 #[test]
+fn a_notebook_file_is_written_whole_and_read_back_and_nothing_else_is_touched() {
+    let ipc = setup();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("report.angkordb-notebook");
+    let path = file.to_string_lossy().into_owned();
+    let notebook = r#"{"format":"angkordb-notebook","version":1,"title":"Report","cells":[]}"#;
+
+    ipc.call(
+        "write_notebook_file",
+        json!({ "path": path, "contents": notebook }),
+    )
+    .unwrap();
+    assert_eq!(
+        ipc.call("read_notebook_file", json!({ "path": path }))
+            .unwrap(),
+        json!(notebook)
+    );
+    // Writing again replaces it, and no `.part` file is left behind.
+    let newer = r#"{"format":"angkordb-notebook","version":1,"title":"Newer","cells":[]}"#;
+    ipc.call(
+        "write_notebook_file",
+        json!({ "path": path, "contents": newer }),
+    )
+    .unwrap();
+    assert_eq!(
+        ipc.call("read_notebook_file", json!({ "path": path }))
+            .unwrap(),
+        json!(newer)
+    );
+
+    // A damaged file is read as it is: saying what is wrong with it is up to the page.
+    let damaged = dir.path().join("damaged.angkordb-notebook");
+    std::fs::write(&damaged, "{ not json").unwrap();
+    assert_eq!(
+        ipc.call(
+            "read_notebook_file",
+            json!({ "path": damaged.to_string_lossy() })
+        )
+        .unwrap(),
+        json!("{ not json")
+    );
+    let binary = dir.path().join("binary.angkordb-notebook");
+    std::fs::write(&binary, [0xff, 0xfe, 0x00]).unwrap();
+
+    let read_refused = [
+        (
+            "a relative path",
+            "report.angkordb-notebook".to_owned(),
+            "VALIDATION",
+        ),
+        (
+            "another extension",
+            dir.path().join("notes.txt").to_string_lossy().into_owned(),
+            "VALIDATION",
+        ),
+        (
+            "a missing file",
+            dir.path()
+                .join("gone.angkordb-notebook")
+                .to_string_lossy()
+                .into_owned(),
+            "NOT_FOUND",
+        ),
+        (
+            "a folder",
+            {
+                std::fs::create_dir(dir.path().join("dir.angkordb-notebook")).unwrap();
+                dir.path()
+                    .join("dir.angkordb-notebook")
+                    .to_string_lossy()
+                    .into_owned()
+            },
+            "VALIDATION",
+        ),
+        (
+            "a binary file",
+            binary.to_string_lossy().into_owned(),
+            "VALIDATION",
+        ),
+    ];
+    for (what, path, code) in read_refused {
+        let err = ipc
+            .call("read_notebook_file", json!({ "path": path }))
+            .unwrap_err();
+        assert_eq!(err["code"], code, "{what}");
+    }
+    let write_refused = [
+        (
+            "a relative path",
+            "a.angkordb-notebook".to_owned(),
+            notebook,
+        ),
+        (
+            "another extension",
+            dir.path().join("a.sql").to_string_lossy().into_owned(),
+            notebook,
+        ),
+        (
+            "no such folder",
+            dir.path()
+                .join("nope/a.angkordb-notebook")
+                .to_string_lossy()
+                .into_owned(),
+            notebook,
+        ),
+        (
+            "not json",
+            dir.path()
+                .join("b.angkordb-notebook")
+                .to_string_lossy()
+                .into_owned(),
+            "rm -rf /",
+        ),
+        (
+            "not a notebook",
+            dir.path()
+                .join("c.angkordb-notebook")
+                .to_string_lossy()
+                .into_owned(),
+            r#"{"format":"other"}"#,
+        ),
+        (
+            "no format",
+            dir.path()
+                .join("d.angkordb-notebook")
+                .to_string_lossy()
+                .into_owned(),
+            "{}",
+        ),
+    ];
+    for (what, path, text) in write_refused {
+        let err = ipc
+            .call(
+                "write_notebook_file",
+                json!({ "path": path, "contents": text }),
+            )
+            .unwrap_err();
+        assert_eq!(err["code"], "VALIDATION", "{what}");
+    }
+    let mut left: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    assert_eq!(
+        left,
+        [
+            "binary.angkordb-notebook",
+            "damaged.angkordb-notebook",
+            "dir.angkordb-notebook",
+            "report.angkordb-notebook"
+        ],
+        "nothing else was written"
+    );
+}
+
+#[test]
 fn a_sync_script_is_saved_only_as_a_sql_file_and_only_if_it_is_one() {
     let ipc = setup();
     let dir = tempfile::tempdir().unwrap();

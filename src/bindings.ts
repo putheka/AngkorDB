@@ -154,6 +154,16 @@ export const commands = {
 	 *  else anywhere.
 	 */
 	saveDiagramImage: (path: string, format: DiagramImageFormat, data: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_diagram_image", { path, format, data }, options),
+	/**
+	 *  The text of a notebook file. Whether it is a good notebook is for the page to say, so that a
+	 *  damaged file can be explained rather than refused.
+	 */
+	readNotebookFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("read_notebook_file", { path }, options),
+	/**
+	 *  Write a notebook to the file the person chose. Only JSON that says it is a notebook is
+	 *  written. It goes to a `.part` file first, so a notebook that was there is never half-replaced.
+	 */
+	writeNotebookFile: (path: string, contents: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_notebook_file", { path, contents }, options),
 	/**  Columns, indexes, constraints, triggers, size and DDL of a table or view (ANG-36). */
 	tableStructure: (connectionId: string, schema: string, table: string, options?: InvokeOptions) => __TAURI_INVOKE<TableStructure>("table_structure", { connectionId, schema, table }, options),
 	/**  One page of a table: paging, sorting and filtering happen on the server. */

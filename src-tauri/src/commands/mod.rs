@@ -13,6 +13,7 @@ pub mod export;
 pub mod generate;
 pub mod history;
 pub mod import;
+pub mod notebook_file;
 pub mod objects;
 pub mod privileges;
 pub mod query;
