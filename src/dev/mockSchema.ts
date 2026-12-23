@@ -251,6 +251,8 @@ export function mockSchemaDiagram(schema: string): SchemaDiagram {
           typeName: c.typeName,
           nullable: c.nullable,
           primaryKey: c.isPrimaryKey,
+          // Alone unique: the only column of the key.
+          unique: c.isPrimaryKey && described.columns.filter((x) => x.isPrimaryKey).length === 1,
         })),
       };
     })

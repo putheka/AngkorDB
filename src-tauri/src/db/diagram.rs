@@ -22,6 +22,14 @@ pub async fn schema_diagram(client: &Client, schema: &str) -> AppResult<SchemaDi
                                FILTER (WHERE a.attnum IS NOT NULL), '{}'),
                     COALESCE(array_agg(COALESCE(a.attnum = ANY (pk.indkey::int2[]), false)
                                        ORDER BY a.attnum)
+                               FILTER (WHERE a.attnum IS NOT NULL), '{}'),
+                    COALESCE(array_agg(EXISTS (
+                                         SELECT 1 FROM pg_index u
+                                          WHERE u.indrelid = c.oid
+                                            AND u.indisunique AND u.indisvalid AND u.indimmediate
+                                            AND u.indnkeyatts = 1 AND u.indkey[0] = a.attnum
+                                            AND u.indpred IS NULL AND u.indexprs IS NULL)
+                                       ORDER BY a.attnum)
                                FILTER (WHERE a.attnum IS NOT NULL), '{}')
                FROM pg_class c
                JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -47,6 +55,7 @@ pub async fn schema_diagram(client: &Client, schema: &str) -> AppResult<SchemaDi
             let types: Vec<String> = row.get(3);
             let nullable: Vec<bool> = row.get(4);
             let primary: Vec<bool> = row.get(5);
+            let unique: Vec<bool> = row.get(6);
             DiagramTable {
                 name: row.get(0),
                 kind: match row.get::<_, String>(1).as_str() {
@@ -59,13 +68,14 @@ pub async fn schema_diagram(client: &Client, schema: &str) -> AppResult<SchemaDi
                 columns: names
                     .into_iter()
                     .zip(types)
-                    .zip(nullable.into_iter().zip(primary))
+                    .zip(nullable.into_iter().zip(primary.into_iter().zip(unique)))
                     .map(
-                        |((name, type_name), (nullable, primary_key))| DiagramColumn {
+                        |((name, type_name), (nullable, (primary_key, unique)))| DiagramColumn {
                             name,
                             type_name,
                             nullable,
                             primary_key,
+                            unique,
                         },
                     )
                     .collect(),

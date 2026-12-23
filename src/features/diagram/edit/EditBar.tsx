@@ -116,6 +116,17 @@ export function PendingBar({ edit }: { edit: DiagramEdit }) {
                   ))}
                 </ul>
               )}
+              {edit.built.ok && edit.built.sql !== "" && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-muted-foreground">SQL</summary>
+                  <pre
+                    aria-label="SQL of the pending changes"
+                    className="mt-1 max-h-40 overflow-auto rounded bg-muted p-2 font-mono text-[11px] whitespace-pre-wrap"
+                  >
+                    {edit.built.sql}
+                  </pre>
+                </details>
+              )}
               {edit.built.warnings.length > 0 && (
                 <ul className="mt-2 flex flex-col gap-0.5 text-amber-700 dark:text-amber-300">
                   {edit.built.warnings.map((w) => (

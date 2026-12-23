@@ -750,7 +750,7 @@ fn fetch_and_count_rows_through_ipc() {
         .unwrap();
     assert_eq!(
         users_table["columns"][0],
-        json!({ "name": "id", "typeName": "bigint", "nullable": false, "primaryKey": true })
+        json!({ "name": "id", "typeName": "bigint", "nullable": false, "primaryKey": true, "unique": true })
     );
 
     let completion = ipc

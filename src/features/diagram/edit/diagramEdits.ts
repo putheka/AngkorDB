@@ -163,6 +163,8 @@ interface WCol {
   primaryKey: boolean;
   origType: string | null;
   origNullable: boolean | null;
+  /** Unique alone, as the database says (a column added by the list is worked out at the end). */
+  origUnique: boolean;
   dropped: boolean;
 }
 
@@ -226,6 +228,7 @@ function load(diagram: SchemaDiagram): Model {
       primaryKey: c.primaryKey,
       origType: c.typeName,
       origNullable: c.nullable,
+      origUnique: c.unique,
       dropped: false,
     })),
   }));
@@ -267,6 +270,7 @@ function fromNew(column: NewColumn): WCol {
     primaryKey: column.primaryKey,
     origType: null,
     origNullable: null,
+    origUnique: false,
     dropped: false,
   };
 }
@@ -511,6 +515,11 @@ export function applyChanges(
         typeName: c.typeName,
         nullable: c.nullable,
         primaryKey: c.primaryKey,
+        // A new column is unique alone when it is the whole primary key.
+        unique:
+          c.origName !== null
+            ? c.origUnique
+            : c.primaryKey && t.columns.filter((x) => !x.dropped && x.primaryKey).length === 1,
       })),
     };
   });

@@ -10,6 +10,7 @@ import {
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
+  type Connection,
   type Edge,
 } from "@xyflow/react";
 import {
@@ -29,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EditToolbar, PendingBar } from "@/features/diagram/edit/EditBar";
+import { ForeignKeyDialog } from "@/features/diagram/edit/ForeignKeyDialog";
 import { baseIdsOf, startPositions } from "@/features/diagram/edit/editSupport";
 import {
   DiagramEditContext,
@@ -397,6 +399,23 @@ function Canvas({
     };
   }, [takeFocus]);
 
+  /** A line dragged from a column's left dot to another column's right dot is a new key. */
+  const connect = (c: Connection) => {
+    const owner = cards.find((card) => card.id === c.target);
+    const target = cards.find((card) => card.id === c.source);
+    const from = c.targetHandle?.startsWith("in:") ? c.targetHandle.slice(3) : "";
+    const to = c.sourceHandle?.startsWith("out:") ? c.sourceHandle.slice(4) : "";
+    if (!owner || !target) return;
+    if (from === "" || to === "") {
+      edit.fail("Drop the line on a column, not on the table's name.");
+      return;
+    }
+    edit.connect(
+      { schema: owner.schema, table: owner.name, column: from },
+      { schema: target.schema, table: target.name, column: to },
+    );
+  };
+
   const open = (id: string) => {
     if (edit.on) return;
     const card = cards.find((c) => c.id === id);
@@ -427,7 +446,25 @@ function Canvas({
         }
         setChosen(null);
       }}
-      className={placing ? "[&_.react-flow__pane]:!cursor-crosshair" : undefined}
+      className={cn(
+        placing && "[&_.react-flow__pane]:!cursor-crosshair",
+        edit.on && "[&_.react-flow__edge]:cursor-pointer",
+      )}
+      nodesConnectable={edit.on}
+      onConnect={connect}
+      onEdgeClick={(_, edge) => {
+        if (!edit.on) return;
+        const link = links.find((l) => l.id === edge.id);
+        const owner = link ? cards.find((c) => c.id === link.target) : undefined;
+        if (!link || !owner) return;
+        if (owner.schema !== schema) {
+          edit.fail(
+            `${owner.schema}.${owner.name} is in another schema: its keys can't be changed here.`,
+          );
+          return;
+        }
+        edit.clickKey(owner.name, link.name);
+      }}
       onNodeDragStop={() => {
         const now = new Map(flow.getNodes().map((n) => [n.id, n.position]));
         // Tables that don't exist yet keep their place with the pending change.
@@ -449,7 +486,6 @@ function Canvas({
           setNodes((all) => all.map((n) => ({ ...n, selected: false })));
         }
       }}
-      nodesConnectable={false}
       edgesFocusable={false}
       fitView
       fitViewOptions={{ padding: "32px", maxZoom: 1 }}
@@ -478,6 +514,14 @@ function Canvas({
       <Panel position="bottom-center">
         <PendingBar edit={edit} />
       </Panel>
+      {edit.draft && (
+        <ForeignKeyDialog
+          from={edit.draft.from}
+          to={edit.draft.to}
+          onSubmit={edit.addKey}
+          onClose={edit.cancelKey}
+        />
+      )}
     </ReactFlow>
   );
 }

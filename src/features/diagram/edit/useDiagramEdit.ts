@@ -8,6 +8,7 @@ import {
   buildSql,
   changesOf,
   dependentsOf,
+  foreignKeyKey,
   undoChange,
   type Built,
   type DiagramChange,
@@ -20,6 +21,8 @@ import {
   uniqueName,
   type ColumnForm,
 } from "@/features/diagram/edit/editSupport";
+import { checkForeignKey, type KeyEnd } from "@/features/diagram/edit/foreignKeyDraft";
+import type { KeyForm } from "@/features/diagram/edit/ForeignKeyDialog";
 import type { Point } from "@/features/diagram/layout";
 
 export interface DiagramEdit {
@@ -42,6 +45,8 @@ export interface DiagramEdit {
   /** The last thing that could not be done. */
   notice: string | null;
   clearNotice: () => void;
+  /** Show why something can't be done. */
+  fail: (message: string) => void;
   addTable: (at: Point) => void;
   renameTable: (from: string, to: string) => void;
   dropTable: (table: string) => void;
@@ -51,6 +56,14 @@ export interface DiagramEdit {
   dropColumn: (table: string, column: string) => void;
   /** Take back the drop of a table (`column` null) or of a column. */
   restore: (table: string, column: string | null) => void;
+  /** A foreign key drawn between two columns, waiting for its name and actions. */
+  draft: { from: KeyEnd; to: KeyEnd } | null;
+  /** Draw a key from `from` (the column that has it) to `to` (the column it points at). */
+  connect: (from: KeyEnd, to: KeyEnd) => void;
+  cancelKey: () => void;
+  addKey: (form: KeyForm) => string | null;
+  /** A click on a line: drop its key, or take back the drop of a dropped one. */
+  clickKey: (table: string, name: string) => void;
   undo: (id: number) => void;
   discard: () => void;
 }
@@ -71,6 +84,7 @@ export function useDiagramEdit(base: SchemaDiagram | undefined, schema: string):
   const [placed, setPlaced] = useState<Record<string, Point>>({});
   const [renaming, setRenaming] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ from: KeyEnd; to: KeyEnd } | null>(null);
 
   const edited = useMemo(() => (base ? applyChanges(base, changesOf(list)) : null), [base, list]);
   const built = useMemo(
@@ -123,6 +137,7 @@ export function useDiagramEdit(base: SchemaDiagram | undefined, schema: string):
     stopRename: () => setRenaming(null),
     notice,
     clearNotice: () => setNotice(null),
+    fail: setNotice,
     addTable: (at) => {
       const name = uniqueName("new_table", tableNames());
       const error = add([
@@ -184,6 +199,56 @@ export function useDiagramEdit(base: SchemaDiagram | undefined, schema: string):
       });
       if (item) setList(undoChange(base, latest.current, item.id));
     },
+    draft,
+    connect: (from, to) => {
+      const dropped = new Set(
+        Object.entries(edited?.marks.foreignKeys ?? {})
+          .filter(([, state]) => state === "dropped")
+          .map(([key]) => key),
+      );
+      const problem = edited ? checkForeignKey(edited.diagram, from, to, dropped) : "Not read yet.";
+      if (problem !== null) {
+        setNotice(problem);
+        return;
+      }
+      setNotice(null);
+      setDraft({ from, to });
+    },
+    cancelKey: () => setDraft(null),
+    addKey: (form) => {
+      if (!draft) return null;
+      const error = add([
+        {
+          kind: "addForeignKey",
+          schema,
+          table: draft.from.table,
+          name: form.name.trim() === "" ? null : form.name.trim(),
+          columns: [draft.from.column],
+          targetSchema: draft.to.schema,
+          targetTable: draft.to.table,
+          targetColumns: [draft.to.column],
+          onDelete: form.onDelete,
+          onUpdate: form.onUpdate,
+        },
+      ]);
+      if (error === null) setDraft(null);
+      return error;
+    },
+    clickKey: (table, name) => {
+      if (!base) return;
+      if (edited?.marks.foreignKeys[foreignKeyKey(table, name)] === "dropped") {
+        const item = latest.current.items.find(
+          (i) =>
+            i.change.kind === "dropForeignKey" &&
+            i.change.table === table &&
+            i.change.name === name,
+        );
+        if (item) setList(undoChange(base, latest.current, item.id));
+        else setNotice(`${name} goes with a dropped column or table: keep that instead.`);
+        return;
+      }
+      addOrNotice([{ kind: "dropForeignKey", schema, table, name }]);
+    },
     undo: (id) => {
       if (base) setList(undoChange(base, latest.current, id));
     },
@@ -192,6 +257,7 @@ export function useDiagramEdit(base: SchemaDiagram | undefined, schema: string):
       setPlaced({});
       setRenaming(null);
       setNotice(null);
+      setDraft(null);
     },
   };
 }

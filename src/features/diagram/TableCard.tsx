@@ -25,24 +25,41 @@ export const EDIT_ROW = ROW_HEIGHT;
 
 /** Line ends are invisible: the line meets the card at a column row or at the header. */
 const HANDLE = "!size-1 !min-h-0 !min-w-0 !border-0 !bg-transparent";
+/** In edit mode the end of a column's line is a dot a key can be dragged from and to. */
+const HANDLE_EDIT =
+  "!size-2.5 !min-h-0 !min-w-0 !rounded-full !border !border-border !bg-background hover:!border-primary hover:!bg-primary";
 
-function Ends({ column, top }: { column: string | null; top: number }) {
+/**
+ * Where lines meet the card. They sit on the card (not inside a row) so `top` is measured from
+ * the card. With `connectable` a key can be dragged from the left dot of the column that has it
+ * to the right dot of the column it points at.
+ */
+function Ends({
+  column,
+  top,
+  connectable = false,
+}: {
+  column: string | null;
+  top: number;
+  connectable?: boolean;
+}) {
+  const className = connectable && column !== null ? HANDLE_EDIT : HANDLE;
   return (
     <>
       <Handle
         type="target"
         id={inHandle(column)}
         position={Position.Left}
-        isConnectable={false}
-        className={HANDLE}
+        isConnectable={connectable}
+        className={className}
         style={{ top }}
       />
       <Handle
         type="source"
         id={outHandle(column)}
         position={Position.Right}
-        isConnectable={false}
-        className={HANDLE}
+        isConnectable={connectable}
+        className={className}
         style={{ top }}
       />
     </>
@@ -87,12 +104,10 @@ function NameInput({
 function Row({
   table,
   column,
-  index,
   editable,
 }: {
   table: string;
   column: CardColumn;
-  index: number;
   editable: boolean;
 }) {
   const edit = useDiagramEditContext();
@@ -193,7 +208,6 @@ function Row({
           )}
         </span>
       )}
-      <Ends column={c.name} top={HEADER_HEIGHT + index * ROW_HEIGHT + ROW_HEIGHT / 2} />
     </div>
   );
 }
@@ -328,8 +342,16 @@ export const TableCard = memo(function TableCard({ data, selected }: NodeProps<T
           No columns
         </div>
       )}
+      {card.columns.map((c) => (
+        <Row key={c.name} table={card.name} column={c} editable={editable && !dropped} />
+      ))}
       {card.columns.map((c, i) => (
-        <Row key={c.name} table={card.name} column={c} index={i} editable={editable && !dropped} />
+        <Ends
+          key={c.name}
+          column={c.name}
+          top={HEADER_HEIGHT + i * ROW_HEIGHT + ROW_HEIGHT / 2}
+          connectable={edit?.on === true && !dropped && mark?.state !== "dropped" && !stub}
+        />
       ))}
       {card.hidden > 0 && (
         <div

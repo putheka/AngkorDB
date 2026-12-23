@@ -43,6 +43,23 @@ async fn the_seed_schema_has_its_tables_keys_and_links() {
     assert!(id.primary_key && !id.nullable);
     assert_eq!(id.type_name, "bigint");
 
+    // Unique alone: a single-column primary key or unique constraint. Not a plain column.
+    let is_unique = |t: &str, c: &str| {
+        table(&diagram, t)
+            .columns
+            .iter()
+            .find(|x| x.name == c)
+            .unwrap()
+            .unique
+    };
+    assert!(is_unique("users", "id"));
+    assert!(is_unique("users", "email"));
+    assert!(is_unique("users", "uuid"));
+    assert!(!is_unique("users", "name"));
+    // Both columns of a composite key are marked as key columns, but neither is unique alone.
+    assert!(!is_unique("order_items", "order_id"));
+    assert!(!is_unique("order_items", "line_no"));
+
     // A composite primary key: both columns are marked.
     let items = table(&diagram, "order_items");
     let keyed: Vec<_> = items

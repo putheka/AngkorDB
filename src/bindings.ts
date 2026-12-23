@@ -764,6 +764,11 @@ export type DiagramColumn = {
 	nullable: boolean,
 	/**  Part of the table's primary key. */
 	primaryKey: boolean,
+	/**
+	 *  Alone, this column is unique: it is the whole of a primary key or of a unique constraint
+	 *  (not partial, not deferrable), so a foreign key can point at it.
+	 */
+	unique: boolean,
 };
 
 /**

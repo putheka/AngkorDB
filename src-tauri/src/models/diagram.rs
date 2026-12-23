@@ -35,6 +35,9 @@ pub struct DiagramColumn {
     pub nullable: bool,
     /// Part of the table's primary key.
     pub primary_key: bool,
+    /// Alone, this column is unique: it is the whole of a primary key or of a unique constraint
+    /// (not partial, not deferrable), so a foreign key can point at it.
+    pub unique: bool,
 }
 
 /// `schema.table (columns) → target_schema.target_table (target_columns)`. The two column

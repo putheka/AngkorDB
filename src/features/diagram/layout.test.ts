@@ -19,6 +19,7 @@ const col = (name: string, primaryKey = false) => ({
   typeName: "bigint",
   nullable: !primaryKey,
   primaryKey,
+  unique: primaryKey,
 });
 
 const SHOP: SchemaDiagram = {
