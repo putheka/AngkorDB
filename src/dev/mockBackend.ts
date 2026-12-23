@@ -25,6 +25,7 @@ import type {
   SslMode,
   StructureChange,
   ValueSearchRequest,
+  DataCompareRequest,
 } from "@/bindings";
 
 import { mockCancelBackend, mockListActivity, mockTerminateBackend } from "@/dev/mockActivity";
@@ -50,6 +51,11 @@ import {
   mockPreview as mockImportPreview,
   startMockImport,
 } from "@/dev/mockImport";
+import {
+  cancelMockDataCompare,
+  mockDataCompareStatus,
+  startMockDataCompare,
+} from "@/dev/mockDataCompare";
 import { cancelMockExport, mockExportStatus, startMockExport } from "@/dev/mockExport";
 import {
   cancelMockValueSearch,
@@ -524,6 +530,13 @@ const handlers: Record<string, Handler> = {
     return mockGeneratorPlan(String(args["schema"]), String(args["table"]));
   },
   cancel_value_search: (args) => cancelMockValueSearch(String(args["id"])),
+
+  start_data_compare: (args) => {
+    requireOpen(String(args["connectionId"]));
+    return startMockDataCompare(args["request"] as DataCompareRequest);
+  },
+  data_compare_status: (args) => mockDataCompareStatus(String(args["id"])),
+  cancel_data_compare: (args) => cancelMockDataCompare(String(args["id"])),
 
   trust_ssh_host: (args) => {
     const where = pendingHostKeys.get(String(args["fingerprint"]));

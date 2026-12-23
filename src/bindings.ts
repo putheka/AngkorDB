@@ -287,6 +287,16 @@ export const commands = {
 	/**  Stop a search: the query it is running is interrupted, and no further table is read. */
 	cancelValueSearch: (connectionId: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_value_search", { connectionId, id }, options),
 	/**
+	 *  Start comparing two tables in the background. `connection_id` is the connection of the source
+	 *  table; the target is read through `request.target.connection_id`. Returns the id to ask about
+	 *  it with. Reading only, so it works on read-only connections and never needs an approval.
+	 */
+	startDataCompare: (connectionId: string, request: DataCompareRequest, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_data_compare", { connectionId, request }, options),
+	/**  How far a comparison is: the rows read, what differs so far, and how it ended. */
+	dataCompareStatus: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<DataCompareStatus>("data_compare_status", { id }, options),
+	/**  Stop a comparison: the queries in flight are interrupted and no more rows are read. */
+	cancelDataCompare: (connectionId: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_data_compare", { connectionId, id }, options),
+	/**
 	 *  Run the statements of `sql` one after another on the query tab's own connection. A
 	 *  statement that fails ends the run and is reported as the last result.
 	 */
@@ -552,6 +562,18 @@ export type CommentChange = { kind: "set"; text: string } |
 /**  `COMMENT … IS NULL` */
 { kind: "clear" };
 
+export type CompareSource = {
+	schema: string,
+	table: string,
+};
+
+export type CompareTarget = {
+	/**  The connection the target table is read through (can be the source's own). */
+	connectionId: string,
+	schema: string,
+	table: string,
+};
+
 export type CompletionColumn = {
 	name: string,
 	/**  As Postgres prints it: `numeric(20,6)`. */
@@ -713,6 +735,48 @@ export type CsvOptions = {
 	nullText: string,
 };
 
+export type DataCompareRequest = {
+	source: CompareSource,
+	target: CompareTarget,
+	/**  The primary key columns the rows are matched by. */
+	key: string[],
+	/**
+	 *  The other columns whose values are compared (as text). May be empty: then only the
+	 *  presence of a row is compared.
+	 */
+	columns: string[],
+	/**  One `WHERE` condition for both tables; empty for none. */
+	filter: string,
+	/**  Rows read from each table at most (1,000,000 when not given). */
+	maxRows: number | null,
+	/**  Rows per page (5,000 when not given). */
+	pageSize: number | null,
+	/**  Differences kept with their values (1,000 when not given); the rest are only counted. */
+	maxDifferences: number | null,
+};
+
+export type DataCompareState = "running" | "done" | "failed" | "cancelled";
+
+export type DataCompareStatus = {
+	state: DataCompareState,
+	keyColumns: string[],
+	columns: string[],
+	/**  Rows read from each table so far. */
+	sourceRead: number,
+	targetRead: number,
+	onlySource: number,
+	onlyTarget: number,
+	changed: number,
+	same: number,
+	/**  The first differences, with their values once the comparison has finished. */
+	differences: Difference[],
+	/**  Differences beyond those kept in `differences`. */
+	moreDifferences: number,
+	/**  It stopped at this many rows per table, so the rest of the tables is not compared. */
+	stoppedAt: number | null,
+	error: AppError | null,
+};
+
 export type DatabaseInfo = {
 	name: string,
 	/**  The database this session is connected to. */
@@ -814,6 +878,27 @@ export type DiagramTable = {
 	kind: ObjectKind,
 	columns: DiagramColumn[],
 };
+
+export type Difference = {
+	kind: DifferenceKind,
+	/**  The key values, in the order of `DataCompareStatus::key_columns`. */
+	key: string[],
+	/**
+	 *  The compared columns of the source row, in the order of `DataCompareStatus::columns`;
+	 *  each cut at 200 characters. `None` when the source has no such row, or the values are not
+	 *  read yet.
+	 */
+	source: (string | null)[] | null,
+	target: (string | null)[] | null,
+};
+
+export type DifferenceKind = 
+/**  The row is in the source and not in the target. */
+"onlySource" | 
+/**  The row is in the target and not in the source. */
+"onlyTarget" | 
+/**  The row is in both and a compared column differs. */
+"changed";
 
 export type DropColumn = {
 	column: string,

@@ -23,6 +23,7 @@ pub mod backup;
 pub mod changes;
 pub mod classify;
 pub mod config;
+pub mod data_compare;
 pub mod definitions;
 pub mod diagram;
 pub mod explain;

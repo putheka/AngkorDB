@@ -57,6 +57,7 @@ pub struct AppState {
     pending_host_keys: Mutex<HashMap<String, HostKeyProblem>>,
     exports: crate::db::export::Exports,
     value_searches: crate::db::value_search::ValueSearches,
+    data_compares: crate::db::data_compare::DataCompares,
     imports: crate::db::import::Imports,
     generates: crate::db::generator::Generates,
     tool_jobs: crate::db::backup::ToolJobs,
@@ -78,6 +79,7 @@ impl AppState {
             pending_host_keys: Mutex::new(HashMap::new()),
             exports: crate::db::export::Exports::default(),
             value_searches: crate::db::value_search::ValueSearches::default(),
+            data_compares: crate::db::data_compare::DataCompares::default(),
             imports: crate::db::import::Imports::default(),
             generates: crate::db::generator::Generates::default(),
             tool_jobs: crate::db::backup::ToolJobs::default(),
@@ -102,6 +104,11 @@ impl AppState {
     /// The value searches of this run, running and done.
     pub fn value_searches(&self) -> &crate::db::value_search::ValueSearches {
         &self.value_searches
+    }
+
+    /// The data comparisons of this run, running and done.
+    pub fn data_compares(&self) -> &crate::db::data_compare::DataCompares {
+        &self.data_compares
     }
 
     /// The exports of this run, running and done.

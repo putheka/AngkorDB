@@ -457,6 +457,14 @@ fn schema_commands_need_an_open_connection() {
                     "mode": "exact", "caseSensitive": false, "includeJson": false,
                     "tables": [], "tableTimeoutMs": null } }),
         ),
+        (
+            "start_data_compare",
+            json!({ "connectionId": "nope", "request": {
+                    "source": { "schema": "public", "table": "a" },
+                    "target": { "connectionId": "nope", "schema": "public", "table": "b" },
+                    "key": ["id"], "columns": [], "filter": "",
+                    "maxRows": null, "pageSize": null, "maxDifferences": null } }),
+        ),
         ("default_privileges", json!({ "connectionId": "nope" })),
         (
             "object_privileges",
@@ -3462,6 +3470,104 @@ fn a_value_search_through_ipc_reports_what_it_found_and_can_be_stopped() {
     );
     assert_eq!(
         ipc.call("value_search_status", json!({ "id": "nope" }))
+            .unwrap_err()["code"],
+        "NOT_FOUND"
+    );
+}
+
+#[test]
+fn a_data_compare_through_ipc_reports_the_rows_and_can_be_stopped() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let mut form = config("Dev", "localhost", 54329);
+    form["user"] = json!("angkor");
+    form["database"] = json!("angkordb_dev");
+    // Comparing only reads, so a read-only connection may do it.
+    form["safeMode"] = json!("read-only");
+    let saved = ipc
+        .call(
+            "save_connection",
+            json!({ "config": form, "password": { "kind": "set", "value": "angkor" },
+                    "sshSecret": null, "sslKeySecret": null }),
+        )
+        .unwrap();
+    let id = saved["id"].as_str().unwrap();
+    ipc.call("connect_connection", json!({ "id": id })).unwrap();
+
+    let wait = |compare: &str| -> Value {
+        for _ in 0..400 {
+            let status = ipc
+                .call("data_compare_status", json!({ "id": compare }))
+                .unwrap();
+            if status["state"] != "running" {
+                return status;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        panic!("the comparison never finished");
+    };
+    let request = |table: &str, key: &[&str], columns: &[&str]| {
+        json!({ "source": { "schema": "public", "table": table },
+                "target": { "connectionId": id, "schema": "public", "table": table },
+                "key": key, "columns": columns, "filter": "",
+                "maxRows": null, "pageSize": 50, "maxDifferences": null })
+    };
+
+    // A table with itself: every row is the same, read in pages of 50.
+    let started = ipc
+        .call(
+            "start_data_compare",
+            json!({ "connectionId": id, "request": request("users", &["id"], &["email", "name"]) }),
+        )
+        .unwrap();
+    let started = started.as_str().unwrap();
+    let status = wait(started);
+    assert_eq!(status["state"], "done");
+    assert_eq!(status["keyColumns"], json!(["id"]));
+    assert_eq!(status["columns"], json!(["email", "name"]));
+    let rows = status["sourceRead"].as_u64().unwrap();
+    assert!(rows > 50, "more than one page: {rows}");
+    assert_eq!(status["targetRead"].as_u64().unwrap(), rows);
+    assert_eq!(status["same"].as_u64().unwrap(), rows);
+    for field in ["onlySource", "onlyTarget", "changed", "moreDifferences"] {
+        assert_eq!(status[field], json!(0), "{field}");
+    }
+    assert_eq!(status["differences"], json!([]));
+    assert!(status["stoppedAt"].is_null());
+    assert!(status["error"].is_null());
+
+    // A table without a primary key is refused, and says which.
+    let refused = ipc
+        .call(
+            "start_data_compare",
+            json!({ "connectionId": id, "request": request("event_log", &["id"], &[]) }),
+        )
+        .unwrap();
+    let failed = wait(refused.as_str().unwrap());
+    assert_eq!(failed["state"], "failed");
+    assert_eq!(failed["error"]["code"], "VALIDATION");
+
+    // Stopping a finished comparison is harmless; an unknown one is not found.
+    assert_eq!(
+        ipc.call(
+            "cancel_data_compare",
+            json!({ "connectionId": id, "id": started })
+        )
+        .unwrap(),
+        json!(true)
+    );
+    assert_eq!(
+        ipc.call(
+            "cancel_data_compare",
+            json!({ "connectionId": id, "id": "nope" })
+        )
+        .unwrap(),
+        json!(false)
+    );
+    assert_eq!(
+        ipc.call("data_compare_status", json!({ "id": "nope" }))
             .unwrap_err()["code"],
         "NOT_FOUND"
     );

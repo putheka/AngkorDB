@@ -6,6 +6,7 @@ pub mod backup;
 pub mod changes;
 pub mod connection;
 pub mod connection_file;
+pub mod data_compare;
 pub mod definitions;
 pub mod diagram;
 pub mod explain;
