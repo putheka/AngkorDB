@@ -28,9 +28,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { EditToolbar, PendingBar } from "@/features/diagram/edit/EditBar";
+import { baseIdsOf, startPositions } from "@/features/diagram/edit/editSupport";
+import {
+  DiagramEditContext,
+  useDiagramEdit,
+  type DiagramEdit,
+} from "@/features/diagram/edit/useDiagramEdit";
+import { foreignKeyKey, type Marks } from "@/features/diagram/edit/diagramEdits";
 import { exportDiagram, type ImageFormat } from "@/features/diagram/exportImage";
 import { useDiagramFocus } from "@/features/diagram/focus";
-import { diagramKey, mergePositions, movedCards } from "@/features/diagram/positions";
+import { diagramKey, movedCards, type Positions } from "@/features/diagram/positions";
 import { useDiagramPositions } from "@/features/diagram/positionsStore";
 import { useDatabases } from "@/features/sidebar/useSchema";
 import {
@@ -43,7 +51,8 @@ import {
   type Link,
   type Point,
 } from "@/features/diagram/layout";
-import { TableCard, type TableNode } from "@/features/diagram/TableCard";
+import { EDIT_ROW, TableCard, type TableNode } from "@/features/diagram/TableCard";
+import { useWriteApproval } from "@/features/safety/approval";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
@@ -94,11 +103,58 @@ function Markers() {
 
 /** The ER diagram of one schema: a card per table, a line per foreign key (ANG-93). */
 export function DiagramView({ connectionId, schema }: { connectionId: string; schema: string }) {
+  // Pending edits belong to one schema of one connection.
+  return (
+    <DiagramOf key={`${connectionId}:${schema}`} connectionId={connectionId} schema={schema} />
+  );
+}
+
+/** A card as a node, with the room it needs when its change buttons are shown. */
+function toNode(card: Card, at: Point, editing: boolean): TableNode {
+  const editable = editing && (card.kind === "table" || card.kind === "partitionedTable");
+  return {
+    id: card.id,
+    type: "table",
+    position: at,
+    data: { card, editable },
+    width: card.width,
+    height: card.height + (editable ? EDIT_ROW : 0),
+  };
+}
+
+/** A line of the diagram: dashed red when its key goes away, green when it is new. */
+function toEdge(l: Link, schema: string, marks: Marks): Edge {
+  const table = l.target.startsWith(`${schema}.`) ? l.target.slice(schema.length + 1) : null;
+  const mark = table === null ? undefined : marks.foreignKeys[foreignKeyKey(table, l.name)];
+  return {
+    id: l.id,
+    source: l.source,
+    sourceHandle: l.sourceHandle,
+    target: l.target,
+    targetHandle: l.targetHandle,
+    type: "smoothstep",
+    markerStart: ONE,
+    markerEnd: MANY,
+    ariaLabel: l.label,
+    label: undefined,
+    data: { label: l.label },
+    ...(mark === "dropped"
+      ? { style: { stroke: "var(--destructive)", strokeDasharray: "4 3" } }
+      : mark === "new"
+        ? { style: { stroke: "var(--color-emerald-500)" } }
+        : {}),
+  };
+}
+
+function DiagramOf({ connectionId, schema }: { connectionId: string; schema: string }) {
   const diagram = useQuery({
     queryKey: ["schemaDiagram", connectionId, schema],
     queryFn: () => commands.schemaDiagram(connectionId, schema),
     retry: false,
   });
+  const { mode } = useWriteApproval(connectionId);
+  const readOnlyReason = mode === "read-only" ? "This connection is read-only (safe mode)." : null;
+  const edit = useDiagramEdit(diagram.data, schema);
 
   // The database is part of the key: two databases can have a schema of the same name.
   const databases = useDatabases(connectionId);
@@ -107,38 +163,38 @@ export function DiagramView({ connectionId, schema }: { connectionId: string; sc
   // Bumped by "Lay out the cards again": the kept places are forgotten and the canvas starts over.
   const [layoutRun, setLayoutRun] = useState(0);
 
-  const built = useMemo(() => {
+  // Where the cards of the schema as it is in the database go: laid out, or where they were left.
+  const places = useMemo(() => {
     if (!diagram.data) return null;
     const { cards, links } = buildDiagram(diagram.data);
     const automatic = layoutCards(cards, links);
     // Read when the schema is read, not as cards are dragged: saving must not lay out again.
     const kept = key === null ? {} : (useDiagramPositions.getState().byDiagram[key] ?? {});
-    const at = mergePositions(automatic, kept);
-    const nodes: TableNode[] = cards.map((card) => ({
-      id: card.id,
-      type: "table",
-      position: at.get(card.id) ?? { x: 0, y: 0 },
-      data: { card },
-      width: card.width,
-      height: card.height,
-    }));
-    const edges: Edge[] = links.map((l) => ({
-      id: l.id,
-      source: l.source,
-      sourceHandle: l.sourceHandle,
-      target: l.target,
-      targetHandle: l.targetHandle,
-      type: "smoothstep",
-      markerStart: ONE,
-      markerEnd: MANY,
-      ariaLabel: l.label,
-      label: undefined,
-      data: { label: l.label },
-    }));
-    return { cards, links, automatic, nodes, edges };
+    return { automatic, kept };
     // `layoutRun` makes this read what is kept again, after it was cleared.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagram.data, key, layoutRun]);
+
+  // The cards and lines with the pending changes applied.
+  const view = useMemo(() => (edit.diagram ? buildDiagram(edit.diagram) : null), [edit.diagram]);
+  const edges = useMemo(
+    () => (view ? view.links.map((l) => toEdge(l, schema, edit.marks)) : []),
+    [view, schema, edit.marks],
+  );
+  // The canvas starts from this once per reading; after that it follows the changes itself.
+  const initialNodes = useMemo(() => {
+    if (!places || !view) return [];
+    const at = startPositions(view.cards, {
+      marks: edit.marks,
+      existing: new Map(),
+      kept: places.kept,
+      placed: edit.placed,
+      automatic: places.automatic,
+    });
+    return view.cards.map((card) => toNode(card, at.get(card.id) ?? { x: 0, y: 0 }, edit.on));
+    // Only a new reading starts the canvas over; edits are applied by the canvas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [places]);
 
   if (diagram.isPending || key === null) {
     return <Centered>Reading the tables of {schema}…</Centered>;
@@ -153,58 +209,72 @@ export function DiagramView({ connectionId, schema }: { connectionId: string; sc
       </Centered>
     );
   }
-  if (!built || built.nodes.length === 0) {
-    return <Centered>The schema {schema} has no tables or views.</Centered>;
+  if (!places || !view || (view.cards.length === 0 && !edit.on)) {
+    return (
+      <Centered>
+        <p>The schema {schema} has no tables or views.</p>
+        {readOnlyReason === null && (
+          <Button variant="outline" size="sm" onClick={() => edit.setOn(true)}>
+            Create a table
+          </Button>
+        )}
+      </Centered>
+    );
   }
 
   return (
     <div className="angkordb-diagram relative h-full min-h-0">
       <Markers />
-      <ReactFlowProvider
-        // A new reading of the schema starts from a fresh layout and a fitted view.
-        key={`${connectionId}:${schema}:${diagram.dataUpdatedAt}:${layoutRun}`}
-      >
-        <Canvas
-          diagramId={key}
-          automatic={built.automatic}
-          schema={schema}
-          cards={built.cards}
-          links={built.links}
-          initialNodes={built.nodes}
-          edges={built.edges}
+      <DiagramEditContext.Provider value={edit}>
+        <ReactFlowProvider
+          // A new reading of the schema starts from a fresh layout and a fitted view.
+          key={`${connectionId}:${schema}:${diagram.dataUpdatedAt}:${layoutRun}`}
         >
-          {diagram.data?.truncated && (
-            <span className="flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
-              <TriangleAlertIcon className="size-3.5" />
-              Only the first {diagram.data.tables.length} tables are drawn
+          <Canvas
+            diagramId={key}
+            automatic={places.automatic}
+            kept={places.kept}
+            schema={schema}
+            cards={view.cards}
+            links={view.links}
+            initialNodes={initialNodes}
+            edges={edges}
+            edit={edit}
+            readOnlyReason={readOnlyReason}
+          >
+            {diagram.data?.truncated && (
+              <span className="flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+                <TriangleAlertIcon className="size-3.5" />
+                Only the first {diagram.data.tables.length} tables are drawn
+              </span>
+            )}
+            <span className="rounded-md border bg-background px-2 py-1 text-xs text-muted-foreground">
+              {edit.diagram?.tables.length} tables · {edges.length} links
             </span>
-          )}
-          <span className="rounded-md border bg-background px-2 py-1 text-xs text-muted-foreground">
-            {diagram.data?.tables.length} tables · {built.edges.length} links
-          </span>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label="Lay out the cards again"
-            title="Lay out the cards again"
-            onClick={() => {
-              useDiagramPositions.getState().forget(key);
-              setLayoutRun((n) => n + 1);
-            }}
-          >
-            <LayoutGridIcon />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label="Read the schema again"
-            title="Read the schema again"
-            onClick={() => void diagram.refetch()}
-          >
-            <RefreshCwIcon className={diagram.isFetching ? "animate-spin" : undefined} />
-          </Button>
-        </Canvas>
-      </ReactFlowProvider>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label="Lay out the cards again"
+              title="Lay out the cards again"
+              onClick={() => {
+                useDiagramPositions.getState().forget(key);
+                setLayoutRun((n) => n + 1);
+              }}
+            >
+              <LayoutGridIcon />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label="Read the schema again"
+              title="Read the schema again"
+              onClick={() => void diagram.refetch()}
+            >
+              <RefreshCwIcon className={diagram.isFetching ? "animate-spin" : undefined} />
+            </Button>
+          </Canvas>
+        </ReactFlowProvider>
+      </DiagramEditContext.Provider>
     </div>
   );
 }
@@ -213,27 +283,50 @@ export function DiagramView({ connectionId, schema }: { connectionId: string; sc
 function Canvas({
   diagramId,
   automatic,
+  kept,
   schema,
   cards,
   links,
   initialNodes,
   edges,
+  edit,
+  readOnlyReason,
   children,
 }: {
   /** What the moved cards are kept under. */
   diagramId: string;
   /** Where the automatic layout puts each card. */
   automatic: ReadonlyMap<string, Point>;
+  /** The places the person left cards at, when the schema was read. */
+  kept: Positions;
   schema: string;
   cards: Card[];
   links: Link[];
   initialNodes: TableNode[];
   edges: Edge[];
+  edit: DiagramEdit;
+  readOnlyReason: string | null;
   children: ReactNode;
 }) {
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [placing, setPlacing] = useState(false);
   const flow = useReactFlow<TableNode, Edge>();
+
+  // The pending changes add, rename and drop cards: follow them, keeping every card where it is.
+  // (Adjusting state while rendering, as React allows, rather than in an effect.)
+  const [seen, setSeen] = useState({ cards, on: edit.on });
+  if (seen.cards !== cards || seen.on !== edit.on) {
+    setSeen({ cards, on: edit.on });
+    const at = startPositions(cards, {
+      marks: edit.marks,
+      existing: new Map(nodes.map((n) => [n.id, n.position])),
+      kept,
+      placed: edit.placed,
+      automatic,
+    });
+    setNodes(cards.map((card) => toNode(card, at.get(card.id) ?? { x: 0, y: 0 }, edit.on)));
+  }
 
   const lit = useMemo(() => (chosen ? related(links, chosen) : null), [chosen, links]);
   const shownNodes = useMemo(
@@ -305,6 +398,7 @@ function Canvas({
   }, [takeFocus]);
 
   const open = (id: string) => {
+    if (edit.on) return;
     const card = cards.find((c) => c.id === id);
     if (!card) return;
     // A stub is the other end of a foreign key, so it is a table.
@@ -326,13 +420,30 @@ function Canvas({
       }}
       onNodeClick={(_, node) => setChosen(node.id)}
       onNodeDoubleClick={(_, node) => open(node.id)}
-      onPaneClick={() => setChosen(null)}
+      onPaneClick={(e) => {
+        if (placing) {
+          setPlacing(false);
+          edit.addTable(flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
+        }
+        setChosen(null);
+      }}
+      className={placing ? "[&_.react-flow__pane]:!cursor-crosshair" : undefined}
       onNodeDragStop={() => {
         const now = new Map(flow.getNodes().map((n) => [n.id, n.position]));
-        useDiagramPositions.getState().save(diagramId, movedCards(now, automatic));
+        // Tables that don't exist yet keep their place with the pending change.
+        for (const card of cards) {
+          const at = now.get(card.id);
+          if (at && edit.marks.tables[card.name]?.state === "new") edit.place(card.name, at);
+        }
+        useDiagramPositions
+          .getState()
+          .save(diagramId, movedCards(baseIdsOf(now, cards, edit.marks), automatic));
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && chosen) {
+        if (e.key === "Escape" && placing) {
+          e.stopPropagation();
+          setPlacing(false);
+        } else if (e.key === "Escape" && chosen) {
           e.stopPropagation();
           setChosen(null);
           setNodes((all) => all.map((n) => ({ ...n, selected: false })));
@@ -356,7 +467,16 @@ function Canvas({
       </Panel>
       <Panel position="top-right" className="flex items-center gap-2">
         {children}
+        <EditToolbar
+          edit={edit}
+          readOnlyReason={readOnlyReason}
+          placing={placing}
+          onPlacing={setPlacing}
+        />
         <ExportButton schema={schema} cards={cards} links={links} />
+      </Panel>
+      <Panel position="bottom-center">
+        <PendingBar edit={edit} />
       </Panel>
     </ReactFlow>
   );
