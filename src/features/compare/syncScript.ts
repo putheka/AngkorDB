@@ -208,6 +208,14 @@ function warningsOf(
   return out;
 }
 
+/**
+ * One line of comment. Names (a table, a column, a connection) can hold line breaks, and a line
+ * break would end the comment and leave the rest of the name as live SQL in the script.
+ */
+export function comment(text: string): string {
+  return `-- ${text.replace(/[\r\n\u0085\u2028\u2029\0]+/g, " ")}`;
+}
+
 function plural(n: number, word: string): string {
   return `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 }
@@ -221,14 +229,16 @@ function scriptText(
 ): string {
   const lines = [
     "-- AngkorDB data sync",
-    `-- Make ${input.toLabel} like ${input.fromLabel}: ${plural(counts.insert, "insert")}, ${plural(counts.update, "update")}, ${plural(counts.delete, "delete")}.`,
-    `-- Rows are matched by ${input.keyColumns.join(", ")}.`,
+    comment(
+      `Make ${input.toLabel} like ${input.fromLabel}: ${plural(counts.insert, "insert")}, ${plural(counts.update, "update")}, ${plural(counts.delete, "delete")}.`,
+    ),
+    comment(`Rows are matched by ${input.keyColumns.join(", ")}.`),
   ];
   if (skipped > 0)
-    lines.push(`-- ${plural(skipped, "row")} left out: a value may have been cut short.`);
-  for (const w of warnings) lines.push(`-- Note: ${w}`);
+    lines.push(comment(`${plural(skipped, "row")} left out: a value may have been cut short.`));
+  for (const w of warnings) lines.push(comment(`Note: ${w}`));
   if (statements.length === 0) {
-    lines.push("-- Nothing to do.");
+    lines.push(comment("Nothing to do."));
     return lines.join("\n") + "\n";
   }
   return [...lines, "BEGIN;", ...statements.map((s) => `${s.sql};`), "COMMIT;"].join("\n") + "\n";

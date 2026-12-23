@@ -8,6 +8,7 @@ import {
   DEFAULT_KINDS,
   actionFor,
   buildSync,
+  comment,
   quoteIdent,
   quoteLiteral,
   type DestColumn,
@@ -220,4 +221,39 @@ test("the script warns about what it can't cover", () => {
   // No inserts, no column warning.
   const noInserts = buildSync(input({ kinds: { insert: false, update: true, delete: true } }));
   assert.ok(!noInserts.warnings.some((w) => w.includes("default or NULL")));
+});
+
+test("a name with a line break can't leave the comment and become SQL", () => {
+  assert.equal(comment("a\nb\r\nc\u2028d"), "-- a b c d");
+  const nasty = "users\n; DROP TABLE users; --\r\nx";
+  const plan = buildSync(
+    input({
+      keyColumns: ["id\nDELETE FROM x"],
+      differences: [d("onlySource", ["3"], ["Vanna", null], null)],
+      dest: {
+        schema: "public",
+        table: nasty,
+        columns: [
+          col("id\nDELETE FROM x"),
+          col("name"),
+          col("note"),
+          col("evil\n; DROP TABLE y; --"),
+        ],
+      },
+      fromLabel: `${nasty} in Local\ndev`,
+      toLabel: `${nasty} in Prod\u2028x`,
+      stoppedAt: 5,
+    }),
+  );
+  const lines = plan.script.split(/\r\n|\n|\r|\u2028|\u2029|\u0085/);
+  const begin = lines.indexOf("BEGIN;");
+  assert.ok(begin > 0);
+  for (const line of lines.slice(0, begin)) {
+    assert.ok(line === "" || line.startsWith("--"), `not a comment: ${line}`);
+  }
+  // The statement itself keeps the name inside quotes, line break and all.
+  assert.match(
+    plan.statements[0]?.sql ?? "",
+    /^INSERT INTO "public"\."users\n; DROP TABLE users; --\r\nx"/,
+  );
 });
