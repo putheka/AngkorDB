@@ -113,6 +113,7 @@ function FrontTab() {
         <CompareView
           key={`${connectionId}:${tab.id}`}
           connectionId={connectionId}
+          tabId={tab.id}
           spec={tab.spec}
         />
       </div>

@@ -27,6 +27,7 @@ import {
   checkPick,
   defaultColumns,
 } from "@/features/compare/compareSetup";
+import { useCompareRuns } from "@/features/compare/compareRuns";
 import { useConnections } from "@/features/connections/useConnections";
 import { schemaKey } from "@/features/sidebar/useSchema";
 import { errorMessage } from "@/lib/errors";
@@ -138,7 +139,9 @@ export function CompareDialog({
       setError(spec.error);
       return;
     }
-    useTabsStore.getState().openCompare(spec);
+    const tabId = useTabsStore.getState().openCompare(spec);
+    // The tab starts the comparison by itself, once.
+    useCompareRuns.getState().update(tabId, { connectionId, autoStart: true });
     onClose();
   };
 

@@ -100,7 +100,8 @@ interface TabsState {
   /** Search a schema for a value: focus its tab, or open one. */
   openSearch: (schema: string) => void;
   /** A new Compare tab (there can be several). */
-  openCompare: (spec: CompareSpec) => void;
+  /** Opens a Compare tab and returns its id. */
+  openCompare: (spec: CompareSpec) => string;
   activate: (id: string) => void;
   /** 0-based; out of range picks the last tab. */
   activateIndex: (index: number) => void;
@@ -120,7 +121,7 @@ function keepFront(tabs: Tab[], activeId: string | null, fallback: string | null
   return tabs.some((t) => t.id === activeId) ? activeId : fallback;
 }
 
-export const useTabsStore = create<TabsState>()((set) => ({
+export const useTabsStore = create<TabsState>()((set, get) => ({
   tabs: [],
   activeId: null,
   nextQueryNumber: 1,
@@ -183,15 +184,15 @@ export const useTabsStore = create<TabsState>()((set) => ({
       return { tabs: [...state.tabs, tab], activeId: id };
     }),
 
-  openCompare: (spec) =>
-    set((state) => {
-      const taken = state.tabs.flatMap((t) =>
-        t.kind === "compare" ? [Number(t.id.slice("compare:".length))] : [],
-      );
-      const id = `compare:${Math.max(0, ...taken) + 1}`;
-      const tab: CompareTab = { id, kind: "compare", spec, preview: false };
-      return { tabs: [...state.tabs, tab], activeId: id };
-    }),
+  openCompare: (spec) => {
+    const taken = get().tabs.flatMap((t) =>
+      t.kind === "compare" ? [Number(t.id.slice("compare:".length))] : [],
+    );
+    const id = `compare:${Math.max(0, ...taken) + 1}`;
+    const tab: CompareTab = { id, kind: "compare", spec, preview: false };
+    set((state) => ({ tabs: [...state.tabs, tab], activeId: id }));
+    return id;
+  },
 
   activate: (id) =>
     set((state) => (state.tabs.some((t) => t.id === id) ? { activeId: id } : state)),
