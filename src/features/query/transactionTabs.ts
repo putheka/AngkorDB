@@ -4,7 +4,7 @@
  */
 import type { TransactionState } from "./transaction.ts";
 
-/** A query tab whose transaction is open or failed. */
+/** A query or notebook tab whose transaction is open or failed. */
 export interface OpenTransaction {
   tabId: string;
   /** The tab's name, "Query 2". */
@@ -37,8 +37,8 @@ export function describeOpenTransactions(open: readonly OpenTransaction[]): stri
   const failed = open.filter((t) => t.state === "failed").length;
   const base =
     open.length === 1
-      ? "This query tab has a transaction open. Nothing it did is saved yet."
-      : `${open.length} query tabs have a transaction open. Nothing they did is saved yet.`;
+      ? "This tab has a transaction open. Nothing it did is saved yet."
+      : `${open.length} tabs have a transaction open. Nothing they did is saved yet.`;
   return failed > 0
     ? `${base} ${failed === 1 ? "One has" : `${failed} have`} failed, and can only be rolled back.`
     : `${base} Rolling back throws away what ${open.length === 1 ? "it" : "they"} did.`;

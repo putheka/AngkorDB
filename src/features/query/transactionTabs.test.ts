@@ -54,9 +54,9 @@ test("one failed tab means the lot can only be rolled back", () => {
 
 test("the question counts the tabs and says what rolling back costs", () => {
   const one: OpenTransaction[] = [{ tabId: "a", title: "A", state: "open" }];
-  assert.match(describeOpenTransactions(one), /This query tab has a transaction open/);
+  assert.match(describeOpenTransactions(one), /This tab has a transaction open/);
   assert.match(describeOpenTransactions(one), /throws away/);
   const two: OpenTransaction[] = [...one, { tabId: "b", title: "B", state: "failed" }];
-  assert.match(describeOpenTransactions(two), /2 query tabs/);
+  assert.match(describeOpenTransactions(two), /2 tabs/);
   assert.match(describeOpenTransactions(two), /One has failed/);
 });

@@ -10,6 +10,7 @@ import {
   NOTEBOOK_VERSION,
   capResult,
   emptyNotebook,
+  isStale,
   parseNotebook,
   sameNotebook,
   serializeNotebook,
@@ -33,6 +34,7 @@ const result = (patch: Partial<NotebookResult> = {}): NotebookResult => ({
   durationMs: 12,
   error: null,
   message: null,
+  ranSql: "SELECT id, name FROM users",
   ...patch,
 });
 
@@ -220,4 +222,22 @@ test("a new notebook has one empty SQL cell, and a title comes from the file nam
   assert.equal(titleFromPath("/Users/me/notes/report.angkordb-notebook"), "report");
   assert.equal(titleFromPath("C:\\notes\\Report.ANGKORDB-NOTEBOOK"), "Report");
   assert.equal(titleFromPath("/x/.angkordb-notebook"), "Untitled");
+});
+
+test("a result is stale once the cell's text differs from what was run", () => {
+  const cell = (text: string, ranSql: string | null): Notebook["cells"][number] => ({
+    id: "a",
+    kind: "sql",
+    text,
+    result: result({ ranSql }),
+  });
+  assert.equal(isStale(cell("SELECT 1", "SELECT 1")), false);
+  assert.equal(isStale(cell("SELECT 2", "SELECT 1")), true);
+  assert.equal(isStale(cell("SELECT 2", null)), false, "an older file doesn't know");
+  assert.equal(isStale({ id: "a", kind: "sql", text: "SELECT 1", result: null }), false);
+  assert.equal(isStale({ id: "a", kind: "markdown", text: "x" }), false);
+  // It survives a write and a read.
+  const book: Notebook = { title: "T", connection: null, cells: [cell("SELECT 2", "SELECT 1")] };
+  const read = parseNotebook(serializeNotebook(book), id);
+  assert.ok(read.ok && read.notebook.cells[0] && isStale(read.notebook.cells[0]));
 });

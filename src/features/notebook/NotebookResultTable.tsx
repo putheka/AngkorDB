@@ -5,14 +5,31 @@ import type { NotebookResult } from "@/features/notebook/notebookFile";
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 /** The last result of a SQL cell: its rows, what the statement did, or why it failed. */
-export function NotebookResultTable({ result }: { result: NotebookResult }) {
+export function NotebookResultTable({
+  result,
+  stale = false,
+}: {
+  result: NotebookResult;
+  /** The cell's SQL was changed after this result was made. */
+  stale?: boolean;
+}) {
   const when = new Date(result.ranAt);
   const stamp = Number.isNaN(when.getTime()) ? "" : when.toLocaleString();
   const timing = result.durationMs === null ? "" : ` · ${Math.round(result.durationMs)} ms`;
 
+  const staleNote = stale && (
+    <p
+      role="status"
+      className="rounded-md bg-amber-500/10 px-2 py-1 text-[11px] text-amber-800 dark:text-amber-200"
+    >
+      Stale: the SQL changed after this ran. Run the cell again to update it.
+    </p>
+  );
+
   if (result.error !== null) {
     return (
       <div className="flex flex-col gap-1">
+        {staleNote}
         <p
           role="alert"
           className="flex items-start gap-1.5 rounded-md bg-destructive/10 px-2 py-1.5 font-mono text-xs text-destructive"
@@ -28,6 +45,7 @@ export function NotebookResultTable({ result }: { result: NotebookResult }) {
   const shown = result.rows.length;
   return (
     <div className="flex flex-col gap-1">
+      {staleNote}
       {result.columns.length > 0 ? (
         <div className="max-h-72 overflow-auto rounded-md border">
           <table className="w-full border-collapse text-xs">

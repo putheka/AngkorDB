@@ -7,11 +7,12 @@ import { capResult, type NotebookResult } from "./notebookFile.ts";
  * else the rows of the last statement that gave rows, else what the last statement did. The
  * rows are cut to what a notebook file holds.
  */
-export function toNotebookResult(run: QueryRun, ranAt: Date): NotebookResult {
+export function toNotebookResult(run: QueryRun, ranAt: Date, sql: string): NotebookResult {
   const base = {
     ranAt: ranAt.toISOString(),
     durationMs: run.durationMs,
     truncated: false,
+    ranSql: sql,
   };
   const failed = run.statements.find((s) => s.outcome.kind === "error");
   if (failed && failed.outcome.kind === "error") {
@@ -46,4 +47,19 @@ export function toNotebookResult(run: QueryRun, ranAt: Date): NotebookResult {
         ? "There was no SQL to run."
         : null;
   return { ...base, columns: [], rows: [], rowCount: 0, error: null, message };
+}
+
+/** The result of a run that could not even start or finish: the message, and nothing else. */
+export function failedResult(message: string, ranAt: Date, sql: string): NotebookResult {
+  return {
+    columns: [],
+    rows: [],
+    rowCount: 0,
+    truncated: false,
+    ranAt: ranAt.toISOString(),
+    durationMs: null,
+    error: message,
+    message: null,
+    ranSql: sql,
+  };
 }

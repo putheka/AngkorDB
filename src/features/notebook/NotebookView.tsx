@@ -15,9 +15,17 @@ import {
 } from "@/features/notebook/notebookEdit";
 import { saveNotebook, useNotebookDocs } from "@/features/notebook/notebookDocs";
 import type { NotebookCell } from "@/features/notebook/notebookFile";
-import { toNotebookResult } from "@/features/notebook/notebookRun";
+import { failedResult, toNotebookResult } from "@/features/notebook/notebookRun";
 import { buildIndex } from "@/features/query/completion/suggest";
 import { historyKey } from "@/features/query/history/useHistory";
+import {
+  canCommit,
+  holdsTransaction,
+  TRANSACTION_LOST,
+  transactionHint,
+  transactionLabel,
+} from "@/features/query/transaction";
+import { useQueryView, useQueryViews } from "@/features/query/queryViews";
 import { approveChangingSql } from "@/features/safety/approveSql";
 import { useWriteApproval } from "@/features/safety/approval";
 import { useShortcut } from "@/features/shortcuts/registry";
@@ -60,21 +68,13 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
 
       if (!approved) {
         try {
-          const all = cells.map((c) => c.text).join("\n;\n");
-          if (!(await approveChangingSql(all, { safeMode, connectionName, approve }))) return;
+          // Each cell as it will be sent, never joined into one text.
+          const texts = cells.map((c) => c.text);
+          if (!(await approveChangingSql(texts, { safeMode, connectionName, approve }))) return;
         } catch (error) {
           for (const cell of cells) {
             edit(tab.id, (n) =>
-              setCellResult(n, cell.id, {
-                columns: [],
-                rows: [],
-                rowCount: 0,
-                truncated: false,
-                ranAt: new Date().toISOString(),
-                durationMs: null,
-                error: errorMessage(error),
-                message: null,
-              }),
+              setCellResult(n, cell.id, failedResult(errorMessage(error), new Date(), cell.text)),
             );
           }
           return;
@@ -82,31 +82,30 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
       }
 
       for (const cell of cells) {
+        // What was approved is what runs. A tab that was closed, or a cell that was removed,
+        // turned into text or edited since, ends the run: that SQL was not approved.
+        const now = useNotebookDocs
+          .getState()
+          .docs[tab.id]?.notebook.cells.find((c) => c.id === cell.id);
+        if (!now || now.kind !== "sql" || now.text !== cell.text) break;
         patch(tab.id, { running: cell.id });
-        // The text may have changed while an earlier cell ran: run what is there now.
-        const text =
-          useNotebookDocs.getState().docs[tab.id]?.notebook.cells.find((c) => c.id === cell.id)
-            ?.text ?? cell.text;
+        const text = cell.text;
         let failed: boolean;
         try {
           const run = await commands.runQuery(connectionId, tab.id, text);
           void queryClient.invalidateQueries({ queryKey: historyKey });
-          const result = toNotebookResult(run, new Date());
+          // The same transaction rules as a query tab: BEGIN carries over to the next cell.
+          useQueryViews.getState().update(tab.id, {
+            transaction: run.transaction.state,
+            transactionLost: run.transaction.lost,
+          });
+          const result = toNotebookResult(run, new Date(), text);
           failed = result.error !== null;
           edit(tab.id, (n) => setCellResult(n, cell.id, result));
         } catch (error) {
           failed = true;
           edit(tab.id, (n) =>
-            setCellResult(n, cell.id, {
-              columns: [],
-              rows: [],
-              rowCount: 0,
-              truncated: false,
-              ranAt: new Date().toISOString(),
-              durationMs: null,
-              error: errorMessage(error),
-              message: null,
-            }),
+            setCellResult(n, cell.id, failedResult(errorMessage(error), new Date(), text)),
           );
         }
         patch(tab.id, { running: null });
@@ -123,6 +122,15 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
       setText: (id, text) => edit(tab.id, (n) => setCellText(n, id, text)),
       setKind: (id, kind) => edit(tab.id, (n) => setCellKind(n, id, kind)),
       run: (id) => void runCells([id], false),
+      runFrom: (id) => {
+        const cells = useNotebookDocs.getState().docs[tab.id]?.notebook.cells ?? [];
+        const from = cells.findIndex((c) => c.id === id);
+        if (from !== -1)
+          void runCells(
+            cells.slice(from).map((c) => c.id),
+            false,
+          );
+      },
       move: (id, direction) => edit(tab.id, (n) => moveCell(n, id, direction)),
       remove: (id) => {
         edit(tab.id, (n) => removeCell(n, id));
@@ -141,6 +149,37 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
     });
     if (created) setActive(created);
   };
+
+  const { view: queryView, update: updateView } = useQueryView(tab.id);
+  /** `COMMIT` or `ROLLBACK` the notebook's transaction. */
+  const endTransaction = useCallback(
+    async (commit: boolean) => {
+      if (useNotebookDocs.getState().docs[tab.id]?.running) return;
+      try {
+        const status = await (commit ? commands.commitQueryTab : commands.rollbackQueryTab)(
+          connectionId,
+          tab.id,
+        );
+        updateView({ transaction: status.state, transactionLost: status.lost });
+        patch(tab.id, { saveError: null });
+      } catch (error) {
+        patch(tab.id, { saveError: errorMessage(error) });
+        // A COMMIT can fail and still end the transaction (a deferred constraint): ask where it stands.
+        void commands
+          .queryTabTransaction(connectionId, tab.id)
+          .then((status) => updateView({ transaction: status.state }))
+          .catch(() => undefined);
+      }
+    },
+    [connectionId, tab.id, updateView, patch],
+  );
+  const holding = holdsTransaction(queryView.transaction);
+  useShortcut("query.commit", () => void endTransaction(true), {
+    enabled: canCommit(queryView.transaction) && !(doc?.running ?? null),
+  });
+  useShortcut("query.rollback", () => void endTransaction(false), {
+    enabled: holding && !(doc?.running ?? null),
+  });
 
   const save = useCallback(() => {
     // An open Markdown box holds its text in the notebook already; nothing to flush.
@@ -208,6 +247,50 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
         </Button>
       </div>
 
+      {queryView.transactionLost && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 border-b bg-amber-500/10 px-4 py-1.5 text-xs text-amber-800 dark:text-amber-200"
+        >
+          <span className="min-w-0 flex-1">{TRANSACTION_LOST}</span>
+          <Button size="xs" variant="ghost" onClick={() => updateView({ transactionLost: false })}>
+            Dismiss
+          </Button>
+        </div>
+      )}
+      {holding && (
+        <div
+          role="status"
+          className={
+            queryView.transaction === "failed"
+              ? "flex items-center gap-2 border-b bg-red-500/10 px-4 py-1.5 text-xs text-red-700 dark:text-red-300"
+              : "flex items-center gap-2 border-b bg-amber-500/10 px-4 py-1.5 text-xs text-amber-800 dark:text-amber-200"
+          }
+        >
+          <span className="min-w-0 flex-1">
+            {transactionLabel(queryView.transaction)}. {transactionHint(queryView.transaction)} The
+            cells of this notebook share it.
+          </span>
+          {canCommit(queryView.transaction) && (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void endTransaction(true)}
+            >
+              Commit
+            </Button>
+          )}
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void endTransaction(false)}
+          >
+            Roll back
+          </Button>
+        </div>
+      )}
       {(doc.notice || doc.saveError) && (
         <p
           role={doc.saveError ? "alert" : "status"}

@@ -1,10 +1,17 @@
-import { ArrowDownIcon, ArrowUpIcon, Loader2Icon, PlayIcon, Trash2Icon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ListVideoIcon,
+  Loader2Icon,
+  PlayIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { MarkdownView } from "@/features/notebook/MarkdownView";
 import { NotebookResultTable } from "@/features/notebook/NotebookResultTable";
-import type { NotebookCell } from "@/features/notebook/notebookFile";
+import { isStale, type NotebookCell } from "@/features/notebook/notebookFile";
 import type { SchemaIndex } from "@/features/query/completion/suggest";
 import { SqlEditor, type SqlEditorHandle } from "@/features/query/SqlEditor";
 import { SqlText } from "@/features/query/SqlText";
@@ -15,6 +22,8 @@ export interface CellActions {
   setText: (id: string, text: string) => void;
   setKind: (id: string, kind: NotebookCell["kind"]) => void;
   run: (id: string) => void;
+  /** This cell and every SQL cell after it. */
+  runFrom: (id: string) => void;
   move: (id: string, direction: 1 | -1) => void;
   remove: (id: string) => void;
 }
@@ -87,16 +96,29 @@ export function NotebookCellView({
         </div>
         <div className="ml-auto flex items-center gap-0.5">
           {cell.kind === "sql" && (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              disabled={busy || cell.text.trim() === ""}
-              onClick={() => actions.run(cell.id)}
-              title="Run the cell (⌘↵)"
-            >
-              {running ? <Loader2Icon className="animate-spin" /> : <PlayIcon />} Run
-            </Button>
+            <>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                disabled={busy || cell.text.trim() === ""}
+                onClick={() => actions.run(cell.id)}
+                title="Run the cell (⌘↵)"
+              >
+                {running ? <Loader2Icon className="animate-spin" /> : <PlayIcon />} Run
+              </Button>
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => actions.runFrom(cell.id)}
+                aria-label="Run from this cell"
+                title="Run this cell and every SQL cell after it"
+              >
+                <ListVideoIcon />
+              </Button>
+            </>
           )}
           <Button
             type="button"
@@ -187,7 +209,9 @@ export function NotebookCellView({
         </button>
       )}
 
-      {cell.kind === "sql" && cell.result !== null && <NotebookResultTable result={cell.result} />}
+      {cell.kind === "sql" && cell.result !== null && (
+        <NotebookResultTable result={cell.result} stale={isStale(cell)} />
+      )}
     </section>
   );
 }

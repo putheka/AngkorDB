@@ -36,6 +36,18 @@ export interface NotebookResult {
   error: string | null;
   /** What a statement without rows did, as the server says it: "UPDATE 3". */
   message: string | null;
+  /** The SQL that was run, to tell when the cell's text has changed since. `null` when unknown. */
+  ranSql: string | null;
+}
+
+/** The cell's text is no longer what gave its result: the result may not match any more. */
+export function isStale(cell: NotebookCell): boolean {
+  return (
+    cell.kind === "sql" &&
+    cell.result !== null &&
+    cell.result.ranSql !== null &&
+    cell.result.ranSql !== cell.text
+  );
 }
 
 export type NotebookCell =
@@ -108,7 +120,7 @@ export function capResult(result: NotebookResult): NotebookResult {
 
 function readResult(value: unknown): NotebookResult | null {
   if (!isRecord(value)) return null;
-  const { columns, rows, rowCount, truncated, ranAt, durationMs, error, message } = value;
+  const { columns, rows, rowCount, truncated, ranAt, durationMs, error, message, ranSql } = value;
   if (!Array.isArray(columns) || !columns.every((c) => typeof c === "string")) return null;
   if (!Array.isArray(rows)) return null;
   const readRows: (string | null)[][] = [];
@@ -133,6 +145,7 @@ function readResult(value: unknown): NotebookResult | null {
         : null,
     error: typeof error === "string" ? error : null,
     message: typeof message === "string" ? cut(message, MAX_TITLE) : null,
+    ranSql: typeof ranSql === "string" && ranSql.length <= MAX_TEXT ? ranSql : null,
   });
 }
 
