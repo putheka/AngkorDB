@@ -1,6 +1,5 @@
 //! Compare the rows of two tables by primary key: start, watch, stop (ANG-114).
 
-use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -126,11 +125,6 @@ pub async fn save_sync_script(path: String, script: String) -> AppResult<()> {
         return Err(invalid("That is not a data sync script.".into()));
     }
     // Written next to its name first, so a file that was there is not half-replaced.
-    let part = path.with_extension("sql.part");
-    fs::write(&part, script)
-        .and_then(|()| fs::rename(&part, path))
-        .map_err(|e| {
-            let _ = fs::remove_file(&part);
-            invalid(format!("Can't write {}: {e}.", path.display()))
-        })
+    crate::fs_write::write_replacing(path, script.as_bytes())
+        .map_err(|e| invalid(format!("Can't write {}: {e}.", path.display())))
 }

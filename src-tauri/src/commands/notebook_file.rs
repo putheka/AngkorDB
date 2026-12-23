@@ -64,7 +64,7 @@ pub async fn read_notebook_file(path: String) -> AppResult<String> {
 }
 
 /// Write a notebook to the file the person chose. Only JSON that says it is a notebook is
-/// written. It goes to a `.part` file first, so a notebook that was there is never half-replaced.
+/// written. It goes to a new file first, so a notebook that was there is never half-replaced.
 #[tauri::command]
 #[specta::specta]
 pub async fn write_notebook_file(path: String, contents: String) -> AppResult<()> {
@@ -89,11 +89,6 @@ pub async fn write_notebook_file(path: String, contents: String) -> AppResult<()
     if !is_notebook {
         return Err(invalid("That is not a notebook."));
     }
-    let part = path.with_extension(format!("{EXTENSION}.part"));
-    fs::write(&part, contents)
-        .and_then(|()| fs::rename(&part, path))
-        .map_err(|e| {
-            let _ = fs::remove_file(&part);
-            invalid(format!("Can't write {}: {e}.", path.display()))
-        })
+    crate::fs_write::write_replacing(path, contents.as_bytes())
+        .map_err(|e| invalid(format!("Can't write {}: {e}.", path.display())))
 }

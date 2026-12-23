@@ -13,6 +13,7 @@ pub mod db;
 pub mod dock;
 pub mod error;
 pub mod exit;
+pub mod fs_write;
 pub mod menu;
 pub mod models;
 pub mod settings;
