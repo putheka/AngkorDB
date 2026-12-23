@@ -521,6 +521,10 @@ fn schema_commands_need_an_open_connection() {
             json!({ "connectionId": "nope", "schema": "public", "table": "t", "changes": [] }),
         ),
         (
+            "apply_diagram_changes",
+            json!({ "connectionId": "nope", "statements": [] }),
+        ),
+        (
             "table_structure",
             json!({ "connectionId": "nope", "schema": "public", "table": "users" }),
         ),
@@ -1719,6 +1723,18 @@ fn a_read_only_connection_refuses_structure_changes() {
             json!({ "connectionId": id, "schema": "public", "table": "users", "changes": [
                 { "kind": "dropColumn", "column": "bio", "cascade": false }
             ]}),
+        )
+        .unwrap_err();
+    assert_eq!(err["code"], "VALIDATION");
+    assert!(
+        err["message"].as_str().unwrap().contains("read-only"),
+        "{err}"
+    );
+    // The same goes for the diagram's pending changes.
+    let err = ipc
+        .call(
+            "apply_diagram_changes",
+            json!({ "connectionId": id, "statements": ["CREATE TABLE \"public\".\"nope\" (\"id\" int)"] }),
         )
         .unwrap_err();
     assert_eq!(err["code"], "VALIDATION");
@@ -3631,4 +3647,97 @@ fn generated_rows_are_written_through_ipc_as_the_dialog_sends_them() {
         .unwrap_err();
     assert_eq!(refused["code"], "VALIDATION");
     assert!(refused["message"].as_str().unwrap().contains("read-only"));
+}
+
+#[test]
+fn diagram_changes_are_applied_all_or_nothing_through_ipc() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let id = dev_connection(&ipc, "off");
+    let run = |sql: &str| {
+        ipc.call(
+            "run_query",
+            json!({ "connectionId": id, "tabId": "query:1", "sql": sql }),
+        )
+        .unwrap()
+    };
+    let (parent, child) = ("ang112_ipc_parent", "ang112_ipc_child");
+    run(&format!(
+        "DROP TABLE IF EXISTS public.{child}; DROP TABLE IF EXISTS public.{parent}"
+    ));
+
+    let statements = json!([
+        format!(
+            "CREATE TABLE \"public\".\"{parent}\" (\"id\" bigint NOT NULL, PRIMARY KEY (\"id\"))"
+        ),
+        format!(
+            "CREATE TABLE \"public\".\"{child}\" (\"id\" bigint NOT NULL, \"p\" bigint, PRIMARY KEY (\"id\"))"
+        ),
+        format!(
+            "ALTER TABLE \"public\".\"{child}\" ADD CONSTRAINT \"{child}_p_fkey\" FOREIGN KEY (\"p\") REFERENCES \"public\".\"{parent}\" (\"id\")"
+        ),
+    ]);
+
+    // A wrong last statement: the answer names it (from 0) and nothing is left behind.
+    let mut bad = statements.as_array().unwrap().clone();
+    bad.push(json!(
+        "ALTER TABLE \"public\".\"ang112_ipc_missing\" ADD COLUMN \"x\" int"
+    ));
+    let failed = ipc
+        .call(
+            "apply_diagram_changes",
+            json!({ "connectionId": id, "statements": bad }),
+        )
+        .unwrap();
+    assert_eq!(failed["statements"], 0);
+    assert_eq!(failed["failed"]["index"], 3);
+    assert!(
+        failed["failed"]["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("ang112_ipc_missing"),
+        "{failed}"
+    );
+    let diagram = ipc
+        .call(
+            "schema_diagram",
+            json!({ "connectionId": id, "schema": "public" }),
+        )
+        .unwrap();
+    assert!(
+        diagram["tables"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["name"] != parent && t["name"] != child),
+        "rolled back"
+    );
+
+    let applied = ipc
+        .call(
+            "apply_diagram_changes",
+            json!({ "connectionId": id, "statements": statements }),
+        )
+        .unwrap();
+    assert_eq!(applied["statements"], 3);
+    assert_eq!(applied["failed"], Value::Null);
+    let diagram = ipc
+        .call(
+            "schema_diagram",
+            json!({ "connectionId": id, "schema": "public" }),
+        )
+        .unwrap();
+    assert!(
+        diagram["foreignKeys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|k| k["table"] == child && k["targetTable"] == parent),
+        "{diagram}"
+    );
+    run(&format!(
+        "DROP TABLE public.{child}; DROP TABLE public.{parent}"
+    ));
 }

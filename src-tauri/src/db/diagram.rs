@@ -3,12 +3,83 @@
 
 use tokio_postgres::Client;
 
-use crate::error::AppResult;
-use crate::models::diagram::{DiagramColumn, DiagramForeignKey, DiagramTable, SchemaDiagram};
+use crate::db::classify::{self, Kind};
+use crate::db::script;
+use crate::error::{AppError, AppErrorPayload, AppResult};
+use crate::models::diagram::{
+    DiagramApplyFailure, DiagramApplyResult, DiagramColumn, DiagramForeignKey, DiagramTable,
+    SchemaDiagram,
+};
 use crate::models::schema::ObjectKind;
+
+/// How long a statement waits for a lock before the whole list is given up.
+pub const LOCK_TIMEOUT_MS: u32 = 10_000;
 
 /// Tables drawn at most. Past a few hundred a diagram is no longer readable anyway.
 pub const MAX_DIAGRAM_TABLES: i64 = 500;
+
+/// Run the statements of a diagram change list in one transaction (ANG-112): all of them or
+/// none. The statements are what the person saw, so they are run as given, but only if each is
+/// one piece of SQL that changes the schema (`CREATE`, `ALTER`, `DROP`, `COMMENT`): this is not
+/// a way to run anything else. A statement the server refuses rolls everything back and is
+/// named in the result, not as an error: the database is as it was.
+pub async fn apply_script(
+    client: &Client,
+    statements: &[String],
+    lock_timeout_ms: u32,
+) -> AppResult<DiagramApplyResult> {
+    for (i, sql) in statements.iter().enumerate() {
+        let n = i + 1;
+        if script::split(sql).len() != 1 {
+            return Err(AppError::Validation(format!(
+                "Statement {n} is not one statement."
+            )));
+        }
+        let found = classify::classify(sql);
+        if found.kind != Kind::Schema || found.unlocks_writes {
+            return Err(AppError::Validation(format!(
+                "Statement {n} ({}) doesn't change the schema, so it can't run here.",
+                found.command
+            )));
+        }
+    }
+    if statements.is_empty() {
+        return Ok(DiagramApplyResult {
+            statements: 0,
+            failed: None,
+        });
+    }
+    client
+        .batch_execute(&format!(
+            "BEGIN; SET LOCAL lock_timeout = {lock_timeout_ms}"
+        ))
+        .await?;
+    for (i, sql) in statements.iter().enumerate() {
+        if let Err(e) = client.batch_execute(sql).await {
+            // An aborted transaction must not go back to the pool.
+            let _ = client.batch_execute("ROLLBACK").await;
+            return Ok(DiagramApplyResult {
+                statements: 0,
+                failed: Some(DiagramApplyFailure {
+                    index: i as u32,
+                    sql: sql.clone(),
+                    error: AppErrorPayload::from(&AppError::from(e)),
+                }),
+            });
+        }
+    }
+    if let Err(e) = client.batch_execute("COMMIT").await {
+        let _ = client.batch_execute("ROLLBACK").await;
+        return Err(AppError::Change {
+            what: "Committing".into(),
+            source: Box::new(e.into()),
+        });
+    }
+    Ok(DiagramApplyResult {
+        statements: statements.len() as u32,
+        failed: None,
+    })
+}
 
 pub async fn schema_diagram(client: &Client, schema: &str) -> AppResult<SchemaDiagram> {
     let rows = client

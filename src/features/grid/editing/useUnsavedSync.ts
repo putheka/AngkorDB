@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 
+import { usePendingDiagrams } from "@/features/diagram/edit/pendingStore";
 import { dirtyTabs, useUnsavedTabCount } from "@/features/grid/editing/unsaved";
 import { guardUnsaved } from "@/features/grid/editing/unsavedGuard";
 import { transactionTabs, useOpenTransactionCount } from "@/features/query/transactionGuard";
@@ -24,7 +25,8 @@ const CLOSE_REQUESTED = "window-close-requested";
  */
 export function useUnsavedSync() {
   // An open transaction counts like staged edits: Rust holds back the quit and close for it too.
-  const count = useUnsavedTabCount() + useOpenTransactionCount();
+  const pendingDiagrams = usePendingDiagrams((s) => Object.keys(s.byTab).length);
+  const count = useUnsavedTabCount() + useOpenTransactionCount() + pendingDiagrams;
   useEffect(() => {
     // No native app behind the page in browser dev mode: nothing to tell.
     commands.setUnsavedChanges(windowLabel(), count).catch(() => undefined);
@@ -38,7 +40,8 @@ export function useUnsavedSync() {
 
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (dirtyTabs().length === 0 && transactionTabs().length === 0) return;
+      const diagrams = Object.keys(usePendingDiagrams.getState().byTab).length;
+      if (dirtyTabs().length === 0 && transactionTabs().length === 0 && diagrams === 0) return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -58,7 +61,10 @@ export function useUnsavedSync() {
       const connectionId = useSessionStore.getState().activeConnectionId;
       // With edits the dialog above asked already; "Confirm on quit" asks the plain question
       // only when there was nothing to save.
-      const hadEdits = dirtyTabs().length > 0 || transactionTabs().length > 0;
+      const hadEdits =
+        dirtyTabs().length > 0 ||
+        transactionTabs().length > 0 ||
+        Object.keys(usePendingDiagrams.getState().byTab).length > 0;
       if (!(await guardUnsaved(connectionId, "quit"))) return;
       if (
         hadEdits ||

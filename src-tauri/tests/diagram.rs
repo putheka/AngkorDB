@@ -2,7 +2,7 @@
 
 mod common;
 
-use angkordb_lib::db::diagram::schema_diagram;
+use angkordb_lib::db::diagram::{apply_script, schema_diagram};
 use angkordb_lib::models::diagram::{DiagramForeignKey, DiagramTable, SchemaDiagram};
 use angkordb_lib::models::schema::ObjectKind;
 use common::{Scratch, open_or_skip, run_all};
@@ -157,4 +157,124 @@ async fn composite_self_referencing_and_partitioned_keys() {
     session.close().await;
     scratch.drop_it(&admin).await;
     admin.close().await;
+}
+
+fn texts(statements: &[&str]) -> Vec<String> {
+    statements.iter().map(|s| (*s).to_owned()).collect()
+}
+
+#[tokio::test]
+async fn a_change_list_creates_two_linked_tables_in_one_transaction() {
+    let Some(dev) = open_or_skip().await else {
+        return;
+    };
+    let db = Scratch::create(&dev, "diagram_apply").await;
+    let session = db.open().await;
+    let client = session.meta().await.unwrap();
+
+    // What the diagram's builder writes for a new `authors` table and a `books` table that
+    // points at it.
+    let statements = texts(&[
+        r#"CREATE TABLE "public"."authors" ("id" bigint NOT NULL, "name" text NOT NULL, PRIMARY KEY ("id"))"#,
+        r#"CREATE TABLE "public"."books" ("id" bigint NOT NULL, "author_id" bigint, "title" text, PRIMARY KEY ("id"))"#,
+        r#"ALTER TABLE "public"."books" ADD CONSTRAINT "books_author_id_fkey" FOREIGN KEY ("author_id") REFERENCES "public"."authors" ("id") ON DELETE CASCADE"#,
+    ]);
+    let result = apply_script(&client, &statements, 5_000).await.unwrap();
+    assert_eq!(result.statements, 3);
+    assert!(result.failed.is_none());
+
+    let diagram = schema_diagram(&client, "public").await.unwrap();
+    assert_eq!(table(&diagram, "authors").columns.len(), 2);
+    assert!(table(&diagram, "authors").columns[0].unique);
+    let link = key(&diagram, "books", "authors");
+    assert_eq!(link.name, "books_author_id_fkey");
+    assert_eq!(link.columns, strings(&["author_id"]));
+    assert_eq!(link.target_columns, strings(&["id"]));
+
+    drop(client);
+    drop(session);
+    db.drop_it(&dev).await;
+}
+
+#[tokio::test]
+async fn a_failing_statement_rolls_everything_back_and_is_named() {
+    let Some(dev) = open_or_skip().await else {
+        return;
+    };
+    let db = Scratch::create(&dev, "diagram_rollback").await;
+    let session = db.open().await;
+    run_all(&session, "CREATE TABLE users (id integer PRIMARY KEY)", &[])
+        .await
+        .unwrap();
+    let client = session.meta().await.unwrap();
+
+    let statements = texts(&[
+        r#"CREATE TABLE "public"."tags" ("id" bigint NOT NULL, PRIMARY KEY ("id"))"#,
+        r#"ALTER TABLE "public"."users" ADD COLUMN "nick" text"#,
+        // The third one is wrong: `missing` does not exist.
+        r#"ALTER TABLE "public"."users" ADD CONSTRAINT "users_x_fkey" FOREIGN KEY ("id") REFERENCES "public"."missing" ("id")"#,
+        r#"CREATE TABLE "public"."never" ("id" bigint)"#,
+    ]);
+    let result = apply_script(&client, &statements, 5_000).await.unwrap();
+    assert_eq!(result.statements, 0);
+    let failed = result.failed.expect("the statement is named");
+    assert_eq!(failed.index, 2);
+    assert_eq!(failed.sql, statements[2]);
+    assert!(
+        failed.error.message.contains("missing"),
+        "{:?}",
+        failed.error
+    );
+
+    // Nothing was kept: no new table, no new column, and the session is usable (not stuck in an
+    // aborted transaction).
+    let diagram = schema_diagram(&client, "public").await.unwrap();
+    assert_eq!(
+        diagram
+            .tables
+            .iter()
+            .map(|t| t.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["users"]
+    );
+    assert_eq!(table(&diagram, "users").columns.len(), 1);
+
+    drop(client);
+    drop(session);
+    db.drop_it(&dev).await;
+}
+
+#[tokio::test]
+async fn only_single_schema_statements_are_run() {
+    let Some(dev) = open_or_skip().await else {
+        return;
+    };
+    let db = Scratch::create(&dev, "diagram_refuse").await;
+    let session = db.open().await;
+    let client = session.meta().await.unwrap();
+
+    for (sql, why) in [
+        ("DELETE FROM pg_class", "doesn't change the schema"),
+        ("SELECT 1", "doesn't change the schema"),
+        (
+            r#"CREATE TABLE a (id int); CREATE TABLE b (id int)"#,
+            "not one statement",
+        ),
+    ] {
+        let error = apply_script(&client, &texts(&["CREATE TABLE ok (id int)", sql]), 5_000)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains(why), "{sql}: {error}");
+    }
+    // Refused before anything ran.
+    let diagram = schema_diagram(&client, "public").await.unwrap();
+    assert!(diagram.tables.is_empty());
+
+    // An empty list is nothing to do.
+    let none = apply_script(&client, &[], 5_000).await.unwrap();
+    assert_eq!((none.statements, none.failed.is_none()), (0, true));
+
+    drop(client);
+    drop(session);
+    db.drop_it(&dev).await;
 }

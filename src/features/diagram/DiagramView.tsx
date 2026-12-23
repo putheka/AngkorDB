@@ -29,6 +29,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useApplyDiagram } from "@/features/diagram/edit/useApplyDiagram";
+import { diagramTabId, usePendingDiagrams } from "@/features/diagram/edit/pendingStore";
 import { EditToolbar, PendingBar } from "@/features/diagram/edit/EditBar";
 import { ForeignKeyDialog } from "@/features/diagram/edit/ForeignKeyDialog";
 import { baseIdsOf, startPositions } from "@/features/diagram/edit/editSupport";
@@ -158,6 +160,14 @@ function DiagramOf({ connectionId, schema }: { connectionId: string; schema: str
   const readOnlyReason = mode === "read-only" ? "This connection is read-only (safe mode)." : null;
   const edit = useDiagramEdit(diagram.data, schema);
 
+  // Closing the tab or quitting asks first while changes are waiting.
+  const pending = edit.list.items.length;
+  useEffect(() => {
+    const tab = diagramTabId(schema);
+    usePendingDiagrams.getState().set(tab, pending);
+    return () => usePendingDiagrams.getState().set(tab, 0);
+  }, [schema, pending]);
+
   // The database is part of the key: two databases can have a schema of the same name.
   const databases = useDatabases(connectionId);
   const database = databases.data?.find((d) => d.isCurrent)?.name ?? null;
@@ -242,6 +252,7 @@ function DiagramOf({ connectionId, schema }: { connectionId: string; schema: str
             initialNodes={initialNodes}
             edges={edges}
             edit={edit}
+            connectionId={connectionId}
             readOnlyReason={readOnlyReason}
           >
             {diagram.data?.truncated && (
@@ -292,6 +303,7 @@ function Canvas({
   initialNodes,
   edges,
   edit,
+  connectionId,
   readOnlyReason,
   children,
 }: {
@@ -307,6 +319,7 @@ function Canvas({
   initialNodes: TableNode[];
   edges: Edge[];
   edit: DiagramEdit;
+  connectionId: string;
   readOnlyReason: string | null;
   children: ReactNode;
 }) {
@@ -314,6 +327,13 @@ function Canvas({
   const [chosen, setChosen] = useState<string | null>(null);
   const [placing, setPlacing] = useState(false);
   const flow = useReactFlow<TableNode, Edge>();
+  const apply = useApplyDiagram({
+    connectionId,
+    diagramId,
+    edit,
+    cards,
+    positions: () => new Map(flow.getNodes().map((n) => [n.id, n.position])),
+  });
 
   // The pending changes add, rename and drop cards: follow them, keeping every card where it is.
   // (Adjusting state while rendering, as React allows, rather than in an effect.)
@@ -511,8 +531,8 @@ function Canvas({
         />
         <ExportButton schema={schema} cards={cards} links={links} />
       </Panel>
-      <Panel position="bottom-center">
-        <PendingBar edit={edit} />
+      <Panel position="bottom-center" className="max-w-[calc(100%-1rem)]">
+        <PendingBar edit={edit} apply={apply} />
       </Panel>
       {edit.draft && (
         <ForeignKeyDialog

@@ -750,6 +750,36 @@ const handlers: Record<string, Handler> = {
       args["changes"] as StructureChange[],
     );
   },
+  // The mock keeps no schema of its own: it answers like the real one would (nothing is run), and
+  // refuses a list with a statement that mentions `fail_here`, to see a failure in the browser.
+  apply_diagram_changes: async (args) => {
+    requireOpen(String(args["connectionId"]));
+    await sleep(150);
+    const target = connections.find((c) => c.id === String(args["connectionId"]));
+    if (target?.safeMode === "read-only") {
+      throw appError("VALIDATION", "This connection is read-only (safe mode).");
+    }
+    const statements = args["statements"] as string[];
+    const index = statements.findIndex((s) => s.includes("fail_here"));
+    if (index >= 0) {
+      return {
+        statements: 0,
+        failed: {
+          index,
+          sql: statements[index],
+          error: {
+            code: "DB",
+            message: 'relation "fail_here" does not exist',
+            pgCode: "42P01",
+            detail: null,
+            hint: null,
+            position: null,
+          },
+        },
+      };
+    }
+    return { statements: statements.length, failed: null };
+  },
   apply_structure_changes: async (args) => {
     requireOpen(String(args["connectionId"]));
     await sleep(150);

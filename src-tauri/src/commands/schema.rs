@@ -3,9 +3,9 @@
 use tauri::State;
 
 use crate::db::{diagram, generator, introspect, structure};
-use crate::error::AppResult;
-use crate::models::connection::ConnectionInfo;
-use crate::models::diagram::SchemaDiagram;
+use crate::error::{AppError, AppResult};
+use crate::models::connection::{ConnectionInfo, SafeMode};
+use crate::models::diagram::{DiagramApplyResult, SchemaDiagram};
 use crate::models::generator::GeneratorPlan;
 use crate::models::schema::{
     CompletionSchema, DatabaseInfo, DbObject, IncomingForeignKey, SchemaInfo, TableDescription,
@@ -124,6 +124,26 @@ pub async fn schema_diagram(
 ) -> AppResult<SchemaDiagram> {
     let session = state.session(&connection_id).await?;
     diagram::schema_diagram(&*session.meta().await?, &schema).await
+}
+
+/// Run the statements of the ER diagram's pending changes in one transaction (ANG-112).
+/// Refused on a read-only connection; if one statement fails everything is rolled back and the
+/// result names it. The statements are the ones the diagram showed: nothing is added.
+#[tauri::command]
+#[specta::specta]
+pub async fn apply_diagram_changes(
+    state: State<'_, AppState>,
+    connection_id: String,
+    statements: Vec<String>,
+) -> AppResult<DiagramApplyResult> {
+    let session = state.session(&connection_id).await?;
+    if session.config().safe_mode == SafeMode::ReadOnly {
+        return Err(AppError::Validation(
+            "This connection is read-only (safe mode).".into(),
+        ));
+    }
+    let client = session.meta().await?;
+    diagram::apply_script(&client, &statements, diagram::LOCK_TIMEOUT_MS).await
 }
 
 /// The foreign keys of other tables that point at this one ("referenced by").

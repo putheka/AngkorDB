@@ -138,6 +138,12 @@ export const commands = {
 	/**  The tables of a schema and the foreign keys between them, for the ER diagram (ANG-91). */
 	schemaDiagram: (connectionId: string, schema: string, options?: InvokeOptions) => __TAURI_INVOKE<SchemaDiagram>("schema_diagram", { connectionId, schema }, options),
 	/**
+	 *  Run the statements of the ER diagram's pending changes in one transaction (ANG-112).
+	 *  Refused on a read-only connection; if one statement fails everything is rolled back and the
+	 *  result names it. The statements are the ones the diagram showed: nothing is added.
+	 */
+	applyDiagramChanges: (connectionId: string, statements: string[], options?: InvokeOptions) => __TAURI_INVOKE<DiagramApplyResult>("apply_diagram_changes", { connectionId, statements }, options),
+	/**
 	 *  What the test data generator needs to know about a table: columns, unique sets, checks, enum
 	 *  labels and existing parent keys of its foreign keys (ANG-105). Reading only.
 	 */
@@ -755,6 +761,22 @@ export type DefaultPrivilege = {
 	/**  `None`: PUBLIC. */
 	grantee: string | null,
 	privileges: string[],
+};
+
+/**  The statement that stopped an applied diagram change list. */
+export type DiagramApplyFailure = {
+	/**  Which statement, counting from 0. */
+	index: number,
+	sql: string,
+	error: AppError,
+};
+
+/**  What came of running the statements of a diagram change list. */
+export type DiagramApplyResult = {
+	/**  How many statements ran and were saved: all of them, or none. */
+	statements: number,
+	/**  Set when a statement failed: the transaction was rolled back, nothing was changed. */
+	failed: DiagramApplyFailure | null,
 };
 
 export type DiagramColumn = {

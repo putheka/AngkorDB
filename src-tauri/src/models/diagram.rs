@@ -2,6 +2,8 @@
 
 use serde::Serialize;
 
+use crate::error::AppErrorPayload;
+
 use crate::models::schema::ObjectKind;
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -52,4 +54,24 @@ pub struct DiagramForeignKey {
     pub target_schema: String,
     pub target_table: String,
     pub target_columns: Vec<String>,
+}
+
+/// The statement that stopped an applied diagram change list.
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagramApplyFailure {
+    /// Which statement, counting from 0.
+    pub index: u32,
+    pub sql: String,
+    pub error: AppErrorPayload,
+}
+
+/// What came of running the statements of a diagram change list.
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagramApplyResult {
+    /// How many statements ran and were saved: all of them, or none.
+    pub statements: u32,
+    /// Set when a statement failed: the transaction was rolled back, nothing was changed.
+    pub failed: Option<DiagramApplyFailure>,
 }

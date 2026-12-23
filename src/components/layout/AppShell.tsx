@@ -23,6 +23,7 @@ import { refreshData } from "@/features/grid/useTableData";
 import { refreshSchema } from "@/features/sidebar/useSchema";
 import { ConnectionRail } from "@/features/connections/ConnectionRail";
 import { WelcomeScreen } from "@/features/connections/WelcomeScreen";
+import { DiagramChangesDialog } from "@/features/diagram/edit/DiagramChangesDialog";
 import { UnsavedChangesDialog } from "@/features/grid/editing/UnsavedChangesDialog";
 import { TransactionDialog } from "@/features/query/TransactionDialog";
 import { useUnsavedSync } from "@/features/grid/editing/useUnsavedSync";
@@ -165,6 +166,7 @@ export function AppShell() {
         </Suspense>
       )}
       <UnsavedChangesDialog />
+      <DiagramChangesDialog />
       <TransactionDialog />
       <WriteApprovalDialog />
       <Suspense fallback={null}>
