@@ -67,7 +67,7 @@ export function ColumnPicker({
           >
             {value || "Column"}
           </span>
-          <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" />
+          <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
       <PopoverContent
