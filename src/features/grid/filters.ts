@@ -48,14 +48,13 @@ export const EMPTY_FILTER: FilterState = {
   applied: { filters: [], rawWhere: null },
 };
 
-let counter = 0;
+/** The id is unique across launches: the bar's rows are saved and come back beside new ones. */
 export function newDraft(
   column: string,
   op: FilterOp = "eq",
   values: string[] = [""],
 ): FilterDraft {
-  counter += 1;
-  return { id: `f${counter}`, column, op, values };
+  return { id: crypto.randomUUID(), column, op, values };
 }
 
 /**

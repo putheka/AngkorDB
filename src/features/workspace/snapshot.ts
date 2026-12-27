@@ -280,7 +280,7 @@ function readSort(value: unknown): SortSpec[] {
 
 function readFilter(value: unknown): FilterState {
   const filter = isObj(value) ? value : {};
-  const drafts: FilterDraft[] = Array.isArray(filter["drafts"])
+  const saved: FilterDraft[] = Array.isArray(filter["drafts"])
     ? filter["drafts"].flatMap((d: unknown) =>
         isObj(d) && isKey(FILTER_OPS, d["op"]) && typeof d["column"] === "string"
           ? [
@@ -294,6 +294,13 @@ function readFilter(value: unknown): FilterState {
           : [],
       )
     : [];
+  // Older versions could save two rows with one id; editing one then changed both.
+  const seen = new Set<string>();
+  const drafts = saved.map((draft) => {
+    const id = seen.has(draft.id) ? crypto.randomUUID() : draft.id;
+    seen.add(id);
+    return { ...draft, id };
+  });
   const applied = isObj(filter["applied"]) ? filter["applied"] : {};
   const filters = Array.isArray(applied["filters"])
     ? applied["filters"].flatMap((f: unknown) =>

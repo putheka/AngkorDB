@@ -310,3 +310,32 @@ test("a workspace kept before the database was recorded opens in the connection'
   assert.equal(parseWorkspace(JSON.stringify(older))?.database, null);
   assert.equal(parseWorkspace(JSON.stringify({ ...older, database: "" }))?.database, null);
 });
+
+test("two saved filter rows never share an id", () => {
+  const row = { id: "f1", op: "eq", values: ["1"] };
+  const text = JSON.stringify({
+    version: 1,
+    tabs: [
+      { id: "table:public.t", kind: "table", schema: "public", name: "t", objectKind: "table" },
+    ],
+    activeId: "table:public.t",
+    nextQueryNumber: 1,
+    tables: {
+      "table:public.t": {
+        filter: {
+          drafts: [
+            { ...row, column: "a" },
+            { ...row, column: "b" },
+          ],
+        },
+      },
+    },
+  });
+  const drafts = parseWorkspace(text)?.tables["table:public.t"]?.filter.drafts ?? [];
+  assert.deepEqual(
+    drafts.map((d) => d.column),
+    ["a", "b"],
+  );
+  assert.equal(drafts[0]?.id, "f1");
+  assert.equal(new Set(drafts.map((d) => d.id)).size, 2);
+});
