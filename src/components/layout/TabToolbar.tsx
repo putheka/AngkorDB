@@ -16,12 +16,22 @@ import {
   Undo2Icon,
   WandSparklesIcon,
   WorkflowIcon,
+  ChevronDownIcon,
+  EllipsisIcon,
 } from "lucide-react";
 import { useIsFetching } from "@tanstack/react-query";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { ConnectionChip } from "@/components/layout/ConnectionMenu";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { appliedCount } from "@/features/grid/filters";
 import { useTableView } from "@/features/grid/tableViews";
@@ -31,7 +41,7 @@ import {
   transactionHint,
   transactionLabel,
 } from "@/features/query/transaction";
-import { EditorSettingsMenu } from "@/features/query/EditorSettingsMenu";
+import { EditorSettingsSubmenu } from "@/features/query/EditorSettingsMenu";
 import { useQueryView } from "@/features/query/queryViews";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { runCommand, useIsAvailable } from "@/features/shortcuts/registry";
@@ -186,38 +196,70 @@ function QueryActions({ tab }: { tab: QueryTab }) {
 
   return (
     <>
-      {running ? (
-        <Action
-          label="Stop the running statement"
-          shortcut="query.stop"
-          variant="destructive"
-          onClick={() => runCommand("query.stop")}
-        >
-          <SquareIcon />
-          <Label>Stop</Label>
-          {view.startedAt !== null && <Elapsed since={view.startedAt} />}
-        </Action>
-      ) : (
-        <Action
-          label="Run the selection or the statement at the cursor"
-          shortcut="editor.run"
-          variant="default"
-          className="h-[30px] rounded-lg px-3.5 font-semibold shadow-[0_0_18px_-4px] shadow-primary/60"
-          onClick={() => runCommand("editor.run")}
-        >
-          <PlayIcon fill="currentColor" />
-          Run
-        </Action>
-      )}
-      <Action
-        label="Run every statement in the editor"
-        shortcut="editor.runAll"
-        disabled={running}
-        onClick={() => runCommand("editor.runAll")}
-      >
-        <ListVideoIcon />
-        <Label>Run all</Label>
-      </Action>
+      {/* Run and the ways of running it are one control; Stop takes Run's place, at its width. */}
+      <div className="flex items-center gap-px">
+        {running ? (
+          <Action
+            label="Stop the running statement"
+            shortcut="query.stop"
+            variant="destructive"
+            className="h-[30px] w-24 rounded-r-none font-semibold"
+            onClick={() => runCommand("query.stop")}
+          >
+            <SquareIcon />
+            Stop
+          </Action>
+        ) : (
+          <Action
+            label="Run the selection or the statement at the cursor"
+            shortcut="editor.run"
+            variant="default"
+            className="h-[30px] w-24 rounded-r-none font-semibold"
+            onClick={() => runCommand("editor.run")}
+          >
+            <PlayIcon fill="currentColor" />
+            Run
+            <span aria-hidden className="text-[10px] font-normal opacity-70">
+              <Shortcut id="editor.run" />
+            </span>
+          </Action>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              size="sm"
+              aria-label="More ways to run"
+              title="More ways to run"
+              disabled={running}
+              className="h-[30px] rounded-l-none px-1.5"
+            >
+              <ChevronDownIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-64">
+            <DropdownMenuItem onSelect={() => runCommand("editor.runAll")}>
+              <ListVideoIcon />
+              Run every statement
+              <DropdownMenuShortcut>
+                <Shortcut id="editor.runAll" />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => runCommand("query.analyze")}>
+              <GaugeIcon />
+              <span>
+                Run with timings
+                <span className="block text-xs text-muted-foreground">
+                  Changes to data are rolled back
+                </span>
+              </span>
+              <DropdownMenuShortcut>
+                <Shortcut id="query.analyze" />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {running && view.startedAt !== null && <Elapsed since={view.startedAt} />}
       <Action
         label="Show the plan of the statement without running it"
         shortcut="query.explain"
@@ -225,16 +267,23 @@ function QueryActions({ tab }: { tab: QueryTab }) {
         onClick={() => runCommand("query.explain")}
       >
         <WorkflowIcon />
-        <Label>Explain</Label>
+        <Label short>Explain</Label>
       </Action>
       <Action
-        label="Run the statement and show real timings (a statement that changes data is rolled back)"
-        shortcut="query.analyze"
-        disabled={running}
-        onClick={() => runCommand("query.analyze")}
+        label="Save the query: the selection, or all of it"
+        shortcut="query.save"
+        onClick={() => runCommand("query.save")}
       >
-        <GaugeIcon />
-        <Label>Analyze</Label>
+        <BookmarkPlusIcon />
+        <Label short>Save</Label>
+      </Action>
+      <Action
+        label="Statements you ran before"
+        pressed={view.historyOpen}
+        onClick={() => update({ historyOpen: !view.historyOpen })}
+      >
+        <HistoryIcon />
+        <Label short>History</Label>
       </Action>
       {holdsTransaction(view.transaction) && (
         <>
@@ -281,35 +330,29 @@ function QueryActions({ tab }: { tab: QueryTab }) {
           </Action>
         </>
       )}
-      <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
-      <Action
-        label="Format the selection, or all of it"
-        shortcut="editor.format"
-        onClick={() => runCommand("editor.format")}
-      >
-        <WandSparklesIcon />
-      </Action>
-      <EditorSettingsMenu />
-      <Action
-        label="Statements you ran before"
-        pressed={view.historyOpen}
-        onClick={() => update({ historyOpen: !view.historyOpen })}
-      >
-        <HistoryIcon />
-      </Action>
-      <Action
-        label="Save the query: the selection, or all of it"
-        shortcut="query.save"
-        onClick={() => runCommand("query.save")}
-      >
-        <BookmarkPlusIcon />
-      </Action>
-      <Action
-        label={horizontal ? "Results below the editor" : "Results to the right of the editor"}
-        onClick={() => update({ layout: horizontal ? "below" : "right" })}
-      >
-        {horizontal ? <PanelBottomIcon /> : <PanelRightIcon />}
-      </Action>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant="ghost" aria-label="More">
+            <EllipsisIcon />
+            <Label short>More</Label>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-60">
+          <DropdownMenuItem onSelect={() => runCommand("editor.format")}>
+            <WandSparklesIcon />
+            Format SQL
+            <DropdownMenuShortcut>
+              <Shortcut id="editor.format" />
+            </DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => update({ layout: horizontal ? "below" : "right" })}>
+            {horizontal ? <PanelBottomIcon /> : <PanelRightIcon />}
+            {horizontal ? "Results below the editor" : "Results beside the editor"}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <EditorSettingsSubmenu />
+        </DropdownMenuContent>
+      </DropdownMenu>
     </>
   );
 }

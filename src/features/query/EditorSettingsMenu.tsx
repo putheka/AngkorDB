@@ -1,20 +1,14 @@
 import { Settings2Icon } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { KeywordCase } from "@/features/query/format";
 import { FONT_CHOICES, FONT_SIZES, TAB_SIZES, type FontChoice } from "@/features/query/prefs";
 import { useEditorPrefs } from "@/stores/editorPrefs";
@@ -26,24 +20,17 @@ const KEYWORD_LABELS: Record<KeywordCase, string> = {
 };
 
 /** Font, size, tabs, line numbers, wrapping, vim keys and keyword case for every SQL editor. */
-export function EditorSettingsMenu() {
+export function EditorSettingsSubmenu() {
   const prefs = useEditorPrefs();
   const keepOpen = (e: Event) => e.preventDefault();
 
   return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button size="icon-xs" variant="ghost" aria-label="Editor settings">
-              <Settings2Icon />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Editor settings</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuLabel>Editor</DropdownMenuLabel>
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <Settings2Icon />
+        Editor settings
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="w-52">
         <DropdownMenuCheckboxItem
           checked={prefs.lineNumbers}
           onCheckedChange={(lineNumbers) => prefs.set({ lineNumbers })}
@@ -130,7 +117,7 @@ export function EditorSettingsMenu() {
             </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }
