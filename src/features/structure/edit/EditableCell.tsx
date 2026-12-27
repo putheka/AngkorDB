@@ -77,9 +77,10 @@ export function EditableCell({
       type="button"
       aria-label={`${label}: ${value || "empty"}. Edit`}
       disabled={disabled}
+      title={value || undefined}
       onClick={() => setDraft(value)}
       className={cn(
-        "block w-full min-w-16 rounded px-1.5 py-0.5 text-left break-all enabled:hover:bg-accent/60",
+        "block w-full max-w-72 min-w-16 truncate rounded px-1.5 py-0.5 text-left enabled:hover:bg-accent/60",
         mono && "font-mono",
         changed && "bg-amber-500/15",
         !value && "text-muted-foreground",

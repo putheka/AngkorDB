@@ -81,7 +81,7 @@ export function ColumnsTable({
             <Th>Default</Th>
             <Th>Extra</Th>
             <Th>Comment</Th>
-            {editing && <Th className="w-16" />}
+            {editing && <Th className="right-0 z-20 w-16" />}
           </tr>
         </thead>
         <tbody>
@@ -119,7 +119,7 @@ function ColumnRow({ column, editing }: { column: StructureColumn; editing?: Col
       )}
     >
       <td className="px-2 py-1 text-right text-muted-foreground tabular-nums">{column.position}</td>
-      <td className="px-2 py-1 font-medium">
+      <td className="px-2 py-1 font-medium whitespace-nowrap">
         <span className="flex items-center gap-1.5">
           {editing ? (
             <EditableCell
@@ -153,7 +153,7 @@ function ColumnRow({ column, editing }: { column: StructureColumn; editing?: Col
           ))}
         </span>
       </td>
-      <td className="px-2 py-1 font-mono">
+      <td className="px-2 py-1 font-mono whitespace-nowrap">
         {editing ? (
           <EditableCell
             label={`Type of ${column.name}`}
@@ -189,7 +189,7 @@ function ColumnRow({ column, editing }: { column: StructureColumn; editing?: Col
           "NO"
         )}
       </td>
-      <td className="px-2 py-1 font-mono break-all">
+      <td className="px-2 py-1 font-mono whitespace-nowrap">
         {editing && !generated ? (
           <EditableCell
             label={`Default of ${column.name}`}
@@ -201,15 +201,22 @@ function ColumnRow({ column, editing }: { column: StructureColumn; editing?: Col
             onCommit={(text) => editing.onEdit(column, { defaultValue: text })}
           />
         ) : generated ? (
-          <span className="text-muted-foreground">= {column.defaultValue}</span>
+          <span
+            title={column.defaultValue ?? undefined}
+            className="block max-w-72 truncate text-muted-foreground"
+          >
+            = {column.defaultValue}
+          </span>
         ) : (
-          (column.defaultValue ?? "")
+          <span title={column.defaultValue ?? undefined} className="block max-w-72 truncate">
+            {column.defaultValue}
+          </span>
         )}
       </td>
-      <td className="px-2 py-1">
+      <td className="px-2 py-1 whitespace-nowrap">
         <Extras column={column} />
       </td>
-      <td className="px-2 py-1 text-muted-foreground">
+      <td className="min-w-24 px-2 py-1 break-words text-muted-foreground">
         {editing ? (
           <EditableCell
             label={`Comment of ${column.name}`}
@@ -223,8 +230,9 @@ function ColumnRow({ column, editing }: { column: StructureColumn; editing?: Col
           (column.comment ?? "")
         )}
       </td>
+      {/* Stays at the right edge when the table is wider than its pane. */}
       {editing && (
-        <td className="px-2 py-1 whitespace-nowrap">
+        <td className="sticky right-0 bg-background px-2 py-1 whitespace-nowrap">
           {edit && !dropped && (
             <Button
               size="icon-xs"
@@ -303,7 +311,7 @@ function NewColumnRow({ column, editing }: { column: NewColumn; editing: Columns
           className="w-full min-w-24 rounded border bg-background px-1.5 py-0.5"
         />
       </td>
-      <td className="px-2 py-1">
+      <td className="sticky right-0 bg-background px-2 py-1">
         <Button
           size="icon-xs"
           variant="ghost"
