@@ -2,6 +2,7 @@ import { PanelLeftIcon, PanelRightIcon, SearchIcon } from "lucide-react";
 
 import { AngkorMark } from "@/components/brand/AngkorMark";
 import { AppMenu } from "@/components/layout/AppMenu";
+import { HistoryArrows } from "@/components/layout/HistoryArrows";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AppearanceMenu } from "@/features/appearance/AppearanceMenu";
@@ -55,17 +56,20 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
       </div>
 
       {connected ? (
-        <button
-          type="button"
-          onClick={() => usePaletteStore.getState().open("objects")}
-          className="flex h-7 w-full items-center gap-2 rounded-lg border bg-background px-2.5 text-left text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <SearchIcon className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">Search tables</span>
-          <span className="shrink-0 text-[11px]">
-            <Shortcut id="app.find" />
-          </span>
-        </button>
+        <div className="flex min-w-0 items-center gap-1">
+          <HistoryArrows />
+          <button
+            type="button"
+            onClick={() => usePaletteStore.getState().open("objects")}
+            className="flex h-7 w-full items-center gap-2 rounded-lg border bg-background px-2.5 text-left text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <SearchIcon className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">Search tables</span>
+            <span className="shrink-0 text-[11px]">
+              <Shortcut id="app.find" />
+            </span>
+          </button>
+        </div>
       ) : (
         <span data-tauri-drag-region />
       )}

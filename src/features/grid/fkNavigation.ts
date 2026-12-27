@@ -1,4 +1,5 @@
 import { withValueFilter, EMPTY_FILTER } from "@/features/grid/filters";
+import { rememberBeforeChanging } from "@/features/navigation/navigation";
 import { useTableViews } from "@/features/grid/tableViews";
 import { commands } from "@/lib/ipc";
 import { queryClient } from "@/lib/queryClient";
@@ -31,6 +32,8 @@ export async function openTableWhere(
     (state, { column, value }) => withValueFilter(state, column, value),
     EMPTY_FILTER,
   );
+  // Following a key back into the table in front changes it in place: keep the way back.
+  rememberBeforeChanging(tableTabId(schema, name));
   useTableViews.getState().update(tableTabId(schema, name), { filter, page: 0 });
   useTabsStore.getState().openTable({ schema, name, kind: described.kind }, true);
 }

@@ -492,6 +492,10 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               {...(described.data ? { columnInfo: described.data.columns } : {})}
               filteredColumns={filteredColumns}
               onFilterColumn={filterColumn}
+              memory={{
+                key: `${connectionId}:${tab.id}:${JSON.stringify([view.sort, view.page, filter.applied])}`,
+                ready: !rows.isPlaceholderData,
+              }}
               copyTarget={{
                 schema: tab.schema,
                 table: tab.name,

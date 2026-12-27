@@ -59,6 +59,7 @@ import { temporalKind } from "@/features/grid/temporal";
 import { drawColumnHeader } from "@/features/grid/headerDraw";
 import { HeaderTooltip } from "@/features/grid/HeaderTooltip";
 import { nextSort } from "@/features/grid/sort";
+import { positionOf, rememberPosition } from "@/features/navigation/gridPositions";
 import {
   COPY_FORMATS,
   formatRows,
@@ -80,6 +81,9 @@ const ROW_MARKER_OFFSET = 1;
 
 /** Each array cell is read once, not on every redraw. */
 const previews = new WeakMap<GridCell, ReturnType<typeof arrayPreview>>();
+
+/** How many frames to wait for a grid to take a scroll. */
+const SCROLL_TRIES = 30;
 
 const NO_LINE = { horizontalBorderColor: "transparent" };
 
@@ -197,6 +201,11 @@ export interface DataGridProps {
   filteredColumns?: ReadonlySet<string>;
   /** "Filter by this column" in the header menu. Left out: no item. */
   onFilterColumn?: (column: string) => void;
+  /**
+   * Where to come back to: the grid keeps its scroll and selection under `key`, which names the
+   * tab and how it is sorted, paged and filtered. `ready`: the rows on screen are that page's.
+   */
+  memory?: { key: string; ready: boolean };
   /** The table the rows come from: lets "Copy as" write `INSERT` and `UPDATE` statements for it. */
   copyTarget?: CopyTarget;
 }
@@ -251,6 +260,7 @@ export function DataGrid({
   columnInfo,
   filteredColumns,
   onFilterColumn,
+  memory,
   copyTarget,
 }: DataGridProps) {
   const theme = useGridTheme();
@@ -883,6 +893,48 @@ export function DataGrid({
     };
   }, []);
 
+  // Back to where these rows were left, once they are here.
+  const restored = useRef<string>(null);
+  const top = useRef(0);
+  const memoryKey = memory?.key;
+  const ready = memory?.ready === true && rows.length > 0;
+  useEffect(() => {
+    if (!memoryKey || !ready || restored.current === memoryKey) return;
+    const position = positionOf(memoryKey);
+    // A grid that has only just appeared ignores a scroll, so ask again until it says it is
+    // there. Marked as done only then: until that, what it shows must not replace what was kept.
+    let frame = 0;
+    const attempt = (tries: number) => {
+      if (position && top.current !== position.top && tries < SCROLL_TRIES) {
+        grid.current?.scrollTo(0, position.top, "vertical", 0, 0, { vAlign: "start" });
+        frame = requestAnimationFrame(() => attempt(tries + 1));
+        return;
+      }
+      restored.current = memoryKey;
+      if (!position?.cell) return;
+      const [col, row] = position.cell;
+      setSelection({
+        columns: CompactSelection.empty(),
+        rows: CompactSelection.empty(),
+        current: {
+          cell: position.cell,
+          range: { x: col, y: row, width: 1, height: 1 },
+          rangeStack: [],
+        },
+      });
+      onActiveRowChange?.(row);
+    };
+    frame = requestAnimationFrame(() => attempt(0));
+    return () => cancelAnimationFrame(frame);
+  }, [memoryKey, ready, onActiveRowChange]);
+  const cell = selection.current?.cell;
+  const keep = useCallback(() => {
+    // Not while the rows of another page are still on screen.
+    if (!memoryKey || restored.current !== memoryKey) return;
+    rememberPosition(memoryKey, { top: top.current, cell: cell ? [cell[0], cell[1]] : null });
+  }, [memoryKey, cell]);
+  useEffect(keep, [keep]);
+
   const onHeaderClicked = (col: number, event: HeaderClickedEventArgs) => {
     const name = visible[col]?.column.name;
     if (name) onSortChange(nextSort(sort, name, event.shiftKey));
@@ -986,7 +1038,9 @@ export function DataGrid({
             onCellActivated={([col, row]) => startEdit(col, row)}
             onCellClicked={onCellClicked}
             onKeyDown={onKeyDown}
-            onVisibleRegionChanged={() => {
+            onVisibleRegionChanged={(range) => {
+              top.current = range.y;
+              keep();
               hideTip();
               if (editor) setEditor(null);
             }}
