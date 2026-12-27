@@ -5,6 +5,7 @@ import { test } from "node:test";
 import {
   EMPTY_LAYOUT,
   frozenCount,
+  findColumns,
   matchColumns,
   sanitizeLayout,
   togglePinned,
@@ -42,6 +43,22 @@ test("every word of the search has to match", () => {
     ["packageable_id"],
   );
   assert.deepEqual(matchColumns(columns, "packageable nothing"), []);
+});
+
+test("a typed name finds the closest columns first", () => {
+  const names = (query: string) => findColumns(columns, query).map((c) => c.name);
+  assert.equal(findColumns(columns, " "), columns);
+  assert.deepEqual(names("id"), ["id", "packageable_id"]);
+  assert.deepEqual(names("p"), [
+    "packageable_type",
+    "packageable_id",
+    "total_price",
+    "created_at", // `timestamp`
+  ]);
+  assert.deepEqual(names("PackageableId"), ["packageable_id"]);
+  assert.deepEqual(names("bigint"), ["id", "packageable_id"]);
+  assert.deepEqual(names("packageable bigint"), ["packageable_id"]);
+  assert.deepEqual(names("nothing"), []);
 });
 
 test("hiding and showing only touch the named columns", () => {

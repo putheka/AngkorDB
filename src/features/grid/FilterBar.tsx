@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ColumnPicker } from "@/features/grid/ColumnPicker";
 import {
   OPERATORS,
   addDraftAfter,
@@ -229,6 +230,7 @@ function ConditionRow({
   onAdd,
   onRemove,
 }: ConditionRowProps) {
+  const root = useRef<HTMLDivElement>(null);
   const arity = arityOf(draft.op);
   const typeName = columns.find((c) => c.name === draft.column)?.typeName ?? "";
   const placeholder = placeholderFor(typeName);
@@ -239,19 +241,19 @@ function ConditionRow({
   };
 
   return (
-    <div className={cn("flex items-center gap-1.5", className)}>
-      <Select value={draft.column} onValueChange={onColumn}>
-        <SelectTrigger size="sm" className="w-36 shrink-0" aria-label="Column">
-          <SelectValue placeholder="Column" />
-        </SelectTrigger>
-        <SelectContent>
-          {columns.map((c) => (
-            <SelectItem key={c.name} value={c.name} title={c.typeName}>
-              {c.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+    <div ref={root} className={cn("flex items-center gap-1.5", className)}>
+      <ColumnPicker
+        columns={columns}
+        value={draft.column}
+        onChange={onColumn}
+        // Next comes what to look for, so the cursor is already there.
+        onPicked={() => {
+          const box = root.current?.querySelector("input");
+          box?.focus();
+          return Boolean(box);
+        }}
+        className="w-36 shrink-0"
+      />
 
       <Select value={draft.op} onValueChange={(op) => onOperator(op as FilterDraft["op"])}>
         <SelectTrigger size="sm" className="w-28 shrink-0" aria-label="Operator">

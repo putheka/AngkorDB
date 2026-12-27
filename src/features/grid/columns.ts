@@ -54,6 +54,32 @@ export function matchColumns<T extends { name: string; typeName: string }>(
   });
 }
 
+/**
+ * The columns to offer while someone types a name, best first: the exact name, names that start
+ * with it, names that hold it, then the ones that only match by type. `userid` finds `user_id`.
+ */
+export function findColumns<T extends { name: string; typeName: string }>(
+  columns: T[],
+  query: string,
+): T[] {
+  const plain = (text: string) => text.toLowerCase().replace(/[\s_-]+/g, "");
+  const wanted = plain(query);
+  if (wanted === "") return columns;
+  const byWords = new Set(matchColumns(columns, query));
+  const rank = (column: T): number => {
+    const name = plain(column.name);
+    if (name === wanted) return 0;
+    if (name.startsWith(wanted)) return 1;
+    if (name.includes(wanted)) return 2;
+    return byWords.has(column) ? 3 : 4;
+  };
+  return columns
+    .map((column) => ({ column, rank: rank(column) }))
+    .filter((found) => found.rank < 4)
+    .sort((a, b) => a.rank - b.rank)
+    .map((found) => found.column);
+}
+
 /** Show or hide `names`, leaving every other column as it was. */
 export function withHidden(layout: ColumnLayout, names: string[], hide: boolean): ColumnLayout {
   const changing = new Set(names);
