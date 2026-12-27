@@ -111,7 +111,8 @@ export function ObjectTree({ connectionId }: { connectionId: string }) {
   };
   const inputRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const filterKey = useShortcutLabel("sidebar.filter");
+  // ⌘F belongs to Find, which asks the sidebar first when the focus is there.
+  const filterKey = useShortcutLabel("edit.find");
   const databaseKey = useShortcutLabel("app.databases");
   // While the focus is in the sidebar its search takes the keys that filter the table elsewhere.
   useShortcut(
@@ -330,7 +331,7 @@ export function ObjectTree({ connectionId }: { connectionId: string }) {
             value={query}
             onChange={(e) => changeQuery(e.target.value)}
             onKeyDown={onNavKey}
-            placeholder={`Filter (${filterKey})`}
+            placeholder={filterKey ? `Filter (${filterKey})` : "Filter"}
             aria-label="Filter objects"
             spellCheck={false}
             autoComplete="off"
