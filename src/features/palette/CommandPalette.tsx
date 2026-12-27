@@ -21,6 +21,7 @@ import {
 } from "@/features/palette/items";
 import { openObject } from "@/features/palette/openObject";
 import { useRecents } from "@/features/palette/recents";
+import { RowJumpResults } from "@/features/palette/RowJumpResults";
 import { useAllObjects } from "@/features/palette/useAllObjects";
 import { DatabaseResults } from "@/features/palette/DatabaseResults";
 import { Highlighted } from "@/features/sidebar/Highlighted";
@@ -107,6 +108,9 @@ function PaletteBody({ mode, connectionId }: { mode: PaletteMode; connectionId: 
         autoFocus
       />
       <CommandList className="max-h-96">
+        {mode !== "databases" && (
+          <RowJumpResults connectionId={connectionId} query={query} onError={setError} />
+        )}
         {mode === "objects" ? (
           <ObjectResults connectionId={connectionId} query={query} />
         ) : mode === "databases" ? (

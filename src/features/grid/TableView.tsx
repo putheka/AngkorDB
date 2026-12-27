@@ -48,6 +48,7 @@ import {
   type FilterState,
 } from "@/features/grid/filters";
 import { GridFooter } from "@/features/grid/GridFooter";
+import { useRowFocus } from "@/features/grid/rowFocus";
 import { useTableView } from "@/features/grid/tableViews";
 import { useRowCount, useTableColumns, useTableRows } from "@/features/grid/useTableData";
 import { errorDetails, errorMessage } from "@/lib/errors";
@@ -267,6 +268,8 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   );
 
   const [activeRow, setActiveRow] = useState<number | null>(null);
+  const focusRequested = useRowFocus((s) => s.tabId === tab.id);
+  const clearRowFocus = useRowFocus((s) => s.clear);
   const detail = useMemo<{ key: string; target: RowTarget | null; row: DetailRow | null }>(() => {
     const none = { key: "none", target: null, row: null };
     if (!detailOpen || activeRow === null || !page) return none;
@@ -448,6 +451,9 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
             {...(editing ? { editing } : {})}
             onToggleDetail={toggleDetail}
             onActiveRowChange={setActiveRow}
+            // Not while the previous filter's rows are still on screen.
+            focusFirstRow={focusRequested && !rows.isPlaceholderData}
+            onFocused={clearRowFocus}
             {...(foreignKeys ? { foreignKeys } : {})}
             copyTarget={{
               schema: tab.schema,

@@ -144,6 +144,9 @@ export interface DataGridProps {
   onToggleDetail?: () => void;
   /** The row of the selected cell, as a grid row (new rows come first), or `null`. */
   onActiveRowChange?: (row: number | null) => void;
+  /** Select the first row once there is one, then say so. */
+  focusFirstRow?: boolean;
+  onFocused?: () => void;
   /** Columns that are (part of) a foreign key get an arrow; following it opens the referenced rows. */
   foreignKeys?: ForeignKeyNavigation;
   /** The table the rows come from: lets "Copy as" write `INSERT` and `UPDATE` statements for it. */
@@ -194,6 +197,8 @@ export function DataGrid({
   editing,
   onToggleDetail,
   onActiveRowChange,
+  focusFirstRow,
+  onFocused,
   foreignKeys,
   copyTarget,
 }: DataGridProps) {
@@ -245,6 +250,28 @@ export function DataGrid({
     const range = selection.current?.range;
     return range ? Array.from({ length: range.height }, (_, i) => range.y + i) : [];
   };
+
+  // Set while rendering, not in an effect, so the row is selected in the first frame it shows.
+  const [focusing, setFocusing] = useState(false);
+  const wantsFocus = Boolean(focusFirstRow) && rows.length > 0;
+  if (wantsFocus !== focusing) {
+    setFocusing(wantsFocus);
+    if (wantsFocus) {
+      setSelection({
+        ...NO_SELECTION,
+        current: {
+          cell: [0, newCount],
+          range: { x: 0, y: newCount, width: 1, height: 1 },
+          rangeStack: [],
+        },
+      });
+    }
+  }
+  useEffect(() => {
+    if (!focusing) return;
+    onActiveRowChange?.(newCount);
+    onFocused?.();
+  }, [focusing, newCount, onActiveRowChange, onFocused]);
 
   // Widths the user hasn't set are worked out once, from the first page, and then kept: pages
   // must not change column widths under the reader.

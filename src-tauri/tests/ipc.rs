@@ -819,6 +819,18 @@ fn fetch_and_count_rows_through_ipc() {
     assert_eq!(referencing["capped"], json!(true));
     assert_eq!(referencing["count"], json!(2));
 
+    // "Jump to a row" sends what was typed as a filter value: it is a parameter, never SQL.
+    let hostile = ipc
+        .call(
+            "count_matching",
+            json!({ "connectionId": id, "schema": "public", "table": "users",
+                    "filters": [{ "column": "email", "op": "eq",
+                                  "values": ["x' OR '1'='1'; DROP TABLE users; --"] }],
+                    "cap": 2 }),
+        )
+        .unwrap();
+    assert_eq!(hostile["count"], json!(0));
+
     let count = ipc
         .call(
             "count_rows",
