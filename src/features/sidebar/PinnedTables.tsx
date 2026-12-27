@@ -8,7 +8,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { useRecents } from "@/features/palette/recents";
-import { useAllObjects } from "@/features/palette/useAllObjects";
+import { useSchemaObjects } from "@/features/palette/useAllObjects";
 import { OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import {
   clashingNames,
@@ -30,7 +30,9 @@ const DRAG_THRESHOLD = 5;
 export function PinnedTables({ connectionId }: { connectionId: string }) {
   const { pins, setPins } = usePins(connectionId);
   const recents = useRecents((s) => s.byConnection[connectionId]) ?? NO_RECENTS;
-  const { objects, pending } = useAllObjects(connectionId);
+  // Only the schemas these tables are in: a database can have hundreds.
+  const wanted = new Set([...pins, ...recents].map((table) => table.schema));
+  const { objects, pending } = useSchemaObjects(connectionId, wanted);
   const activeId = useTabsStore((s) => s.activeId);
   const openTable = useTabsStore((s) => s.openTable);
   const drag = useRef<{ from: number; startY: number } | null>(null);
@@ -46,6 +48,8 @@ export function PinnedTables({ connectionId }: { connectionId: string }) {
     if (e.button !== 0) return;
     drag.current = { from: index, startY: e.clientY };
     dragged.current = false;
+    // The release can be anywhere; without this a later drag over the pins would move them.
+    window.addEventListener("pointerup", () => (drag.current = null), { once: true });
   };
   const onPointerMove = (e: PointerEvent) => {
     const d = drag.current;

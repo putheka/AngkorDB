@@ -186,6 +186,8 @@ export function SqlEditor({
       const wrong = note?.fix?.wrong;
       const near = editor.state.sliceDoc(at, at + 200);
       const found = wrong ? near.toLowerCase().indexOf(wrong.toLowerCase()) : -1;
+      // Gone from there (the text was edited since): don't offer to replace something else.
+      const shown = note && found < 0 ? { ...note, fix: null } : note;
       const word = editor.state.wordAt(at);
       const from = found >= 0 ? at + found : word ? word.from : at;
       const to =
@@ -197,7 +199,7 @@ export function SqlEditor({
       editor.dispatch({
         selection: { anchor: from },
         effects: [
-          setError.of({ from, to, note: note ?? null }),
+          setError.of({ from, to, note: shown ?? null }),
           EditorView.scrollIntoView(from, { y: "center" }),
         ],
       });

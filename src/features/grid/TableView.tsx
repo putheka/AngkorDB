@@ -281,6 +281,11 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   const [activeRow, setActiveRow] = useState<number | null>(null);
   const focusRequested = useRowFocus((s) => s.tabId === tab.id);
   const clearRowFocus = useRowFocus((s) => s.clear);
+  // The row asked for is gone: stop waiting, so a later page doesn't get selected instead.
+  const nothingToFocus = focusRequested && !rows.isPlaceholderData && page?.rows.length === 0;
+  useEffect(() => {
+    if (nothingToFocus) clearRowFocus();
+  }, [nothingToFocus, clearRowFocus]);
   const detail = useMemo<{ key: string; target: RowTarget | null; row: DetailRow | null }>(() => {
     const none = { key: "none", target: null, row: null };
     if (!detailOpen || activeRow === null || !page) return none;

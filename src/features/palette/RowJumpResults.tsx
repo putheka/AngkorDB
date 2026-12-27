@@ -1,5 +1,5 @@
 import { ArrowRightToLineIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { DbObject } from "@/bindings";
 import { CommandGroup, CommandItem } from "@/components/ui/command";
@@ -24,6 +24,15 @@ export function RowJumpResults({
   const { objects } = useAllObjects(connectionId);
   const [looking, setLooking] = useState(false);
   const busy = useRef(false);
+  // What is typed now, and `null` once this palette has closed: an answer to an older question
+  // must not open anything.
+  const asked = useRef<string | null>(query);
+  useEffect(() => {
+    asked.current = query;
+    return () => {
+      asked.current = null;
+    };
+  }, [query]);
 
   const jump = parseRowJump(query);
   if (!jump) return null;
@@ -42,8 +51,7 @@ export function RowJumpResults({
     onError(null);
     try {
       const found = await findRow(connectionId, object, jump.rest);
-      // The palette may have been closed while the server was answering.
-      if (usePaletteStore.getState().mode === null) return;
+      if (asked.current !== query) return;
       if ("error" in found) onError(found.error);
       else {
         close();
