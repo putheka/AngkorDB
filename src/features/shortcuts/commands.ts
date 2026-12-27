@@ -142,6 +142,16 @@ export const COMMANDS: readonly CommandDef[] = [
     keys: [],
   })),
   {
+    id: "grid.columnMenu",
+    title: "Open the column's menu",
+    group: "Tables",
+    scope: "table",
+    keys: ["Alt+ArrowDown"],
+    // The grid itself reads the key, with a cell selected.
+    fixed: true,
+    hidden: true,
+  },
+  {
     id: "table.export",
     title: "Export the table",
     group: "Tables",

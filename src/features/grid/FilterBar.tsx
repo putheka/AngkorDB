@@ -74,7 +74,9 @@ export function FilterBar({
 
   useEffect(() => {
     if (focusToken === 0) return;
-    root.current?.querySelector<HTMLInputElement>("input")?.focus();
+    // The box still waiting for a value, else the first one.
+    const boxes = [...(root.current?.querySelectorAll("input") ?? [])];
+    (boxes.find((box) => box.value === "") ?? boxes[0])?.focus();
   }, [focusToken]);
 
   const edit = (next: FilterState) => {

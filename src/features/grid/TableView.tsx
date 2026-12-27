@@ -44,6 +44,7 @@ import {
   appliedCount,
   clearAll,
   openBar,
+  withColumnRow,
   withValueFilter,
   type FilterState,
 } from "@/features/grid/filters";
@@ -391,10 +392,14 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
     typeName: c.typeName,
   }));
   const firstColumn = filterColumns[0]?.name ?? "";
-  const keyColumns = useMemo(
-    () => new Set((described.data?.columns ?? []).flatMap((c) => (c.isPrimaryKey ? [c.name] : []))),
-    [described.data?.columns],
+  const filteredColumns = useMemo(
+    () => new Set(filter.applied.filters.map((f) => f.column)),
+    [filter.applied.filters],
   );
+  const filterColumn = (column: string) => {
+    update({ filter: withColumnRow(filter, column) });
+    setFocusToken((t) => t + 1);
+  };
 
   const openFilter = useCallback(() => {
     update({ filter: openBar(filter, firstColumn) });
@@ -475,7 +480,9 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
             focusFirstRow={focusRequested && !rows.isPlaceholderData}
             onFocused={clearRowFocus}
             {...(foreignKeys ? { foreignKeys } : {})}
-            keyColumns={keyColumns}
+            {...(described.data ? { columnInfo: described.data.columns } : {})}
+            filteredColumns={filteredColumns}
+            onFilterColumn={filterColumn}
             copyTarget={{
               schema: tab.schema,
               table: tab.name,

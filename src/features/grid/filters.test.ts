@@ -8,6 +8,7 @@ import {
   changeOperator,
   newDraft,
   removeDraft,
+  withColumnRow,
   type FilterState,
 } from "./filters.ts";
 
@@ -34,4 +35,19 @@ test("a row added to a restored bar is changed and removed on its own", () => {
     removeDraft(two, added, "a").drafts.map((d) => d.column),
     ["a"],
   );
+});
+
+test("filtering by a column adds a row for it and drops the blank one", () => {
+  const blank: FilterState = { ...EMPTY_FILTER, drafts: [newDraft("a")] };
+  const one = withColumnRow(blank, "b");
+  assert.equal(one.open, true);
+  assert.deepEqual(
+    one.drafts.map((d) => d.column),
+    ["b"],
+  );
+  assert.deepEqual(
+    withColumnRow(restored, "b").drafts.map((d) => d.column),
+    ["a", "b"],
+  );
+  assert.deepEqual(withColumnRow(restored, "b").applied, restored.applied);
 });

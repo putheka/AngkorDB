@@ -166,6 +166,12 @@ export function openBar(state: FilterState, column: string): FilterState {
   return { ...state, open: true, drafts };
 }
 
+/** "Filter by this column": the bar opens with a condition on it, still waiting for its value. */
+export function withColumnRow(state: FilterState, column: string): FilterState {
+  const drafts = state.mode === "conditions" ? state.drafts.filter((d) => !isBlank(d)) : [];
+  return { ...state, open: true, mode: "conditions", drafts: [...drafts, newDraft(column)] };
+}
+
 export function updateDraft(
   state: FilterState,
   id: string,

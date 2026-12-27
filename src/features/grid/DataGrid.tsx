@@ -7,6 +7,8 @@ import {
   type DrawCellCallback,
   type GridCell,
   type GridColumn,
+  type DrawHeaderCallback,
+  type GridMouseEventArgs,
   type GridKeyEventArgs,
   type GridSelection,
   type HeaderClickedEventArgs,
@@ -50,7 +52,10 @@ import type { CellValue, NewRow } from "@/features/grid/editing/changes";
 import { editorKindOf, isEditableColumn } from "@/features/grid/editing/editorKind";
 import { useChipColors, useGridTheme, type ChipColors } from "@/features/grid/gridTheme";
 import { chipTone, isStatusColumn, type ChipTone } from "@/features/grid/chips";
-import { nextSort, superscript } from "@/features/grid/sort";
+import { columnFacts, typeKind } from "@/features/grid/columnHeader";
+import { drawColumnHeader } from "@/features/grid/headerDraw";
+import { HeaderTooltip } from "@/features/grid/HeaderTooltip";
+import { nextSort } from "@/features/grid/sort";
 import {
   COPY_FORMATS,
   formatRows,
@@ -69,26 +74,6 @@ import { useGeneral } from "@/stores/general";
 
 /** The row-number column is column 0 of the grid's own coordinates; ours start after it. */
 const ROW_MARKER_OFFSET = 1;
-
-const arrow = (path: string) => (props: { fgColor: string }) =>
-  `<svg width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="${path}" fill="${props.fgColor}"/></svg>`;
-
-const outline = (color: string, shapes: string) =>
-  `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">${shapes}</svg>`;
-
-/** Drawn left of a column title. */
-const HEADER_ICONS = {
-  sortAsc: arrow("M10 5l5 7H5z"),
-  sortDesc: arrow("M10 15l5-7H5z"),
-  // The key of the row, in gold whatever the theme, and a column that points at another table.
-  key: () =>
-    outline("#d9a021", '<circle cx="6.5" cy="10" r="3.2"/><path d="M9.7 10H17m-2 0v3m-2.6-3v2"/>'),
-  link: (props: { fgColor: string }) =>
-    outline(
-      props.fgColor,
-      '<path d="M8.6 11.4a3 3 0 0 0 4.3 0l2.4-2.4a3 3 0 0 0-4.3-4.3l-1 1"/><path d="M11.4 8.6a3 3 0 0 0-4.3 0L4.7 11A3 3 0 0 0 9 15.3l1-1"/>',
-    ),
-};
 
 const NO_LINE = { horizontalBorderColor: "transparent" };
 
@@ -200,8 +185,12 @@ export interface DataGridProps {
   onFocused?: () => void;
   /** Columns that are (part of) a foreign key get an arrow; following it opens the referenced rows. */
   foreignKeys?: ForeignKeyNavigation;
-  /** Columns of the primary key: a key in front of the title. */
-  keyColumns?: ReadonlySet<string>;
+  /** What the catalog says about the columns, when the rows come from a table. */
+  columnInfo?: ColumnInfo[];
+  /** Columns the rows are filtered by: a funnel in the header. */
+  filteredColumns?: ReadonlySet<string>;
+  /** "Filter by this column" in the header menu. Left out: no item. */
+  onFilterColumn?: (column: string) => void;
   /** The table the rows come from: lets "Copy as" write `INSERT` and `UPDATE` statements for it. */
   copyTarget?: CopyTarget;
 }
@@ -253,7 +242,9 @@ export function DataGrid({
   focusFirstRow,
   onFocused,
   foreignKeys,
-  keyColumns,
+  columnInfo,
+  filteredColumns,
+  onFilterColumn,
   copyTarget,
 }: DataGridProps) {
   const theme = useGridTheme();
@@ -280,6 +271,8 @@ export function DataGrid({
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const grid = useRef<DataEditorRef>(null);
+  // The column "Filter by this column" was chosen for, until the menu has closed.
+  const filtering = useRef<string>(null);
 
   // Which shown column can be edited, and what the catalog says about it.
   const info = useMemo(
@@ -349,24 +342,57 @@ export function DataGrid({
 
   const gridColumns = useMemo<GridColumn[]>(
     () =>
-      visible.map(({ column }) => {
-        const at = sort.findIndex((s) => s.column === column.name);
-        const spec = sort[at];
-        return {
-          id: column.name,
-          title: spec && sort.length > 1 ? `${column.name} ${superscript(at + 1)}` : column.name,
-          width: layout.widths[column.name] ?? 120,
-          ...(spec
-            ? { icon: spec.dir === "asc" ? "sortAsc" : "sortDesc" }
-            : keyColumns?.has(column.name)
-              ? { icon: "key" }
-              : foreignKeys?.columns.has(column.name)
-                ? { icon: "link" }
-                : {}),
-        };
-      }),
-    [visible, sort, layout.widths, keyColumns, foreignKeys],
+      visible.map(({ column }) => ({
+        id: column.name,
+        title: column.name,
+        width: layout.widths[column.name] ?? 120,
+      })),
+    [visible, layout.widths],
   );
+
+  const catalog = useMemo(() => new Map((columnInfo ?? []).map((c) => [c.name, c])), [columnInfo]);
+  const drawHeader = useCallback<DrawHeaderCallback>(
+    ({ ctx, column, rect, theme }, drawContent) => {
+      const at = visible.findIndex((v) => v.column.name === column.id);
+      const shown = visible[at]?.column;
+      if (!shown) {
+        drawContent();
+        return;
+      }
+      const sorted = sort.findIndex((s) => s.column === shown.name);
+      const spec = sort[sorted];
+      drawColumnHeader(ctx, rect, theme, shown.name, {
+        kind: typeKind(shown.typeName, shown.typeOid),
+        key: catalog.get(shown.name)?.isPrimaryKey
+          ? "primary"
+          : foreignKeys?.columns.has(shown.name)
+            ? "foreign"
+            : null,
+        sort: spec ? { dir: spec.dir, order: sort.length > 1 ? sorted + 1 : null } : null,
+        filtered: filteredColumns?.has(shown.name) ?? false,
+      });
+    },
+    [visible, sort, catalog, foreignKeys, filteredColumns],
+  );
+
+  // The header under the pointer, once it has rested there.
+  const [tip, setTip] = useState<{ column: string; left: number; top: number } | null>(null);
+  const tipTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const hideTip = useCallback(() => {
+    clearTimeout(tipTimer.current);
+    setTip(null);
+  }, []);
+  useEffect(() => () => clearTimeout(tipTimer.current), []);
+  const onItemHovered = (args: GridMouseEventArgs) => {
+    hideTip();
+    if (args.kind !== "header") return;
+    const name = visible[args.location[0]]?.column.name;
+    const box = wrapper.current?.getBoundingClientRect();
+    if (!name || !box) return;
+    const left = Math.max(4, Math.min(args.bounds.x - box.left, box.width - 296));
+    const top = args.bounds.y - box.top + args.bounds.height + 2;
+    tipTimer.current = setTimeout(() => setTip({ column: name, left, top }), 600);
+  };
 
   // Cells are built on first draw and reused while the rows, columns and edits stay the same.
   const cellCache = useRef<{
@@ -569,9 +595,34 @@ export function DataGrid({
   };
 
   // Typing on a selected cell starts editing with that key; ⌘⌫ sets NULL.
+  /** The header's menu, from the keyboard: it opens under the header of `col`. */
+  const openHeaderMenu = (col: number) => {
+    const bounds = grid.current?.getBounds(col, -1);
+    if (!bounds) return;
+    hideTip();
+    wrapper.current?.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: bounds.x + 8,
+        clientY: bounds.y + bounds.height,
+      }),
+    );
+    setMenu({ kind: "header", column: col });
+  };
+
   const onKeyDown = (e: GridKeyEventArgs) => {
     if (editor) return;
     const command = e.metaKey || e.ctrlKey;
+    // ⌥↓ opens the menu of the column the selected cell is in.
+    if (e.key === "ArrowDown" && e.altKey && !command && !e.shiftKey) {
+      const col = selection.current?.cell[0];
+      if (col === undefined) return;
+      e.cancel();
+      e.preventDefault();
+      openHeaderMenu(col);
+      return;
+    }
     // Space shows or hides the row details (instead of opening the cell editor, which Enter does).
     if (e.key === " " && !command && !e.altKey && !e.shiftKey && onToggleDetail) {
       e.cancel();
@@ -843,7 +894,12 @@ export function DataGrid({
         <div
           ref={wrapper}
           className="relative h-full min-h-0 w-full"
-          onContextMenuCapture={() => setMenu(null)}
+          onContextMenuCapture={() => {
+            hideTip();
+            setMenu(null);
+          }}
+          onPointerDownCapture={hideTip}
+          onPointerLeave={hideTip}
         >
           <DataEditor
             ref={grid}
@@ -862,7 +918,8 @@ export function DataGrid({
               onActiveRowChange?.(row ?? null);
             }}
             theme={theme}
-            headerIcons={HEADER_ICONS}
+            drawHeader={drawHeader}
+            onItemHovered={onItemHovered}
             verticalBorder={false}
             rowHeight={rowHeight}
             headerHeight={headerHeight}
@@ -883,7 +940,10 @@ export function DataGrid({
             onCellActivated={([col, row]) => startEdit(col, row)}
             onCellClicked={onCellClicked}
             onKeyDown={onKeyDown}
-            onVisibleRegionChanged={() => editor && setEditor(null)}
+            onVisibleRegionChanged={() => {
+              hideTip();
+              if (editor) setEditor(null);
+            }}
             onColumnMoved={onColumnMoved}
             onHeaderClicked={onHeaderClicked}
             onHeaderContextMenu={(column) => {
@@ -908,6 +968,18 @@ export function DataGrid({
               onCancel={closeEditor}
             />
           )}
+          {tip && (
+            <HeaderTooltip
+              left={tip.left}
+              top={tip.top}
+              name={tip.column}
+              facts={columnFacts(
+                columns.find((c) => c.name === tip.column)?.typeName ?? "",
+                catalog.get(tip.column),
+              )}
+              comment={catalog.get(tip.column)?.comment ?? null}
+            />
+          )}
           {notice && (
             <p
               role="status"
@@ -919,9 +991,30 @@ export function DataGrid({
         </div>
       </ContextMenuTrigger>
 
-      <ContextMenuContent>
+      <ContextMenuContent
+        onCloseAutoFocus={(e) => {
+          // The filter takes the cursor once the menu has let go of it, and keeps it.
+          const column = filtering.current;
+          if (!column) return;
+          filtering.current = null;
+          e.preventDefault();
+          onFilterColumn?.(column);
+        }}
+      >
         {menu?.kind === "header" && menuColumn && (
           <>
+            {onFilterColumn && (
+              <>
+                <ContextMenuItem
+                  onSelect={() => {
+                    filtering.current = menuColumn.column.name;
+                  }}
+                >
+                  Filter by this column
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+              </>
+            )}
             <ContextMenuItem onSelect={() => sortBy(menuColumn.column.name, "asc")}>
               Sort ascending
             </ContextMenuItem>

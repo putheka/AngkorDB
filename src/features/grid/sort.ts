@@ -14,12 +14,3 @@ export function nextSort(current: SortSpec[], column: string, add: boolean): Sor
   if (!existing) return [...current, ...entry];
   return current.flatMap((s) => (s.column === column ? entry : [s]));
 }
-
-/** `1`, `2`, … as small raised digits, to number the sorts of a multi-column sort. */
-export function superscript(n: number): string {
-  const digits = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-  return String(n)
-    .split("")
-    .map((d) => digits.charAt(Number(d)))
-    .join("");
-}

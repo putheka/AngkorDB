@@ -156,7 +156,7 @@ const CHAR_WIDTH = 7.4;
 
 /** A width that fits the title and what the first rows hold, within sane limits. */
 export function autoWidth(column: ResultColumn, index: number, rows: (string | null)[][]): number {
-  let longest = column.name.length + 4; // room for the sort arrow, a key or a link
+  let longest = column.name.length + 7; // room for the type, a key or link and the sort arrow
   for (const row of rows.slice(0, SAMPLE_ROWS)) {
     const text = row[index];
     longest = Math.max(
