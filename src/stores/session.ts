@@ -10,6 +10,7 @@ import { queryClient } from "@/lib/queryClient";
 import { MAIN_WINDOW, windowLabel } from "@/lib/windowEvents";
 import { useBrowserStore } from "@/stores/browser";
 import { closeConnectionDialogs, connectionDialogOpen } from "@/stores/connectionDialogs";
+import { useLastOpened } from "@/stores/lastOpened";
 import { useCurrentDatabase } from "@/stores/currentDatabase";
 import { usePaletteStore } from "@/stores/palette";
 import { useTabsStore } from "@/stores/tabs";
@@ -107,6 +108,7 @@ export const useSessionStore = create<SessionState>()((set, get) => {
           return;
         }
         const info = await commands.connectConnection(connection.id);
+        useLastOpened.getState().opened(connection.id);
         useCurrentDatabase.getState().set(connection.id, connection.database);
         set((s) => ({
           openIds: [...s.openIds, connection.id],

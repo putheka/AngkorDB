@@ -1,58 +1,23 @@
 import { DatabaseIcon, DownloadIcon, PlusIcon, SearchIcon, UploadIcon, XIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import type { ConnectionConfig } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ConnectionFileDialog } from "@/features/connections/ConnectionFileDialog";
+import {
+  matchesConnection,
+  readyConnection,
+  sectionsOf,
+} from "@/features/connections/connectionList";
 import { ConnectionRow } from "@/features/connections/ConnectionRow";
 import { useConnections, useDuplicateConnection } from "@/features/connections/useConnections";
 import { ReopenSetting } from "@/features/workspace/ReopenSetting";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
+import { useLastOpened } from "@/stores/lastOpened";
 import { useSessionStore } from "@/stores/session";
 import { useWelcome } from "@/stores/welcome";
-
-interface Section {
-  /** null = a single ungrouped list, no heading */
-  name: string | null;
-  items: ConnectionConfig[];
-}
-
-const byName = (a: ConnectionConfig, b: ConnectionConfig) =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
-
-function matches(connection: ConnectionConfig, query: string) {
-  return [
-    connection.name,
-    connection.host,
-    connection.database,
-    connection.user,
-    connection.group ?? "",
-  ].some((value) => value.toLowerCase().includes(query));
-}
-
-function groupConnections(connections: ConnectionConfig[]): Section[] {
-  const named = new Map<string, ConnectionConfig[]>();
-  const ungrouped: ConnectionConfig[] = [];
-  for (const connection of connections) {
-    if (!connection.group) {
-      ungrouped.push(connection);
-      continue;
-    }
-    const bucket = named.get(connection.group);
-    if (bucket) bucket.push(connection);
-    else named.set(connection.group, [connection]);
-  }
-
-  const sections: Section[] = [...named.entries()]
-    .sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: "base" }))
-    .map(([name, items]) => ({ name, items: items.sort(byName) }));
-  if (ungrouped.length > 0) {
-    sections.push({ name: named.size > 0 ? "Other" : null, items: ungrouped.sort(byName) });
-  }
-  return sections;
-}
 
 export function WelcomeScreen() {
   const { data: connections = [], isLoading, error: loadError } = useConnections();
@@ -69,11 +34,58 @@ export function WelcomeScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [fileDialog, setFileDialog] = useState<"import" | "export" | null>(null);
 
-  const query = search.trim().toLowerCase();
+  const openedAt = useLastOpened((s) => s.openedAt);
   const sections = useMemo(
-    () => groupConnections(query ? connections.filter((c) => matches(c, query)) : connections),
-    [connections, query],
+    () =>
+      sectionsOf(
+        connections.filter((c) => matchesConnection(c, search)),
+        openedAt,
+      ),
+    [connections, search, openedAt],
   );
+  const shown = sections.flatMap((s) => s.items);
+  // What Return opens: the row chosen, or the one used last until a row is chosen.
+  const selected = shown.some((c) => c.id === selectedId)
+    ? selectedId
+    : readyConnection(sections, openedAt);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+
+  // Typing anywhere on this screen searches.
+  useEffect(() => {
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.length !== 1 || e.key === " ") return;
+      const at = document.activeElement;
+      if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) return;
+      if (at?.closest("[role=dialog], [role=menu]")) return;
+      searchBox.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const move = (step: 1 | -1) => {
+    const at = shown.findIndex((c) => c.id === selected);
+    const next = shown[Math.min(Math.max(at + step, 0), shown.length - 1)];
+    if (!next) return;
+    setSelectedId(next.id);
+    list.current
+      ?.querySelector(`[data-connection="${CSS.escape(next.id)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  };
+  const onSearchKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      move(e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const chosen = shown.find((c) => c.id === selected);
+      if (chosen && connectingId === null) void connect(chosen);
+    } else if (e.key === "Escape") {
+      setSearch("");
+    }
+  };
   const message = problem ?? connectError ?? (loadError ? errorMessage(loadError) : null);
   const dismissMessage = () => {
     setProblem(null);
@@ -92,7 +104,6 @@ export function WelcomeScreen() {
       <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div>
           <h1 className="text-xl font-semibold">Connections</h1>
-          <p className="text-sm text-muted-foreground">Double-click a connection to open it.</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="ghost" onClick={() => setFileDialog("import")}>
@@ -115,8 +126,12 @@ export function WelcomeScreen() {
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            ref={searchBox}
+            // Ready for Return (the last one used) and for typing the moment the app is up.
+            autoFocus
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={onSearchKeyDown}
             placeholder="Search connections"
             aria-label="Search connections"
             className="pl-8"
@@ -137,7 +152,7 @@ export function WelcomeScreen() {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto p-0.5">
         {isLoading ? null : connections.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-muted-foreground">
             <DatabaseIcon className="size-10" />
@@ -155,17 +170,18 @@ export function WelcomeScreen() {
             {sections.map((section) => (
               <section key={section.name ?? "all"}>
                 {section.name && (
-                  <h2 className="px-3 pb-1.5 text-xs font-semibold text-muted-foreground uppercase">
+                  <h2 className="px-1 pb-1.5 text-xs font-semibold text-muted-foreground">
                     {section.name}
                   </h2>
                 )}
-                <ul className="flex flex-col gap-0.5">
+                <ul className="flex flex-col gap-1.5">
                   {section.items.map((connection) => (
                     <ConnectionRow
                       key={connection.id}
                       connection={connection}
                       open={openIds.includes(connection.id)}
-                      selected={selectedId === connection.id}
+                      selected={selected === connection.id}
+                      openedAt={openedAt[connection.id]}
                       connecting={connectingId === connection.id}
                       disabled={connectingId !== null}
                       onSelect={() => setSelectedId(connection.id)}
