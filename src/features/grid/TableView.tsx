@@ -585,7 +585,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
         <div className="flex min-w-0 flex-1 flex-col">{body}</div>
         {detailOpen && page && described.data && (
           <RowDetailPanel
-            key={detail.key}
+            rowKey={detail.key}
             connectionId={connectionId}
             columns={described.data.columns}
             row={detail.row}

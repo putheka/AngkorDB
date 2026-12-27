@@ -1,11 +1,14 @@
 import { SearchIcon, XIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 
 import type { ColumnInfo, IncomingForeignKey } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { matchColumns } from "@/features/grid/columns";
 import { InspectorFrame } from "@/features/grid/detail/InspectorFrame";
 import { DetailField } from "@/features/grid/detail/DetailField";
+import { EditorBox } from "@/features/grid/detail/EditorBox";
+import { ReadField } from "@/features/grid/detail/ReadField";
+import { rowTitle } from "@/features/grid/detail/rowTitle";
 import { ReferencedBy } from "@/features/grid/detail/ReferencedBy";
 import { groupOf, type ForeignKeyGroup } from "@/features/grid/foreignKeys";
 import type { CellValue } from "@/features/grid/editing/changes";
@@ -22,6 +25,8 @@ export interface DetailRow {
 
 interface RowDetailPanelProps {
   connectionId: string;
+  /** Changes with the row: what was being typed belongs to the row it was typed in. */
+  rowKey: string;
   columns: ColumnInfo[];
   /** `null` when no row is selected. */
   row: DetailRow | null;
@@ -41,11 +46,13 @@ interface RowDetailPanelProps {
 }
 
 /**
- * The selected row as a vertical form (Space toggles it). Edits go into the same staged
- * changes as edits in the grid, so ⌘S saves them together.
+ * The selected row as a list of names and values (Space toggles it). A click or Return on a value
+ * edits it in place, Tab moves to the next. Edits go into the same staged changes as edits in the
+ * grid, so ⌘S saves them together.
  */
 export function RowDetailPanel({
   connectionId,
+  rowKey,
   columns,
   row,
   editable,
@@ -63,11 +70,86 @@ export function RowDetailPanel({
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
   const shown = useMemo(() => matchColumns(columns, query), [columns, query]);
+  const [editing, setEditing] = useState<{ row: string; column: string } | null>(null);
+  const editingColumn = editing?.row === rowKey ? editing.column : null;
+  const [showEmpty, setShowEmpty] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+
+  // Columns holding nothing fold into one line, unless someone is looking for them.
+  const folded = (name: string) =>
+    !showEmpty &&
+    !searching &&
+    row?.status !== "new" &&
+    name !== editingColumn &&
+    row?.valueOf(name).kind === "null" &&
+    !row.isEdited(name);
+  const listed = shown.filter((column) => !folded(column.name));
+  const emptyCount = shown.length - listed.length;
+
+  const open = (name: string) => setEditing({ row: rowKey, column: name });
+  const close = (name: string) => {
+    setEditing(null);
+    requestAnimationFrame(() => {
+      list.current
+        ?.querySelector<HTMLElement>(`[data-field="${CSS.escape(name)}"] [data-value]`)
+        ?.focus();
+    });
+  };
+
+  const onEditorKeyDown = (e: KeyboardEvent<HTMLDivElement>, name: string) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close(name);
+      return;
+    }
+    const oneLine = e.target instanceof HTMLInputElement;
+    if (e.key !== "Tab" && !(e.key === "Enter" && oneLine)) return;
+    e.preventDefault();
+    const box = e.currentTarget;
+    // Leaving the box is what stages its text; a value that doesn't fit keeps the editor open.
+    const typed = document.activeElement;
+    if (typed instanceof HTMLElement) typed.blur();
+    const step = e.key === "Enter" ? 0 : e.shiftKey ? -1 : 1;
+    requestAnimationFrame(() => {
+      const wrong = box.querySelector<HTMLElement>('[aria-invalid="true"]');
+      if (wrong) return wrong.focus();
+      const next = listed[listed.findIndex((c) => c.name === name) + step];
+      if (step !== 0 && next) open(next.name);
+      else close(name);
+    });
+  };
+
+  const onEditorBlur = (e: FocusEvent<HTMLDivElement>) => {
+    const box = e.currentTarget;
+    const to = e.relatedTarget;
+    // Still inside, or in a list the editor opened elsewhere on the page.
+    if (to instanceof Node && box.contains(to)) return;
+    if (to instanceof Element && to.closest("[data-radix-popper-content-wrapper]")) return;
+    requestAnimationFrame(() => {
+      if (!box.isConnected || box.contains(document.activeElement)) return;
+      if (document.activeElement?.closest("[data-radix-popper-content-wrapper]")) return;
+      if (!box.querySelector('[aria-invalid="true"]')) setEditing(null);
+    });
+  };
 
   return (
     <InspectorFrame
       label="Row details"
-      title={row?.title ?? "Details"}
+      title={
+        row === null
+          ? "Details"
+          : row.status === "new"
+            ? row.title
+            : rowTitle(
+                columns,
+                (name) => {
+                  const value = row.valueOf(name);
+                  return value.kind === "value" ? value.text : null;
+                },
+                row.title,
+              )
+      }
       onClose={onClose}
       badge={
         <>
@@ -120,18 +202,34 @@ export function RowDetailPanel({
               </>
             )}
           </div>
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
+          <div ref={list} className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto p-2">
             {searching && shown.length === 0 && (
               <p className="text-center text-xs text-muted-foreground">
                 No column matches &ldquo;{query.trim()}&rdquo;.
               </p>
             )}
-            {shown.map((column) => {
+            {listed.map((column) => {
               const group = groupOf(foreignKeys, column.name);
               const filled = group?.pairs.every((p) => row.valueOf(p.column).kind === "value");
-              return (
+              if (column.name !== editingColumn) {
+                return (
+                  <ReadField
+                    key={column.name}
+                    column={column}
+                    value={row.valueOf(column.name)}
+                    edited={row.isEdited(column.name)}
+                    onOpen={() => open(column.name)}
+                    follow={
+                      group && filled
+                        ? { table: group.table, go: () => onFollow(group) }
+                        : undefined
+                    }
+                  />
+                );
+              }
+              const field = (
                 <DetailField
-                  key={column.name}
+                  key={`${rowKey}:${column.name}`}
                   connectionId={connectionId}
                   column={column}
                   value={row.valueOf(column.name)}
@@ -158,7 +256,34 @@ export function RowDetailPanel({
                     : {})}
                 />
               );
+              return (
+                <EditorBox
+                  key={`${rowKey}:${column.name}`}
+                  onKeyDown={(e) => onEditorKeyDown(e, column.name)}
+                  onBlur={onEditorBlur}
+                >
+                  {field}
+                </EditorBox>
+              );
             })}
+            {emptyCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowEmpty(true)}
+                className="shrink-0 rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+              >
+                {emptyCount === 1 ? "1 empty field" : `${emptyCount} empty fields`}
+              </button>
+            )}
+            {showEmpty && !searching && row.status !== "new" && (
+              <button
+                type="button"
+                onClick={() => setShowEmpty(false)}
+                className="shrink-0 rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+              >
+                Hide empty fields
+              </button>
+            )}
             {row.status !== "new" && !searching && (
               <ReferencedBy
                 connectionId={connectionId}

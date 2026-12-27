@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { columnFacts } from "@/features/grid/columnHeader";
 import { FkPicker } from "@/features/grid/detail/FkPicker";
 import { JsonEditor } from "@/features/grid/detail/JsonEditor";
 import type { ForeignKeyGroup } from "@/features/grid/foreignKeys";
@@ -62,12 +63,12 @@ export function DetailField(props: DetailFieldProps) {
   return (
     <div className="flex flex-col gap-1" data-field={column.name}>
       <div className="flex items-baseline gap-1.5 text-xs">
-        <label className="truncate font-medium" title={column.name}>
+        <label
+          className="truncate font-medium"
+          title={[column.name, ...columnFacts(column.typeName, column)].join("\n")}
+        >
           {column.name}
         </label>
-        <span className="truncate text-muted-foreground">{column.typeName}</span>
-        {column.isPrimaryKey && <Tag>PK</Tag>}
-        {!column.nullable && <Tag>NOT NULL</Tag>}
         {edited && (
           <span
             role="img"
@@ -163,14 +164,6 @@ export function DetailField(props: DetailFieldProps) {
         />
       )}
     </div>
-  );
-}
-
-function Tag({ children }: { children: string }) {
-  return (
-    <span className="shrink-0 rounded border px-1 text-[10px] leading-4 text-muted-foreground">
-      {children}
-    </span>
   );
 }
 
