@@ -6,9 +6,11 @@ export interface ColumnLayout {
   order: string[];
   hidden: string[];
   widths: Record<string, number>;
+  /** Kept at the left edge while the rest scrolls. */
+  pinned: string[];
 }
 
-export const EMPTY_LAYOUT: ColumnLayout = { order: [], hidden: [], widths: {} };
+export const EMPTY_LAYOUT: ColumnLayout = { order: [], hidden: [], widths: {}, pinned: [] };
 
 export interface VisibleColumn {
   /** Position in the result's `columns`, and in each row. */
@@ -16,14 +18,17 @@ export interface VisibleColumn {
   column: ResultColumn;
 }
 
-/** The columns to draw: the saved order first, new columns after it, hidden ones left out. */
+/** The columns to draw: pinned ones, then the saved order, new columns last, hidden left out. */
 export function visibleColumns(columns: ResultColumn[], layout: ColumnLayout): VisibleColumn[] {
   const all = columns.map((column, index) => ({ column, index }));
   const rank = new Map(layout.order.map((name, i) => [name, i]));
   const hidden = new Set(layout.hidden);
+  const pinned = new Set(layout.pinned);
   return all
     .filter(({ column }) => !hidden.has(column.name))
     .sort((a, b) => {
+      const side = Number(pinned.has(b.column.name)) - Number(pinned.has(a.column.name));
+      if (side !== 0) return side;
       // Unknown names (new columns) sort after every saved one, in table order.
       const ra = rank.get(a.column.name) ?? layout.order.length + a.index;
       const rb = rank.get(b.column.name) ?? layout.order.length + b.index;
@@ -54,6 +59,52 @@ export function withHidden(layout: ColumnLayout, names: string[], hide: boolean)
   const changing = new Set(names);
   const rest = layout.hidden.filter((name) => !changing.has(name));
   return { ...layout, hidden: hide ? [...rest, ...names] : rest };
+}
+
+export function togglePinned(layout: ColumnLayout, name: string): ColumnLayout {
+  const pinned = layout.pinned.includes(name)
+    ? layout.pinned.filter((n) => n !== name)
+    : [...layout.pinned, name];
+  return { ...layout, pinned };
+}
+
+/** Room that stays free for scrolling however many columns are pinned. */
+const SCROLL_ROOM = 240;
+
+/** How many of the leading pinned columns can be held still in a grid this wide. */
+export function frozenCount(pinnedWidths: number[], gridWidth: number): number {
+  let used = 0;
+  let count = 0;
+  for (const width of pinnedWidths) {
+    used += width;
+    if (used > gridWidth - SCROLL_ROOM) break;
+    count += 1;
+  }
+  return count;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const names = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+
+/** A layout read back from storage: anything odd in it is dropped. */
+export function sanitizeLayout(value: unknown): ColumnLayout {
+  const layout = isRecord(value) ? value : {};
+  const widths: Record<string, number> = {};
+  if (isRecord(layout["widths"])) {
+    for (const [column, width] of Object.entries(layout["widths"])) {
+      if (typeof width === "number" && Number.isFinite(width)) {
+        widths[column] = Math.round(Math.min(Math.max(width, 20), 4000));
+      }
+    }
+  }
+  return {
+    order: names(layout["order"]),
+    hidden: names(layout["hidden"]),
+    widths,
+    pinned: names(layout["pinned"]),
+  };
 }
 
 /** Move `name` to where `target` is. The order of columns that are hidden is kept. */

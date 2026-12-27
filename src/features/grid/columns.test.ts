@@ -2,7 +2,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { EMPTY_LAYOUT, matchColumns, withHidden } from "./columns.ts";
+import {
+  EMPTY_LAYOUT,
+  frozenCount,
+  matchColumns,
+  sanitizeLayout,
+  togglePinned,
+  visibleColumns,
+  withHidden,
+} from "./columns.ts";
 
 const columns = [
   { name: "id", typeName: "bigint" },
@@ -45,4 +53,35 @@ test("hiding and showing only touch the named columns", () => {
 test("hiding a column that is already hidden does not list it twice", () => {
   const layout = { ...EMPTY_LAYOUT, hidden: ["a"] };
   assert.deepEqual(withHidden(layout, ["a", "b"], true).hidden, ["a", "b"]);
+});
+
+const result = (name: string) => ({ name, typeName: "text", typeOid: 25 });
+const shown = (names: string[], layout: typeof EMPTY_LAYOUT) =>
+  visibleColumns(names.map(result), layout).map((v) => v.column.name);
+
+test("pinned columns come first, each side keeping the saved order", () => {
+  const layout = { ...EMPTY_LAYOUT, order: ["c", "b", "a", "d"], pinned: ["a", "d"] };
+  assert.deepEqual(shown(["a", "b", "c", "d"], layout), ["a", "d", "c", "b"]);
+  assert.deepEqual(togglePinned(layout, "a").pinned, ["d"]);
+  assert.deepEqual(togglePinned(layout, "b").pinned, ["a", "d", "b"]);
+});
+
+test("a saved layout survives new and dropped columns", () => {
+  const layout = { ...EMPTY_LAYOUT, order: ["gone", "b", "a"], pinned: ["gone"], hidden: ["gone"] };
+  assert.deepEqual(shown(["a", "b", "added"], layout), ["b", "a", "added"]);
+});
+
+test("pinning more than fits leaves room to scroll", () => {
+  assert.equal(frozenCount([100, 100, 100], 1000), 3);
+  assert.equal(frozenCount([300, 300, 300], 900), 2);
+  assert.equal(frozenCount([900], 900), 0);
+  assert.equal(frozenCount([100], 0), 0);
+});
+
+test("a layout from storage is cleaned", () => {
+  assert.deepEqual(sanitizeLayout(null), EMPTY_LAYOUT);
+  assert.deepEqual(
+    sanitizeLayout({ order: ["a", 1], hidden: "no", widths: { a: 5, b: "x", c: 300.4 } }),
+    { order: ["a"], hidden: [], widths: { a: 20, c: 300 }, pinned: [] },
+  );
 });

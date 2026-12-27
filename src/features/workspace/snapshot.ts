@@ -10,6 +10,7 @@ import type { FilterOp, ObjectKind, SortSpec } from "../../bindings.ts";
 import type { Tab } from "../../stores/tabs.ts";
 import { checkFilter, type CompareSpec } from "../compare/compareSetup.ts";
 import type { ColumnLayout } from "../grid/columns.ts";
+import { sanitizeLayout } from "../grid/columns.ts";
 import type { FilterDraft, FilterState } from "../grid/filters.ts";
 import type { Section, TableMode } from "../structure/sections.ts";
 
@@ -277,19 +278,6 @@ function readSort(value: unknown): SortSpec[] {
   );
 }
 
-function readLayout(value: unknown): ColumnLayout {
-  const layout = isObj(value) ? value : {};
-  const widths: Record<string, number> = {};
-  if (isObj(layout["widths"])) {
-    for (const [column, width] of Object.entries(layout["widths"])) {
-      if (typeof width === "number" && Number.isFinite(width)) {
-        widths[column] = int(width, 20, 4000, 120);
-      }
-    }
-  }
-  return { order: strings(layout["order"]), hidden: strings(layout["hidden"]), widths };
-}
-
 function readFilter(value: unknown): FilterState {
   const filter = isObj(value) ? value : {};
   const drafts: FilterDraft[] = Array.isArray(filter["drafts"])
@@ -332,7 +320,7 @@ function readTable(value: unknown): SavedTable | null {
     sort: readSort(value["sort"]),
     page: int(value["page"], 0, 1_000_000, 0),
     pageSize: int(value["pageSize"], 1, 10_000, 500),
-    layout: readLayout(value["layout"]),
+    layout: sanitizeLayout(value["layout"]),
     filter: readFilter(value["filter"]),
     mode: value["mode"] === "structure" ? "structure" : "data",
     section: isKey(SECTIONS, value["section"]) ? value["section"] : "columns",

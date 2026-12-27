@@ -37,7 +37,7 @@ const table: SavedTable = {
   sort: [{ column: "created_at", dir: "desc" }],
   page: 2,
   pageSize: 100,
-  layout: { order: ["id", "name"], hidden: ["secret"], widths: { name: 240 } },
+  layout: { order: ["id", "name"], hidden: ["secret"], widths: { name: 240 }, pinned: ["id"] },
   filter: {
     open: true,
     mode: "conditions",
@@ -285,7 +285,12 @@ test("a table's sort, filter and layout are checked field by field", () => {
   assert.deepEqual(view?.sort, [{ column: "a", dir: "asc" }]);
   assert.equal(view?.page, 0);
   assert.equal(view?.pageSize, 10_000);
-  assert.deepEqual(view?.layout, { order: ["a", "b"], hidden: [], widths: { a: 20, c: 300 } });
+  assert.deepEqual(view?.layout, {
+    order: ["a", "b"],
+    hidden: [],
+    widths: { a: 20, c: 300 },
+    pinned: [],
+  });
   assert.equal(view?.filter.open, true);
   assert.equal(view?.filter.mode, "raw");
   assert.deepEqual(view?.filter.drafts, [{ id: "x", column: "a", op: "eq", values: ["1"] }]);

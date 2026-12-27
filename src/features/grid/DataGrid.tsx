@@ -36,9 +36,12 @@ import {
 } from "@/features/grid/cells";
 import {
   MIN_WIDTH,
+  EMPTY_LAYOUT,
   autoWidth,
+  frozenCount,
   moveColumn,
   orderedNames,
+  togglePinned,
   visibleColumns,
   type ColumnLayout,
 } from "@/features/grid/columns";
@@ -735,6 +738,22 @@ export function DataGrid({
   const menuIsNew = menu?.kind === "cell" && menu.row < newCount;
   const menuPageRow = menu?.kind === "cell" ? menu.row - newCount : -1;
   const wrapper = useRef<HTMLDivElement>(null);
+  const [gridWidth, setGridWidth] = useState(0);
+  useEffect(() => {
+    const element = wrapper.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setGridWidth(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const frozen = frozenCount(
+    visible
+      .filter((v) => layout.pinned.includes(v.column.name))
+      .map((v) => layout.widths[v.column.name] ?? 120),
+    gridWidth,
+  );
 
   return (
     <ContextMenu onOpenChange={(open) => !open && setMenu(null)}>
@@ -750,6 +769,7 @@ export function DataGrid({
             width="100%"
             height="100%"
             columns={gridColumns}
+            freezeColumns={frozen}
             rows={rows.length + newCount}
             getCellContent={getCellContent}
             getRowThemeOverride={getRowTheme}
@@ -833,11 +853,20 @@ export function DataGrid({
               Clear sort
             </ContextMenuItem>
             <ContextMenuSeparator />
+            <ContextMenuItem
+              onSelect={() => onLayoutChange(togglePinned(layout, menuColumn.column.name))}
+            >
+              {layout.pinned.includes(menuColumn.column.name) ? "Unpin column" : "Pin column"}
+            </ContextMenuItem>
             <ContextMenuItem onSelect={() => hide(menuColumn.column.name)}>
               Hide column
             </ContextMenuItem>
             <ContextMenuItem onSelect={() => copyToClipboard(menuColumn.column.name)}>
               Copy column name
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem onSelect={() => onLayoutChange(EMPTY_LAYOUT)}>
+              Reset columns
             </ContextMenuItem>
           </>
         )}

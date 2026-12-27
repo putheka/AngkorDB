@@ -48,6 +48,7 @@ import {
   type FilterState,
 } from "@/features/grid/filters";
 import { GridFooter } from "@/features/grid/GridFooter";
+import { layoutKey, useColumnLayouts } from "@/features/grid/columnLayouts";
 import { useRowFocus } from "@/features/grid/rowFocus";
 import { useTableView } from "@/features/grid/tableViews";
 import { useRowCount, useTableColumns, useTableRows } from "@/features/grid/useTableData";
@@ -101,7 +102,17 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   // How long the rows on this page took; the footer shows it.
   const queryMs = rows.data?.ms ?? null;
 
-  const onLayoutChange = useCallback((layout: ColumnLayout) => update({ layout }), [update]);
+  // What was saved for this table wins over what the tab had.
+  const key = layoutKey(connectionId, tab.schema, tab.name);
+  const layout = useColumnLayouts((s) => s.layouts[key]) ?? view.layout;
+  const saveLayout = useColumnLayouts((s) => s.save);
+  const onLayoutChange = useCallback(
+    (next: ColumnLayout) => {
+      update({ layout: next });
+      saveLayout(key, next);
+    },
+    [update, saveLayout, key],
+  );
 
   // Staged edits (ANG-22). A table can be edited when its rows can be told apart and the
   // connection allows writes; otherwise the reason is shown instead.
@@ -440,7 +451,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
             columns={page.columns}
             rows={page.rows}
             firstRowNumber={offset + 1}
-            layout={view.layout}
+            layout={layout}
             onLayoutChange={onLayoutChange}
             sort={view.sort}
             onSortChange={(sort) => update({ sort, page: 0 })}
@@ -494,7 +505,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               }
             : {})}
           columns={page.columns}
-          layout={view.layout}
+          layout={layout}
           onPage={(next) => update({ page: next })}
           onPageSize={(pageSize) => update({ pageSize, page: 0 })}
           onLayoutChange={onLayoutChange}
