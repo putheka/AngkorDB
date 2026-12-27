@@ -62,6 +62,15 @@ import { commands } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { diagramTabId, useTabsStore } from "@/stores/tabs";
 
+const MINIMAP = { width: 140, height: 100 };
+
+/** Fitting keeps the cards clear of what floats over the diagram: the bars on top, the zoom
+ *  buttons on the left and the small map on the right. */
+const FIT = {
+  padding: { top: "56px", right: "170px", bottom: "32px", left: "56px" },
+  maxZoom: 1,
+} as const;
+
 const NODE_TYPES = { table: TableCard };
 const MANY = "angkordb-diagram-many";
 const ONE = "angkordb-diagram-one";
@@ -508,7 +517,7 @@ function Canvas({
       }}
       edgesFocusable={false}
       fitView
-      fitViewOptions={{ padding: "32px", maxZoom: 1 }}
+      fitViewOptions={FIT}
       minZoom={0.05}
       maxZoom={2}
       onlyRenderVisibleElements
@@ -516,8 +525,8 @@ function Canvas({
       deleteKeyCode={null}
     >
       <Background gap={20} size={1} />
-      <Controls showInteractive={false} position="bottom-left" />
-      <MiniMap pannable zoomable position="bottom-right" />
+      <Controls showInteractive={false} position="bottom-left" fitViewOptions={FIT} />
+      <MiniMap pannable zoomable position="bottom-right" style={MINIMAP} />
       <Panel position="top-left">
         <FindTable cards={cards} onPick={focus} />
       </Panel>
