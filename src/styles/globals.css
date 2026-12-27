@@ -17,13 +17,13 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.54 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --ring: oklch(0.65 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -37,7 +37,7 @@
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-ring: oklch(0.65 0 0);
   /* Selection and focus color: the macOS accent color where the browser knows it. */
   --app-accent: rgb(59 130 246);
   /* SQL editor syntax colors */
@@ -52,7 +52,7 @@
      the step between warning and danger. */
   --success: oklch(50.8% 0.118 165.612);
   --success-solid: oklch(69.6% 0.17 162.48);
-  --warning: oklch(55.5% 0.163 48.998);
+  --warning: oklch(54% 0.163 48.998);
   --warning-solid: oklch(76.9% 0.188 70.08);
   --danger: oklch(50.5% 0.213 27.518);
   --danger-solid: oklch(63.7% 0.237 25.331);
