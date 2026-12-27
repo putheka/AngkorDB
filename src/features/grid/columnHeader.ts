@@ -44,6 +44,11 @@ const NAMES: Partial<Record<TypeKind, readonly string[]>> = {
   network: ["inet", "cidr", "macaddr", "macaddr8"],
 };
 
+/** Values that are compared digit by digit or read as code: monospace suits them. */
+const MONO = new Set<TypeKind>(["number", "time", "json", "uuid", "binary", "network", "array"]);
+
+export const usesMono = (kind: TypeKind): boolean => MONO.has(kind);
+
 /** Type ids from here up belong to what a database defined itself: enums, domains, composites. */
 const FIRST_USER_OID = 16384;
 

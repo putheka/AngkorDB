@@ -20,11 +20,14 @@ export const useAppearance = create<AppearanceState>()(
     }),
     {
       name: "angkordb.appearance",
-      version: 2,
-      // Compact used to be the default, so almost nobody chose it. The second look is roomier.
+      version: 3,
+      // What used to be the default, almost nobody chose. Compact became Normal (2), and
+      // monospace everywhere became fonts that fit the value (3).
       migrate: (saved, version) => {
         const prefs = sanitizeAppearance(saved);
-        return version < 2 && prefs.density === "compact" ? { ...prefs, density: "normal" } : prefs;
+        if (version < 2 && prefs.density === "compact") prefs.density = "normal";
+        if (version < 3 && prefs.gridFont === "mono") prefs.gridFont = "auto";
+        return prefs;
       },
       storage: createJSONStorage(() => localStorage),
       partialize: (s): AppearancePrefs => ({

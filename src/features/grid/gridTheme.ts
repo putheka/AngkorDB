@@ -37,6 +37,9 @@ const FONTS = {
   mono: '"SF Mono", ui-monospace, Menlo, monospace',
 } as const;
 
+/** The font of the columns that are monospace when fonts go by the value. */
+export const MONO_FONT = FONTS.mono;
+
 /** `rgba(r, g, b, a)` with another alpha. */
 function withAlpha(rgba: string, alpha: number): string {
   const [r = "0", g = "0", b = "0"] = rgba.match(/[\d.]+/g) ?? [];
@@ -78,7 +81,8 @@ export function buildGridTheme(
     headerFontStyle: `600 ${size - 1}px`,
     baseFontStyle: `${size}px`,
     markerFontStyle: `${size - 2}px`,
-    fontFamily: FONTS[prefs.gridFont],
+    // By value: text is the base, and monospace columns ask for theirs.
+    fontFamily: prefs.gridFont === "mono" ? FONTS.mono : FONTS.system,
     editorFontSize: `${size}px`,
     cellHorizontalPadding: gridMetrics(prefs).cellPadding,
   };

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ColumnInfo } from "../../bindings.ts";
-import { columnFacts, typeKind } from "./columnHeader.ts";
+import { columnFacts, typeKind, usesMono } from "./columnHeader.ts";
 
 test("the type's kind is read from its name, whatever its size", () => {
   assert.equal(typeKind("bigint"), "number");
@@ -49,4 +49,14 @@ test("a table column's tooltip says where it points, whether NULL fits and its d
     }),
     ["text", "Primary key", "Can be NULL", "Default 'a'::text"],
   );
+});
+
+test("numbers, dates and ids are monospace; names and states are not", () => {
+  for (const type of ["bigint", "numeric(20,6)", "uuid", "jsonb", "date", "text[]", "inet"]) {
+    assert.equal(usesMono(typeKind(type)), true, type);
+  }
+  for (const type of ["text", "character varying(100)", "boolean"]) {
+    assert.equal(usesMono(typeKind(type)), false, type);
+  }
+  assert.equal(usesMono(typeKind("user_status", 24_000)), false);
 });

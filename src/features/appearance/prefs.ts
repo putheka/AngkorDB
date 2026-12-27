@@ -10,7 +10,9 @@ export const APPEARANCE_MODES: readonly AppearanceMode[] = ["system", "light", "
 export type Density = "compact" | "normal" | "comfortable";
 export const DENSITIES: readonly Density[] = ["compact", "normal", "comfortable"];
 
-export type GridFont = "system" | "mono";
+/** `auto`: text in the system font; numbers, dates, ids, JSON and the like in monospace. */
+export type GridFont = "auto" | "system" | "mono";
+export const GRID_FONTS: readonly GridFont[] = ["auto", "system", "mono"];
 export const GRID_FONT_SIZES = [11, 12, 13, 14, 15, 16] as const;
 
 /** Colors of SQL syntax, in the editor and wherever SQL is shown. `default` is the app's own. */
@@ -49,7 +51,7 @@ export interface AppearancePrefs {
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
   mode: "system",
   density: "normal",
-  gridFont: "mono",
+  gridFont: "auto",
   gridFontSize: 12,
   editorTheme: "default",
   translucentSidebar: true,
@@ -94,9 +96,7 @@ export function sanitizeAppearance(value: unknown): AppearancePrefs {
   const prefs = { ...DEFAULT_APPEARANCE };
   if (isOneOf(APPEARANCE_MODES, saved["mode"])) prefs.mode = saved["mode"];
   if (isOneOf(DENSITIES, saved["density"])) prefs.density = saved["density"];
-  if (saved["gridFont"] === "system" || saved["gridFont"] === "mono") {
-    prefs.gridFont = saved["gridFont"];
-  }
+  if (isOneOf(GRID_FONTS, saved["gridFont"])) prefs.gridFont = saved["gridFont"];
   if (isOneOf(GRID_FONT_SIZES, saved["gridFontSize"])) prefs.gridFontSize = saved["gridFontSize"];
   if (
     typeof saved["editorTheme"] === "string" &&

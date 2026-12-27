@@ -66,7 +66,11 @@ const DENSITY_LABELS: Record<Density, string> = {
   normal: "Normal",
   comfortable: "Comfortable",
 };
-const GRID_FONT_LABELS: Record<GridFont, string> = { system: "System", mono: "Monospace" };
+const GRID_FONT_LABELS: Record<GridFont, string> = {
+  auto: "By value",
+  system: "System",
+  mono: "Monospace",
+};
 const KEYWORD_LABELS: Record<KeywordCase, string> = {
   upper: "UPPER CASE",
   lower: "lower case",

@@ -37,7 +37,11 @@ const DENSITY_LABELS: Record<Density, string> = {
   normal: "Normal",
   comfortable: "Comfortable",
 };
-const GRID_FONT_LABELS: Record<GridFont, string> = { system: "System", mono: "Monospace" };
+const GRID_FONT_LABELS: Record<GridFont, string> = {
+  auto: "By value",
+  system: "System",
+  mono: "Monospace",
+};
 
 /** Light or dark, grid density and font, the colors of SQL, the translucent sidebar. */
 export function AppearanceMenu() {

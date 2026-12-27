@@ -50,10 +50,10 @@ import {
 import { CellEditor, type Bounds } from "@/features/grid/editing/CellEditor";
 import type { CellValue, NewRow } from "@/features/grid/editing/changes";
 import { editorKindOf, isEditableColumn } from "@/features/grid/editing/editorKind";
-import { useChipColors, useGridTheme, type ChipColors } from "@/features/grid/gridTheme";
+import { MONO_FONT, useChipColors, useGridTheme, type ChipColors } from "@/features/grid/gridTheme";
 import { chipTone, isStatusColumn, type ChipTone } from "@/features/grid/chips";
 import { drawBoolean, drawDateTime, drawItems } from "@/features/grid/cellDraw";
-import { columnFacts, typeKind } from "@/features/grid/columnHeader";
+import { columnFacts, typeKind, usesMono } from "@/features/grid/columnHeader";
 import { arrayPreview, relativeTime, splitDateTime } from "@/features/grid/pretty";
 import { temporalKind } from "@/features/grid/temporal";
 import { drawColumnHeader } from "@/features/grid/headerDraw";
@@ -263,10 +263,11 @@ export function DataGrid({
   memory,
   copyTarget,
 }: DataGridProps) {
-  const theme = useGridTheme();
+  const gridTheme = useGridTheme();
   const chipColors = useChipColors();
   const density = useAppearance((s) => s.density);
   const gridFontSize = useAppearance((s) => s.gridFontSize);
+  const byValue = useAppearance((s) => s.gridFont === "auto");
   const { rowHeight, headerHeight } = gridMetrics({ density, gridFontSize });
   const nullDisplay = useGeneral((s) => s.nullDisplay);
   const dateFormat = useGeneral((s) => s.dateFormat);
@@ -363,8 +364,12 @@ export function DataGrid({
         id: column.name,
         title: column.name,
         width: layout.widths[column.name] ?? 120,
+        // Set per column, so it is merged once and not for every cell.
+        ...(byValue && usesMono(typeKind(column.typeName, column.typeOid))
+          ? { themeOverride: { fontFamily: MONO_FONT } }
+          : {}),
       })),
-    [visible, layout.widths],
+    [visible, layout.widths, byValue],
   );
 
   const catalog = useMemo(() => new Map((columnInfo ?? []).map((c) => [c.name, c])), [columnInfo]);
@@ -378,18 +383,24 @@ export function DataGrid({
       }
       const sorted = sort.findIndex((s) => s.column === shown.name);
       const spec = sort[sorted];
-      drawColumnHeader(ctx, rect, theme, shown.name, {
-        kind: typeKind(shown.typeName, shown.typeOid),
-        key: catalog.get(shown.name)?.isPrimaryKey
-          ? "primary"
-          : foreignKeys?.columns.has(shown.name)
-            ? "foreign"
-            : null,
-        sort: spec ? { dir: spec.dir, order: sort.length > 1 ? sorted + 1 : null } : null,
-        filtered: filteredColumns?.has(shown.name) ?? false,
-      });
+      drawColumnHeader(
+        ctx,
+        rect,
+        { ...theme, fontFamily: gridTheme.fontFamily ?? theme.fontFamily },
+        shown.name,
+        {
+          kind: typeKind(shown.typeName, shown.typeOid),
+          key: catalog.get(shown.name)?.isPrimaryKey
+            ? "primary"
+            : foreignKeys?.columns.has(shown.name)
+              ? "foreign"
+              : null,
+          sort: spec ? { dir: spec.dir, order: sort.length > 1 ? sorted + 1 : null } : null,
+          filtered: filteredColumns?.has(shown.name) ?? false,
+        },
+      );
     },
-    [visible, sort, catalog, foreignKeys, filteredColumns],
+    [visible, sort, catalog, foreignKeys, filteredColumns, gridTheme.fontFamily],
   );
 
   // The header under the pointer, once it has rested there.
@@ -422,6 +433,7 @@ export function DataGrid({
   };
   const onItemHovered = (args: GridMouseEventArgs) => {
     hideTip();
+    setHovered(args.kind === "cell" ? args.location[1] : null);
     if (args.kind !== "header" && args.kind !== "cell") return;
     const content = tipFor([args.location[0], args.kind === "header" ? -1 : args.location[1]]);
     const box = wrapper.current?.getBoundingClientRect();
@@ -483,14 +495,17 @@ export function DataGrid({
 
   // New rows are green, rows to delete red with a line through the text.
   const total = rows.length + newCount;
+  const [hovered, setHovered] = useState<number | null>(null);
+  const hoverFill = gridTheme.bgCellMedium;
   const getRowTheme = useCallback(
     (g: number) => {
       if (g < newCount) return NEW_ROW_THEME;
       if (deleted.has(g - newCount)) return DELETED_ROW_THEME;
       // The grid also draws lines where there are no rows; an empty area should look empty.
-      return g >= total ? NO_LINE : undefined;
+      if (g >= total) return NO_LINE;
+      return g === hovered && hoverFill ? { bgCell: hoverFill } : undefined;
     },
-    [newCount, deleted, total],
+    [newCount, deleted, total, hovered, hoverFill],
   );
   const fkColumns = foreignKeys?.columns;
   const drawCell = useMemo<DrawCellCallback | undefined>(() => {
@@ -997,7 +1012,10 @@ export function DataGrid({
             setMenu(null);
           }}
           onPointerDownCapture={hideTip}
-          onPointerLeave={hideTip}
+          onPointerLeave={() => {
+            hideTip();
+            setHovered(null);
+          }}
         >
           <DataEditor
             ref={grid}
@@ -1015,7 +1033,7 @@ export function DataGrid({
               const row = picked.current?.cell[1] ?? picked.rows.first();
               onActiveRowChange?.(row ?? null);
             }}
-            theme={theme}
+            theme={gridTheme}
             drawHeader={drawHeader}
             onItemHovered={onItemHovered}
             verticalBorder={false}
