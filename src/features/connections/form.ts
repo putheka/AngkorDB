@@ -144,19 +144,12 @@ export const SAFE_MODES: { value: SafeMode; label: string }[] = [
 ];
 
 /**
- * What changes when a color is picked: red (production) starts on Confirm, unless a safe mode
- * was already chosen. Picking another color never takes a safe mode away.
+ * What changes when an environment is picked: production (red) starts on Confirm, unless a safe
+ * mode was already chosen. Picking another never takes a safe mode away.
  */
 export function colorPatch(form: ConnectionForm, color: ColorTag): Partial<ConnectionForm> {
   return color === "red" && form.safeMode === "off" ? { color, safeMode: "confirm" } : { color };
 }
-
-export const COLOR_TAGS: { value: ColorTag; label: string }[] = [
-  { value: "none", label: "No color" },
-  { value: "green", label: "Green" },
-  { value: "yellow", label: "Yellow" },
-  { value: "red", label: "Red (production)" },
-];
 
 /** Text that looks like a connection URL, e.g. pasted from a dashboard. */
 export const CONNECTION_URL_PATTERN = /^\s*postgres(ql)?:\/\//i;

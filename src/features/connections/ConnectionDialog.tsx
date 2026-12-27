@@ -24,7 +24,6 @@ import {
 } from "@/components/ui/select";
 import {
   applyParsedUrl,
-  COLOR_TAGS,
   colorPatch,
   CONNECTION_URL_PATTERN,
   emptyForm,
@@ -44,6 +43,8 @@ import {
   verifiesCertificate,
   type ConnectionForm,
 } from "@/features/connections/form";
+import { ColorDot } from "@/features/connections/ColorDot";
+import { ENVIRONMENTS, suggestEnvironment } from "@/features/connections/environment";
 import { HostKeyDetails } from "@/features/connections/HostKeyDialog";
 import { hostKeyStop, type HostKeyStop } from "@/features/connections/hostKey";
 import { useGeneral } from "@/stores/general";
@@ -83,6 +84,11 @@ function ConnectionFormBody({ connection, groups, onClose }: ConnectionDialogPro
       ? formFromConnection(connection)
       : { ...emptyForm, safeMode: useGeneral.getState().defaultSafeMode },
   );
+  const suggested =
+    form.color === "none"
+      ? suggestEnvironment({ name: form.name, host: form.host, tunnelled: form.useSsh })
+      : null;
+  const suggestedLabel = ENVIRONMENTS.find((e) => e.value === suggested)?.label;
   const [showErrors, setShowErrors] = useState(false);
   const [urlText, setUrlText] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
@@ -279,13 +285,29 @@ function ConnectionFormBody({ connection, groups, onClose }: ConnectionDialogPro
             autoComplete="off"
           />
         </Row>
-        <Row label="Status color">
-          <div className="flex items-center justify-between gap-3">
-            <ColorPicker value={form.color} onChange={(color) => update(colorPatch(form, color))} />
-            <div className="flex items-center gap-2">
-              <Label htmlFor="conn-group" className="font-normal text-muted-foreground">
-                Tag
-              </Label>
+        <Row label="Environment">
+          <div className="flex flex-col gap-1.5">
+            <EnvironmentPicker
+              value={form.color}
+              onChange={(color) => update(colorPatch(form, color))}
+            />
+            {suggested && (
+              <p className="text-xs text-muted-foreground">
+                This looks like {suggestedLabel}.{" "}
+                <button
+                  type="button"
+                  className="font-medium text-foreground underline underline-offset-2"
+                  onClick={() => update(colorPatch(form, suggested))}
+                >
+                  Use it
+                </button>
+              </p>
+            )}
+          </div>
+        </Row>
+        <Row label="Group" htmlFor="conn-group">
+          <div className="flex items-center">
+            <div className="flex items-center">
               <Input
                 id="conn-group"
                 value={form.group}
@@ -886,14 +908,15 @@ function LinkButton(props: { onClick: () => void; children: ReactNode }) {
   );
 }
 
-const SWATCH: Record<ColorTag, string> = {
-  none: "border-muted-foreground/40",
-  green: "border-success-solid bg-success-solid",
-  yellow: "border-warning-solid bg-warning-solid",
-  red: "border-danger-solid bg-danger-solid",
+const PICKED: Record<ColorTag, string> = {
+  none: "border-ring bg-muted",
+  green: "border-success-solid bg-success-solid/15",
+  yellow: "border-warning-solid bg-warning-solid/15",
+  red: "border-danger-solid bg-danger-solid/15",
 };
 
-function ColorPicker({
+/** How careful to be here, by name; each is shown in its color everywhere else. */
+function EnvironmentPicker({
   value,
   onChange,
 }: {
@@ -901,22 +924,24 @@ function ColorPicker({
   onChange: (color: ColorTag) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label="Color tag" className="flex h-8 items-center gap-2.5">
-      {COLOR_TAGS.map((tag) => (
+    <div role="radiogroup" aria-label="Environment" className="flex flex-wrap gap-1.5">
+      {ENVIRONMENTS.map((environment) => (
         <button
-          key={tag.value}
+          key={environment.value}
           type="button"
           role="radio"
-          aria-checked={value === tag.value}
-          aria-label={tag.label}
-          title={tag.label}
-          onClick={() => onChange(tag.value)}
+          aria-checked={value === environment.value}
+          onClick={() => onChange(environment.value)}
           className={cn(
-            "size-5 rounded-full border-2 outline-offset-2 transition-shadow focus-visible:outline-2 focus-visible:outline-ring",
-            SWATCH[tag.value],
-            value === tag.value && "ring-2 ring-ring ring-offset-2 ring-offset-background",
+            "flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring",
+            value === environment.value
+              ? PICKED[environment.value]
+              : "text-muted-foreground hover:bg-muted",
           )}
-        />
+        >
+          <ColorDot color={environment.value} className="size-2" />
+          {environment.label}
+        </button>
       ))}
     </div>
   );
