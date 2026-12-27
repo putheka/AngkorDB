@@ -16,6 +16,18 @@ export default tseslint.config(
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
       "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/consistent-type-imports": "error",
+      // Name the properties that move: `transition-all` animates layout too.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "Literal[value=/\\btransition-all\\b/]",
+          message: "Use transition-[…] with the exact properties, not transition-all.",
+        },
+        {
+          selector: "TemplateElement[value.raw=/\\btransition-all\\b/]",
+          message: "Use transition-[…] with the exact properties, not transition-all.",
+        },
+      ],
     },
   },
   {

@@ -70,6 +70,24 @@ html.translucent-sidebar.dark aside[data-sidebar] {
   background-color: color-mix(in oklab, var(--sidebar) 45%, transparent);
 }
 
+/*
+ * Motion (ANG-227). Only `transform`, `opacity` and `clip-path` move, plus color fades on hover.
+ *
+ * NEVER animated: the command field, switching tabs, anything started by a key, grid cells and
+ * scrolling, sorting, typing, numbers in Activity. Never `transition: all` (lint refuses it).
+ */
+@theme static {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); /* coming and going */
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1); /* moving on screen */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1); /* sheets and panels */
+}
+
+:root {
+  --fast: 120ms;
+  --normal: 180ms;
+  --sheet: 260ms;
+}
+
 @theme inline {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
   --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
