@@ -72,7 +72,7 @@ export function DetailField(props: DetailFieldProps) {
           <span
             role="img"
             aria-label="Edited"
-            className="size-1.5 shrink-0 self-center rounded-full bg-yellow-500"
+            className="size-1.5 shrink-0 self-center rounded-full bg-warning-solid"
           />
         )}
         <span className="ml-auto flex shrink-0 gap-0.5">

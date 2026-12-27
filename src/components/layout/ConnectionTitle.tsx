@@ -33,9 +33,9 @@ import { useTabsStore } from "@/stores/tabs";
 
 const TAG_STYLE: Record<ColorTag, string> = {
   none: "bg-muted text-muted-foreground",
-  green: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-  yellow: "bg-amber-400/20 text-amber-700 dark:text-amber-400",
-  red: "bg-red-500/15 text-red-700 dark:text-red-400",
+  green: "bg-success-solid/15 text-success",
+  yellow: "bg-warning-solid/20 text-warning",
+  red: "bg-danger-solid/15 text-danger",
 };
 
 /** The group in capitals, coloured like the connection; a dot when it has no group. */
@@ -120,7 +120,7 @@ export function ConnectionTitle() {
           {health.data?.reconnecting && (
             <span
               role="status"
-              className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-amber-600 dark:text-amber-400"
+              className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-warning"
               title="The connection was lost. A new one is being made."
             >
               <span className="size-1.5 animate-pulse rounded-full bg-current" />

@@ -54,7 +54,7 @@ function useCompareStatus(id: string | null) {
 
 const TINT: Record<DifferenceKind, string> = {
   onlySource: "bg-destructive/10",
-  onlyTarget: "bg-emerald-500/10",
+  onlyTarget: "bg-success-solid/10",
   changed: "",
 };
 
@@ -189,7 +189,7 @@ export function CompareView({
           )}
         </p>
         {!targetOpen && (
-          <p role="alert" className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+          <p role="alert" className="flex items-center gap-1.5 text-warning">
             <TriangleAlertIcon className="size-3.5" />
             {targetName} is not open: open it to run this comparison.
           </p>
@@ -207,7 +207,7 @@ export function CompareView({
         )}
         {status &&
           notes(status, status.differences.length).map((note) => (
-            <p key={note} className="flex items-start gap-1.5 text-amber-700 dark:text-amber-300">
+            <p key={note} className="flex items-start gap-1.5 text-warning">
               <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
               {note}
             </p>
@@ -449,7 +449,7 @@ function Value({
       className={cn(
         base,
         empty && "text-muted-foreground italic",
-        changed && "bg-amber-500/20 font-medium",
+        changed && "bg-warning-solid/20 font-medium",
       )}
     >
       {text}

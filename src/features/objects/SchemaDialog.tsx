@@ -201,7 +201,7 @@ export function SchemaDialog({ connectionId, mode, current, onClose }: Props) {
                   </span>
                 </span>
               </label>
-              <p className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300">
+              <p className="flex items-start gap-2 text-xs text-warning">
                 <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0" />
                 This can't be undone: the data is gone for good.
               </p>

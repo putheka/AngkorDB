@@ -41,9 +41,9 @@ export function PendingChip({
   return (
     <div
       role="status"
-      className="flex min-w-0 items-center gap-1 rounded-md bg-yellow-400/15 py-0.5 pr-0.5 pl-2"
+      className="flex min-w-0 items-center gap-1 rounded-md bg-warning-solid/15 py-0.5 pr-0.5 pl-2"
     >
-      <PencilIcon className="size-3 shrink-0 text-yellow-600 dark:text-yellow-400" />
+      <PencilIcon className="size-3 shrink-0 text-warning" />
       <span className="min-w-0 truncate tabular-nums">{describePending(summary)} not saved</span>
       <Button size="xs" variant="ghost" disabled={committing} onClick={onPreview}>
         Preview SQL

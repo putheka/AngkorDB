@@ -237,7 +237,7 @@ function TabButton({
 }
 
 const SEVERITY_STYLE: Record<string, string> = {
-  WARNING: "text-amber-600 dark:text-amber-400",
+  WARNING: "text-warning",
   ERROR: "text-destructive",
 };
 
@@ -380,7 +380,7 @@ function RowsResult({
           {number.format(outcome.rows.length)} {outcome.rows.length === 1 ? "row" : "rows"} · {time}
         </span>
         {outcome.truncated && (
-          <span className="text-amber-600 dark:text-amber-400">
+          <span className="text-warning">
             Results cut at {number.format(outcome.rows.length)} rows. Add a LIMIT or a WHERE to see
             the rest.
           </span>

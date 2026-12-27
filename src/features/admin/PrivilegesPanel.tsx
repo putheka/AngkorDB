@@ -229,7 +229,10 @@ function Matrix({
                   return (
                     <td
                       key={p}
-                      className={cn("px-2 py-1 text-center", value !== held && "bg-amber-500/15")}
+                      className={cn(
+                        "px-2 py-1 text-center",
+                        value !== held && "bg-warning-solid/15",
+                      )}
                     >
                       <input
                         type="checkbox"

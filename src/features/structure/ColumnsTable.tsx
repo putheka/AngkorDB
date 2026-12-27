@@ -133,10 +133,7 @@ function ColumnRow({ column, editing }: { column: StructureColumn; editing?: Col
             column.name
           )}
           {column.isPrimaryKey && (
-            <KeyRoundIcon
-              aria-label="Primary key"
-              className="size-3 shrink-0 text-amber-600 dark:text-amber-400"
-            />
+            <KeyRoundIcon aria-label="Primary key" className="size-3 shrink-0 text-warning" />
           )}
           {column.foreignKeys.map((fk) => (
             <button
@@ -178,7 +175,7 @@ function ColumnRow({ column, editing }: { column: StructureColumn; editing?: Col
             onClick={() => editing.onEdit(column, { nullable: !nullable })}
             className={cn(
               "rounded px-1.5 py-0.5 enabled:hover:bg-accent/60",
-              edit?.nullable !== undefined && "bg-amber-500/15",
+              edit?.nullable !== undefined && "bg-warning-solid/15",
             )}
           >
             {nullable ? "yes" : "NO"}
@@ -259,8 +256,8 @@ function ColumnRow({ column, editing }: { column: StructureColumn; editing?: Col
 
 function NewColumnRow({ column, editing }: { column: NewColumn; editing: ColumnsEditing }) {
   return (
-    <tr className="border-b border-border/50 bg-emerald-500/10 align-top">
-      <td className="px-2 py-1 text-right text-emerald-700 dark:text-emerald-400">new</td>
+    <tr className="border-b border-border/50 bg-success-solid/10 align-top">
+      <td className="px-2 py-1 text-right text-success">new</td>
       <td className="px-2 py-1">
         <input
           aria-label="Name of the new column"

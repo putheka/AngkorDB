@@ -238,7 +238,7 @@ export function ObjectActionDialog({ connectionId, action, object, onClose }: Pr
           {destructive && (
             <p
               role="status"
-              className="flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+              className="flex items-start gap-2 rounded-md bg-warning-solid/10 px-3 py-2 text-xs text-warning"
             >
               <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0" />
               <span>This can't be undone: the data is gone for good.</span>

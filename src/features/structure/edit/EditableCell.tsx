@@ -82,7 +82,7 @@ export function EditableCell({
       className={cn(
         "block w-full max-w-72 min-w-16 truncate rounded px-1.5 py-0.5 text-left enabled:hover:bg-accent/60",
         mono && "font-mono",
-        changed && "bg-amber-500/15",
+        changed && "bg-warning-solid/15",
         !value && "text-muted-foreground",
         className,
       )}

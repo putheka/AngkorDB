@@ -18,10 +18,7 @@ export function NotebookResultTable({
   const timing = result.durationMs === null ? "" : ` · ${Math.round(result.durationMs)} ms`;
 
   const staleNote = stale && (
-    <p
-      role="status"
-      className="rounded-md bg-amber-500/10 px-2 py-1 text-[11px] text-amber-800 dark:text-amber-200"
-    >
+    <p role="status" className="rounded-md bg-warning-solid/10 px-2 py-1 text-[11px] text-warning">
       Stale: the SQL changed after this ran. Run the cell again to update it.
     </p>
   );

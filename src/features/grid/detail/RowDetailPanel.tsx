@@ -72,12 +72,10 @@ export function RowDetailPanel({
       badge={
         <>
           {row?.status === "new" && (
-            <span className="rounded bg-green-500/20 px-1.5 text-xs text-green-700 dark:text-green-400">
-              new
-            </span>
+            <span className="rounded bg-success-solid/20 px-1.5 text-xs text-success">new</span>
           )}
           {row?.status === "deleted" && (
-            <span className="rounded bg-red-500/20 px-1.5 text-xs text-red-700 dark:text-red-400">
+            <span className="rounded bg-danger-solid/20 px-1.5 text-xs text-danger">
               to be deleted
             </span>
           )}

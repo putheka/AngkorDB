@@ -253,8 +253,8 @@ function QueryActions({ tab }: { tab: QueryTab }) {
                 className={cn(
                   "flex h-6 items-center gap-1 rounded-md px-1.5",
                   view.transaction === "failed"
-                    ? "bg-red-500/15 text-red-700 dark:text-red-300"
-                    : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                    ? "bg-danger-solid/15 text-danger"
+                    : "bg-warning-solid/15 text-warning",
                 )}
               >
                 <CircleDotIcon className="size-3.5" />
@@ -341,7 +341,7 @@ export function Toolbar() {
       className={cn(
         "@container/toolbar flex h-11 shrink-0 items-center gap-2 border-b pr-3 pl-20 text-xs font-medium text-muted-foreground",
         // A red line under the bar while a production connection is in front.
-        careful && "border-b-2 border-b-red-500/70",
+        careful && "border-b-2 border-b-danger-solid/70",
       )}
     >
       {connected && (

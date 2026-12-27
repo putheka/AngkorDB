@@ -183,7 +183,7 @@ export function PendingBar({ edit, apply }: { edit: DiagramEdit; apply: DiagramA
                 </div>
               )}
               {edit.built.warnings.length > 0 && (
-                <ul className="mt-2 flex flex-col gap-0.5 text-amber-700 dark:text-amber-300">
+                <ul className="mt-2 flex flex-col gap-0.5 text-warning">
                   {edit.built.warnings.map((w) => (
                     <li key={w}>{w}</li>
                   ))}

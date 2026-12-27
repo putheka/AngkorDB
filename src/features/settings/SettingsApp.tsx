@@ -412,7 +412,7 @@ function Tools() {
         {found.isPending ? (
           <p className="text-muted-foreground">Looking…</p>
         ) : (found.data ?? []).length === 0 ? (
-          <p className="text-amber-700 dark:text-amber-300">{advice.warning}</p>
+          <p className="text-warning">{advice.warning}</p>
         ) : (
           <ul className="flex flex-col gap-1">
             {(found.data ?? []).map((tool) => (

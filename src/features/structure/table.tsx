@@ -36,7 +36,7 @@ export function Badge({ children, tone }: { children: ReactNode; tone?: "warn" }
     <span
       className={cn(
         "mr-1 rounded-full px-1.5 py-px text-[10px]",
-        tone === "warn" ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-muted",
+        tone === "warn" ? "bg-warning-solid/15 text-warning" : "bg-muted",
       )}
     >
       {children}

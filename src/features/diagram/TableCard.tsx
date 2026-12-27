@@ -127,7 +127,7 @@ function Row({
     <div
       className={cn(
         "group relative flex items-center gap-1.5 px-2.5 font-mono text-[11px]",
-        fresh && "border-l-2 border-emerald-500 bg-emerald-500/10 pl-2",
+        fresh && "border-l-2 border-success-solid bg-success-solid/10 pl-2",
         dropped && "bg-destructive/10 text-muted-foreground line-through",
       )}
       style={{ height: ROW_HEIGHT }}
@@ -135,9 +135,9 @@ function Row({
     >
       <span className="flex w-3.5 shrink-0 justify-center">
         {c.primaryKey ? (
-          <KeyRoundIcon className="size-3 text-amber-500" aria-label="Primary key" />
+          <KeyRoundIcon className="size-3 text-warning-solid" aria-label="Primary key" />
         ) : c.foreignKey ? (
-          <LinkIcon className="size-3 text-sky-500" aria-label="Foreign key" />
+          <LinkIcon className="size-3 text-info-solid" aria-label="Foreign key" />
         ) : null}
       </span>
       <span
@@ -153,7 +153,7 @@ function Row({
       </span>
       {changed && (
         <span
-          className="size-1.5 shrink-0 rounded-full bg-amber-500"
+          className="size-1.5 shrink-0 rounded-full bg-warning-solid"
           role="img"
           aria-label="changed"
           title={was || "changed"}
@@ -230,7 +230,7 @@ export const TableCard = memo(function TableCard({ data, selected }: NodeProps<T
       className={cn(
         "overflow-hidden rounded-md border bg-card text-card-foreground shadow-sm",
         stub && "border-dashed bg-muted/60 text-muted-foreground shadow-none",
-        fresh && "border-emerald-500",
+        fresh && "border-success-solid",
         dropped && "border-dashed border-destructive opacity-70",
         selected && "ring-2 ring-ring",
       )}
@@ -264,7 +264,7 @@ export const TableCard = memo(function TableCard({ data, selected }: NodeProps<T
           </span>
         )}
         {fresh && (
-          <span className="shrink-0 rounded bg-emerald-500/15 px-1 text-[10px] font-normal text-emerald-700 dark:text-emerald-300">
+          <span className="shrink-0 rounded bg-success-solid/15 px-1 text-[10px] font-normal text-success">
             new
           </span>
         )}
@@ -278,7 +278,7 @@ export const TableCard = memo(function TableCard({ data, selected }: NodeProps<T
         )}
         {changed && (
           <span
-            className="size-1.5 shrink-0 rounded-full bg-amber-500"
+            className="size-1.5 shrink-0 rounded-full bg-warning-solid"
             role="img"
             aria-label="changed"
             title="Has pending changes"

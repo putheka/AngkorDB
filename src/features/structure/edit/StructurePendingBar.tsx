@@ -26,7 +26,7 @@ export function StructurePendingBar({
   onDiscard,
 }: Props) {
   return (
-    <div className="shrink-0 border-b bg-amber-500/10 px-3 py-1.5 text-xs">
+    <div className="shrink-0 border-b bg-warning-solid/10 px-3 py-1.5 text-xs">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">Not saved yet:</span>
         <span>{summary}</span>
@@ -49,7 +49,7 @@ export function StructurePendingBar({
         </div>
       </div>
       {problems.length > 0 && (
-        <ul role="status" className="mt-1 list-disc pl-5 text-amber-800 dark:text-amber-300">
+        <ul role="status" className="mt-1 list-disc pl-5 text-warning">
           {problems.map((p) => (
             <li key={p}>{p}</li>
           ))}

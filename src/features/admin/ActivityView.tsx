@@ -86,7 +86,7 @@ export function ActivityView({ connectionId }: { connectionId: string }) {
             >
               {m === "processes" ? "Processes" : "Locks"}
               {m === "locks" && waiting > 0 && (
-                <span className="ml-1.5 rounded-full bg-amber-500/20 px-1.5 text-amber-700 dark:text-amber-300">
+                <span className="ml-1.5 rounded-full bg-warning-solid/20 px-1.5 text-warning">
                   {waiting}
                 </span>
               )}
@@ -191,8 +191,8 @@ function StateBadge({ backend }: { backend: Backend }) {
     <span
       className={cn(
         "rounded px-1.5 py-0.5 whitespace-nowrap",
-        backend.state === "active" && "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-        isInTransaction(backend) && "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+        backend.state === "active" && "bg-success-solid/15 text-success",
+        isInTransaction(backend) && "bg-warning-solid/15 text-warning",
         backend.state === "idle" && "text-muted-foreground",
       )}
     >
@@ -327,9 +327,7 @@ function ProcessTable({
                 title={describeWait(b)}
               >
                 {isBlocked(b) ? (
-                  <span className="text-amber-700 dark:text-amber-300">
-                    blocked by {b.blockedBy.join(", ")}
-                  </span>
+                  <span className="text-warning">blocked by {b.blockedBy.join(", ")}</span>
                 ) : (
                   describeWait(b)
                 )}
@@ -457,9 +455,7 @@ function Waiter({
         <span className="font-mono">{b.pid}</span>
         <div className="min-w-0 flex-1">
           <p>
-            <span className="text-amber-700 dark:text-amber-300">
-              {b.lockWait ? `waits for ${b.lockWait}` : "waits"}
-            </span>{" "}
+            <span className="text-warning">{b.lockWait ? `waits for ${b.lockWait}` : "waits"}</span>{" "}
             <span className="text-muted-foreground">
               for {formatSeconds(b.stateSecs)} · {b.user ?? "—"} · blocked by{" "}
               {b.blockedBy.join(", ")}

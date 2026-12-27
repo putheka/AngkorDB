@@ -399,7 +399,7 @@ function TablePicker({
 function Highlighted({ text, form }: { text: string; form: SearchForm }): ReactNode {
   return pieces(text, form.value, form.mode, form.caseSensitive).map((p, i) =>
     p.hit ? (
-      <mark key={i} className="rounded-sm bg-amber-300/40 px-0.5 text-foreground">
+      <mark key={i} className="rounded-sm bg-warning-solid/40 px-0.5 text-foreground">
         {p.text}
       </mark>
     ) : (
@@ -486,9 +486,9 @@ function Problems({
   onRetry: (table: string) => void;
 }) {
   return (
-    <section className="rounded-lg border border-amber-500/40 bg-amber-500/5">
+    <section className="rounded-lg border border-warning-solid/40 bg-warning-solid/5">
       <h3 className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium">
-        <TriangleAlertIcon className="size-3.5 text-amber-600 dark:text-amber-300" />
+        <TriangleAlertIcon className="size-3.5 text-warning" />
         {problems.length === 1
           ? "1 table was not searched"
           : `${problems.length} tables were not searched`}

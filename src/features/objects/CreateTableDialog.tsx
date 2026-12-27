@@ -244,7 +244,7 @@ export function CreateTableDialog({ connectionId, schema, onClose }: Props) {
           </div>
 
           {problems.length > 0 && (
-            <ul role="status" className="list-disc pl-5 text-xs text-amber-700 dark:text-amber-300">
+            <ul role="status" className="list-disc pl-5 text-xs text-warning">
               {problems.map((p) => (
                 <li key={p}>{p}</li>
               ))}

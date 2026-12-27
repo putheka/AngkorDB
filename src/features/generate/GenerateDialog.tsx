@@ -270,7 +270,7 @@ function Editor({
               key={`${p.level}:${p.column}:${i}`}
               className={cn(
                 "flex items-start gap-1.5",
-                p.level === "error" ? "text-destructive" : "text-amber-700 dark:text-amber-300",
+                p.level === "error" ? "text-destructive" : "text-warning",
               )}
             >
               <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
@@ -454,9 +454,7 @@ function WriteProgress({
         </div>
         <p className="flex items-center gap-2 text-sm">
           {running && <Loader2Icon className="size-4 animate-spin" />}
-          {status?.state === "done" && (
-            <CheckIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
-          )}
+          {status?.state === "done" && <CheckIcon className="size-4 text-success" />}
           <span>
             {status?.state === "done" && `Inserted ${rows(sent)} rows into ${table}.`}
             {status?.state === "cancelled" && "Stopped: nothing was kept."}
@@ -508,10 +506,7 @@ function Flags({ problems }: { problems: Warning[] }) {
   return (
     <TriangleAlertIcon
       aria-label={error ? "Error" : "Warning"}
-      className={cn(
-        "size-3.5 shrink-0",
-        error ? "text-destructive" : "text-amber-700 dark:text-amber-300",
-      )}
+      className={cn("size-3.5 shrink-0", error ? "text-destructive" : "text-warning")}
     />
   );
 }

@@ -287,7 +287,7 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
       {queryView.transactionLost && (
         <div
           role="alert"
-          className="flex items-center gap-2 border-b bg-amber-500/10 px-4 py-1.5 text-xs text-amber-800 dark:text-amber-200"
+          className="flex items-center gap-2 border-b bg-warning-solid/10 px-4 py-1.5 text-xs text-warning"
         >
           <span className="min-w-0 flex-1">{TRANSACTION_LOST}</span>
           <Button size="xs" variant="ghost" onClick={() => updateView({ transactionLost: false })}>
@@ -300,8 +300,8 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
           role="status"
           className={
             queryView.transaction === "failed"
-              ? "flex items-center gap-2 border-b bg-red-500/10 px-4 py-1.5 text-xs text-red-700 dark:text-red-300"
-              : "flex items-center gap-2 border-b bg-amber-500/10 px-4 py-1.5 text-xs text-amber-800 dark:text-amber-200"
+              ? "flex items-center gap-2 border-b bg-danger-solid/10 px-4 py-1.5 text-xs text-danger"
+              : "flex items-center gap-2 border-b bg-warning-solid/10 px-4 py-1.5 text-xs text-warning"
           }
         >
           <span className="min-w-0 flex-1">

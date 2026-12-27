@@ -476,7 +476,7 @@ function ConnectionFormBody({ connection, groups, onClose }: ConnectionDialogPro
             className={cn(
               "px-4 font-medium",
               form.useSsh
-                ? "bg-orange-500 text-white hover:bg-orange-500/90"
+                ? "bg-caution-solid text-white hover:bg-caution-solid/90"
                 : "bg-secondary text-secondary-foreground hover:bg-secondary/80",
             )}
           >
@@ -781,7 +781,7 @@ function ConnectionFormBody({ connection, groups, onClose }: ConnectionDialogPro
           </p>
         )}
         {test.isSuccess && (
-          <p className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+          <p className="flex items-center gap-2 text-success">
             <CheckIcon className="size-4" />
             Connected · PostgreSQL {test.data.serverVersion} · {test.data.latencyMs} ms
           </p>
@@ -793,7 +793,7 @@ function ConnectionFormBody({ connection, groups, onClose }: ConnectionDialogPro
         )}
         {sshTest.isSuccess && (
           <div className="flex flex-col gap-1">
-            <p className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+            <p className="flex items-center gap-2 text-success">
               <CheckIcon className="size-4" />
               SSH login works · host key {sshTest.data.fingerprint || "known"}
             </p>
@@ -802,7 +802,7 @@ function ConnectionFormBody({ connection, groups, onClose }: ConnectionDialogPro
                 The SSH server can reach {form.host}:{form.port}.
               </p>
             ) : (
-              <p className="flex items-start gap-2 pl-0.5 text-xs text-amber-700 dark:text-amber-300">
+              <p className="flex items-start gap-2 pl-0.5 text-xs text-warning">
                 <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
                 {sshTest.data.databaseProblem ?? "The SSH server can't reach the database."}
               </p>
@@ -885,9 +885,9 @@ function LinkButton(props: { onClick: () => void; children: ReactNode }) {
 
 const SWATCH: Record<ColorTag, string> = {
   none: "border-muted-foreground/40",
-  green: "border-emerald-500 bg-emerald-500",
-  yellow: "border-amber-400 bg-amber-400",
-  red: "border-red-500 bg-red-500",
+  green: "border-success-solid bg-success-solid",
+  yellow: "border-warning-solid bg-warning-solid",
+  red: "border-danger-solid bg-danger-solid",
 };
 
 function ColorPicker({
@@ -964,7 +964,7 @@ function TestFailure({
   if (stop?.kind !== "unknown") return <ErrorNote error={error} />;
   return (
     <div role="alert" className="flex flex-col gap-2">
-      <p className="flex items-start gap-2 text-amber-700 dark:text-amber-300">
+      <p className="flex items-start gap-2 text-warning">
         <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
         {stop.message}
       </p>

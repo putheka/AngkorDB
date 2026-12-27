@@ -251,24 +251,24 @@ export function SyncDialog({
             <p className="text-destructive">{errorMessage(structure.error)}</p>
           )}
           {!destOpen && (
-            <p role="alert" className="text-amber-700 dark:text-amber-300">
+            <p role="alert" className="text-warning">
               {nameOf(to.connectionId)} is not open: open it to run the script. You can still copy
               or save it.
             </p>
           )}
           {readOnly && (
-            <p role="alert" className="text-amber-700 dark:text-amber-300">
+            <p role="alert" className="text-warning">
               {nameOf(to.connectionId)} is read-only (safe mode), so the script can't run there.
             </p>
           )}
           {plan?.warnings.map((w) => (
-            <p key={w} className="flex items-start gap-1.5 text-amber-700 dark:text-amber-300">
+            <p key={w} className="flex items-start gap-1.5 text-warning">
               <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
               {w}
             </p>
           ))}
           {plan && plan.skipped.length > 0 && (
-            <p className="flex items-start gap-1.5 text-amber-700 dark:text-amber-300">
+            <p className="flex items-start gap-1.5 text-warning">
               <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
               {n(plan.skipped.length)} row{plan.skipped.length === 1 ? "" : "s"} left out, such as
               key {plan.skipped[0]?.key.join(", ")}: {plan.skipped[0]?.reason}.

@@ -154,7 +154,7 @@ function LoadedPlan({ run, plan, json }: { run: ExplainRun; plan: ParsedPlan; js
       {run.analyzed && run.statementKind !== "read" && (
         <p
           role="status"
-          className="flex shrink-0 items-start gap-2 border-b bg-amber-500/10 px-3 py-1.5 text-amber-700 dark:text-amber-300"
+          className="flex shrink-0 items-start gap-2 border-b bg-warning-solid/10 px-3 py-1.5 text-warning"
         >
           <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0" />
           <span>
@@ -189,14 +189,14 @@ function LoadedPlan({ run, plan, json }: { run: ExplainRun; plan: ParsedPlan; js
 
 const HEAT_ROW: Record<Heat, string> = {
   hottest: "border-l-destructive bg-destructive/10",
-  hot: "border-l-orange-500 bg-orange-500/10",
-  warm: "border-l-amber-400 bg-amber-400/10",
+  hot: "border-l-caution-solid bg-caution-solid/10",
+  warm: "border-l-warning-solid bg-warning-solid/10",
   none: "border-l-transparent",
 };
 const HEAT_BAR: Record<Heat, string> = {
   hottest: "bg-destructive",
-  hot: "bg-orange-500",
-  warm: "bg-amber-400",
+  hot: "bg-caution-solid",
+  warm: "bg-warning-solid",
   none: "bg-muted-foreground/40",
 };
 
@@ -292,10 +292,7 @@ function NodeRow({
         </button>
 
         {node.warnings.map((warning) => (
-          <p
-            key={warning}
-            className="flex items-start gap-1.5 px-2 pb-1.5 pl-[26px] text-amber-700 dark:text-amber-400"
-          >
+          <p key={warning} className="flex items-start gap-1.5 px-2 pb-1.5 pl-[26px] text-warning">
             <AlertTriangleIcon className="mt-0.5 size-3 shrink-0" />
             {warning}
           </p>

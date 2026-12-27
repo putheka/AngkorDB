@@ -67,7 +67,7 @@ export function StructurePreviewDialog({
         {destructive.length > 0 && (
           <p
             role="status"
-            className="flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+            className="flex items-start gap-2 rounded-md bg-warning-solid/10 px-3 py-2 text-xs text-warning"
           >
             <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0" />
             <span>

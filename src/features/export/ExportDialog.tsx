@@ -401,9 +401,7 @@ export function ExportDialog({ connectionId, seed, onClose }: Props) {
             </div>
             <p className="flex items-center gap-2 text-sm">
               {running && <Loader2Icon className="size-4 animate-spin" />}
-              {finished?.state === "done" && (
-                <CheckIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
-              )}
+              {finished?.state === "done" && <CheckIcon className="size-4 text-success" />}
               <span>
                 {finished?.state === "done" && "Done · "}
                 {finished?.state === "cancelled" && "Cancelled · "}

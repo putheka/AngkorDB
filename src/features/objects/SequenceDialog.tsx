@@ -147,7 +147,7 @@ export function SequenceDialog({
                 {valid ? trimmed : "This number"} was already used: the next one is after it
               </label>
             </div>
-            <p className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300">
+            <p className="flex items-start gap-2 text-xs text-warning">
               <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0" />
               Setting it at or below a value that is in a table makes the next insert fail with a
               duplicate key.

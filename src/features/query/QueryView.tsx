@@ -344,7 +344,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
             {view.transactionLost && (
               <div
                 role="alert"
-                className="flex shrink-0 items-center gap-2 border-b bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200"
+                className="flex shrink-0 items-center gap-2 border-b bg-warning-solid/10 px-3 py-1.5 text-xs text-warning"
               >
                 <span className="min-w-0 flex-1">{TRANSACTION_LOST}</span>
                 <Button

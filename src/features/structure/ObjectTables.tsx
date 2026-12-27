@@ -129,7 +129,7 @@ export function IndexesTable({
             );
           })}
           {added.map((index) => (
-            <tr key={index.id} className="border-b border-border/50 bg-emerald-500/10 align-top">
+            <tr key={index.id} className="border-b border-border/50 bg-success-solid/10 align-top">
               <td className="px-2 py-1 font-medium">
                 {index.name.trim() || (
                   <span className="text-muted-foreground">named by the server</span>
@@ -242,7 +242,7 @@ export function ConstraintsTable({
             );
           })}
           {added.map((c) => (
-            <tr key={c.id} className="border-b border-border/50 bg-emerald-500/10 align-top">
+            <tr key={c.id} className="border-b border-border/50 bg-success-solid/10 align-top">
               <td className="px-2 py-1 font-medium">
                 {c.name.trim() || (
                   <span className="text-muted-foreground">named by the server</span>

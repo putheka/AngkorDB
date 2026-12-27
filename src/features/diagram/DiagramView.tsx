@@ -154,7 +154,7 @@ function toEdge(l: Link, schema: string, marks: Marks): Edge {
     ...(mark === "dropped"
       ? { style: { stroke: "var(--destructive)", strokeDasharray: "4 3" } }
       : mark === "new"
-        ? { style: { stroke: "var(--color-emerald-500)" } }
+        ? { style: { stroke: "var(--success-solid)" } }
         : {}),
   };
 }
@@ -265,7 +265,7 @@ function DiagramOf({ connectionId, schema }: { connectionId: string; schema: str
             readOnlyReason={readOnlyReason}
           >
             {diagram.data?.truncated && (
-              <span className="flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+              <span className="flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs text-warning">
                 <TriangleAlertIcon className="size-3.5" />
                 Only the first {diagram.data.tables.length} tables are drawn
               </span>

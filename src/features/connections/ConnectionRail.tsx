@@ -19,9 +19,9 @@ import { useSessionStore } from "@/stores/session";
 /** The icon's colour follows the connection's colour tag (green for local, red for prod…). */
 const TINT: Record<ColorTag, string> = {
   none: "text-muted-foreground",
-  green: "text-emerald-500",
-  yellow: "text-amber-400",
-  red: "text-red-500",
+  green: "text-success-solid",
+  yellow: "text-warning-solid",
+  red: "text-danger-solid",
 };
 
 /**

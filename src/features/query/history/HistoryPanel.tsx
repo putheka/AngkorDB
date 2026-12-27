@@ -157,10 +157,11 @@ function HistoryRow({
           <SqlText code={oneLine(entry.sql, 200)} />
         </span>
         <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
-          <span
-            aria-label={entry.ok ? "Succeeded" : "Failed"}
-            className={cn("size-1.5 rounded-full", entry.ok ? "bg-emerald-500" : "bg-destructive")}
-          />
+          {entry.ok ? (
+            <CheckIcon aria-label="Succeeded" className="size-3 text-success" />
+          ) : (
+            <XIcon aria-label="Failed" className="size-3 text-danger" />
+          )}
           {formatAgo(entry.ranAt, now)} · {formatDuration(entry.durationMs)}
         </span>
       </button>

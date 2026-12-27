@@ -216,7 +216,7 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
                 aria-label={transaction === "failed" ? "Transaction failed" : "Transaction open"}
                 className={cn(
                   "absolute -top-0.5 -right-1 size-1.5 rounded-full",
-                  transaction === "failed" ? "bg-red-500" : "bg-amber-500",
+                  transaction === "failed" ? "bg-danger-solid" : "bg-warning-solid",
                 )}
               />
             )}
@@ -233,7 +233,7 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
               <span
                 role="img"
                 aria-label="Unsaved changes"
-                className="absolute inset-0 m-auto size-1.5 rounded-full bg-yellow-500 group-hover:hidden"
+                className="absolute inset-0 m-auto size-1.5 rounded-full bg-warning-solid group-hover:hidden"
               />
             )}
             <XIcon className={cn("size-3", dirty && "invisible group-hover:visible")} />

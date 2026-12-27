@@ -212,7 +212,7 @@ function RoleTable({
                     className={cn(
                       "rounded px-1.5 py-0.5",
                       b === "Superuser"
-                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        ? "bg-warning-solid/15 text-warning"
                         : "bg-muted text-muted-foreground",
                     )}
                   >

@@ -254,7 +254,7 @@ function Body({
                   </span>
                 </p>
               ) : (
-                <p className="flex items-start gap-2 text-amber-700 dark:text-amber-300">
+                <p className="flex items-start gap-2 text-warning">
                   <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
                   {advice.warning}
                 </p>
@@ -510,9 +510,7 @@ function Body({
           <div className="flex flex-col gap-3" aria-live="polite">
             <p className="flex items-center gap-2 text-sm">
               {running && <Loader2Icon className="size-4 animate-spin" />}
-              {finished?.state === "done" && (
-                <CheckIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
-              )}
+              {finished?.state === "done" && <CheckIcon className="size-4 text-success" />}
               <span>
                 {finished?.state === "done" && "Done · "}
                 {finished?.state === "cancelled" && "Cancelled · "}
