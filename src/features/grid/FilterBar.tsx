@@ -157,7 +157,7 @@ export function FilterBar({
         ) : (
           first && (
             <ConditionRow
-              className="min-w-[29rem] flex-1"
+              className="min-w-[min(29rem,100%)] flex-1"
               draft={first}
               columns={columns}
               onColumn={(column) => edit(updateDraft(state, first.id, { column }))}
@@ -252,11 +252,11 @@ function ConditionRow({
           box?.focus();
           return Boolean(box);
         }}
-        className="w-36 shrink-0"
+        className="w-36 min-w-20"
       />
 
       <Select value={draft.op} onValueChange={(op) => onOperator(op as FilterDraft["op"])}>
-        <SelectTrigger size="sm" className="w-28 shrink-0" aria-label="Operator">
+        <SelectTrigger size="sm" className="w-28 min-w-16 shrink" aria-label="Operator">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
