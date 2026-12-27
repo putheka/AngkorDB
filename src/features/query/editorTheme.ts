@@ -64,6 +64,29 @@ export const editorTheme = EditorView.theme({
     outline: "1px solid var(--foreground)",
     color: "inherit !important",
   },
+  // Popups (completion and its notes). Without this CodeMirror paints its light ones in dark mode.
+  ".cm-tooltip": {
+    backgroundColor: "var(--popover)",
+    color: "var(--popover-foreground)",
+    border: "1px solid var(--border)",
+    borderRadius: "8px",
+    boxShadow: "0 8px 24px rgb(0 0 0 / 0.25)",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul": {
+    fontFamily: "var(--editor-font, var(--font-mono))",
+    padding: "4px",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul > li": { padding: "2px 8px", borderRadius: "5px" },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": {
+    backgroundColor: "color-mix(in oklab, var(--app-accent) 24%, transparent)",
+    color: "var(--foreground)",
+  },
+  ".cm-completionDetail": { color: "var(--muted-foreground)", fontStyle: "normal" },
+  ".cm-completionMatchedText": {
+    color: "var(--info)",
+    fontWeight: "600",
+    textDecoration: "none",
+  },
   ".cm-sql-note": {
     display: "flex",
     flexWrap: "wrap",
