@@ -148,7 +148,7 @@ export function ActivityView({ connectionId }: { connectionId: string }) {
         </p>
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="@container/activity min-h-0 flex-1 overflow-auto">
         {mode === "processes" ? (
           <ProcessTable
             rows={shown}
@@ -239,6 +239,11 @@ function StopButtons({
   );
 }
 
+/** Left out of a narrow window; the row's details still show them. */
+const WIDE_ONLY = "@max-[52rem]/activity:hidden";
+/** The stop buttons stay at the right edge when the table is wider than the window. */
+const PINNED = "sticky right-0 bg-background";
+
 const HEADERS = [
   "PID",
   "User",
@@ -285,7 +290,11 @@ function ProcessTable({
             <th
               key={i}
               scope="col"
-              className="border-b px-2 py-1.5 text-left font-medium text-muted-foreground"
+              className={cn(
+                "border-b px-2 py-1.5 text-left font-medium text-muted-foreground",
+                (h === "Database" || h === "Client") && WIDE_ONLY,
+                h === "" && PINNED,
+              )}
             >
               {h}
             </th>
@@ -305,11 +314,11 @@ function ProcessTable({
             >
               <td className="px-2 py-1 font-mono">{b.pid}</td>
               <td className="px-2 py-1">{b.user ?? "—"}</td>
-              <td className="px-2 py-1">{b.database ?? "—"}</td>
+              <td className={cn("px-2 py-1", WIDE_ONLY)}>{b.database ?? "—"}</td>
               <td className="max-w-32 truncate px-2 py-1" title={b.application}>
                 {b.application || "—"}
               </td>
-              <td className="px-2 py-1 font-mono">{b.client ?? "local"}</td>
+              <td className={cn("px-2 py-1 font-mono", WIDE_ONLY)}>{b.client ?? "local"}</td>
               <td className="px-2 py-1">
                 <StateBadge backend={b} />
               </td>
@@ -328,10 +337,10 @@ function ProcessTable({
               <td className="px-2 py-1 whitespace-nowrap tabular-nums">
                 {formatSeconds(b.stateSecs)}
               </td>
-              <td className="max-w-0 min-w-48 truncate px-2 py-1 font-mono" title={b.query}>
+              <td className="w-full max-w-0 min-w-24 truncate px-2 py-1 font-mono" title={b.query}>
                 {oneLine(b.query)}
               </td>
-              <td className="px-2 py-1 text-right">
+              <td className={cn("px-2 py-1 text-right whitespace-nowrap", PINNED)}>
                 <StopButtons backend={b} onStop={onStop} />
               </td>
             </tr>
@@ -339,6 +348,8 @@ function ProcessTable({
               <tr className="bg-muted/30">
                 <td colSpan={HEADERS.length} className="px-3 py-2">
                   <dl className="mb-2 flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">
+                    <div>Database: {b.database ?? "—"}</div>
+                    <div>Client: {b.client ?? "local"}</div>
                     <div>Transaction open: {formatSeconds(b.transactionSecs)}</div>
                     {b.lockWait && <div>Waits for {b.lockWait}</div>}
                     {b.waitEventType && (
