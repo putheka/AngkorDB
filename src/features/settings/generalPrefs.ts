@@ -8,9 +8,10 @@
 export const PAGE_SIZES = [100, 500, 1000] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
 
-/** How a NULL is drawn in the grid (never confusable with the text "NULL": it stays grey italic). */
-export type NullDisplay = "NULL" | "null" | "∅" | "(null)" | "blank";
+/** How a NULL is drawn in the grid (never confusable with the same text: it stays grey italic). */
+export type NullDisplay = "—" | "NULL" | "null" | "∅" | "(null)" | "blank";
 export const NULL_DISPLAYS: Record<NullDisplay, string> = {
+  "—": "— (a dash)",
   NULL: "NULL",
   null: "null",
   "∅": "∅ (empty set)",
@@ -52,6 +53,8 @@ export interface GeneralPrefs {
   nullDisplay: NullDisplay;
   dateFormat: DateFormat;
   timeZone: TimeZoneDisplay;
+  /** Show every value as the database sent it: no summaries, chips or marks. */
+  rawValues: boolean;
   /** What a new connection starts with. */
   defaultSafeMode: DefaultSafeMode;
 }
@@ -60,19 +63,24 @@ export const DEFAULT_GENERAL: GeneralPrefs = {
   pageSize: 500,
   confirmOnQuit: false,
   checkForUpdates: true,
-  nullDisplay: "NULL",
+  nullDisplay: "—",
   dateFormat: "database",
   timeZone: "database",
+  rawValues: false,
   defaultSafeMode: "off",
 };
 
 /** The part of the settings that changes how a grid cell is written. */
-export type DisplayPrefs = Pick<GeneralPrefs, "nullDisplay" | "dateFormat" | "timeZone">;
+export type DisplayPrefs = Pick<
+  GeneralPrefs,
+  "nullDisplay" | "dateFormat" | "timeZone" | "rawValues"
+>;
 
 export const DEFAULT_DISPLAY: DisplayPrefs = {
   nullDisplay: DEFAULT_GENERAL.nullDisplay,
   dateFormat: DEFAULT_GENERAL.dateFormat,
   timeZone: DEFAULT_GENERAL.timeZone,
+  rawValues: DEFAULT_GENERAL.rawValues,
 };
 
 /** The text a NULL is drawn as. */
@@ -93,6 +101,7 @@ export function sanitizeGeneral(value: unknown): GeneralPrefs {
   if (typeof saved["checkForUpdates"] === "boolean") {
     prefs.checkForUpdates = saved["checkForUpdates"];
   }
+  if (typeof saved["rawValues"] === "boolean") prefs.rawValues = saved["rawValues"];
   if (has(NULL_DISPLAYS, saved["nullDisplay"]))
     prefs.nullDisplay = saved["nullDisplay"] as NullDisplay;
   if (has(DATE_FORMATS, saved["dateFormat"])) prefs.dateFormat = saved["dateFormat"] as DateFormat;

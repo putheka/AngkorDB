@@ -1,4 +1,4 @@
-/** What a column is, shown under its header while the pointer rests there. */
+/** A few lines about a column header or a cell, shown under it while the pointer rests there. */
 export function HeaderTooltip({
   left,
   top,

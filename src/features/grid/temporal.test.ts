@@ -123,6 +123,7 @@ test("the settings are checked, and the defaults hold when they are odd", () => 
       nullDisplay: "∅",
       dateFormat: "iso",
       timeZone: "utc",
+      rawValues: true,
       defaultSafeMode: "read-only",
     }),
     {
@@ -132,6 +133,7 @@ test("the settings are checked, and the defaults hold when they are odd", () => 
       nullDisplay: "∅",
       dateFormat: "iso",
       timeZone: "utc",
+      rawValues: true,
       defaultSafeMode: "read-only",
     },
   );

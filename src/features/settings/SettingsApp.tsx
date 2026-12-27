@@ -309,6 +309,16 @@ function Grid() {
         />
       </Row>
       <Row
+        label="Raw values"
+        hint="Show every cell as the database sends it: no chips, summaries or marks."
+      >
+        <Toggle
+          label="Raw values"
+          checked={general.rawValues}
+          onChange={(rawValues) => general.set({ rawValues })}
+        />
+      </Row>
+      <Row
         label="Dates and times"
         hint="Only how they are shown: copying and editing keep the value."
       >

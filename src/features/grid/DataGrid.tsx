@@ -52,7 +52,10 @@ import type { CellValue, NewRow } from "@/features/grid/editing/changes";
 import { editorKindOf, isEditableColumn } from "@/features/grid/editing/editorKind";
 import { useChipColors, useGridTheme, type ChipColors } from "@/features/grid/gridTheme";
 import { chipTone, isStatusColumn, type ChipTone } from "@/features/grid/chips";
+import { drawBoolean, drawDateTime, drawItems } from "@/features/grid/cellDraw";
 import { columnFacts, typeKind } from "@/features/grid/columnHeader";
+import { arrayItems, relativeTime, splitDateTime } from "@/features/grid/pretty";
+import { temporalKind } from "@/features/grid/temporal";
 import { drawColumnHeader } from "@/features/grid/headerDraw";
 import { HeaderTooltip } from "@/features/grid/HeaderTooltip";
 import { nextSort } from "@/features/grid/sort";
@@ -255,17 +258,18 @@ export function DataGrid({
   const nullDisplay = useGeneral((s) => s.nullDisplay);
   const dateFormat = useGeneral((s) => s.dateFormat);
   const timeZone = useGeneral((s) => s.timeZone);
+  const rawValues = useGeneral((s) => s.rawValues);
   const display = useMemo(
-    () => ({ nullDisplay, dateFormat, timeZone }),
-    [nullDisplay, dateFormat, timeZone],
+    () => ({ nullDisplay, dateFormat, timeZone, rawValues }),
+    [nullDisplay, dateFormat, timeZone, rawValues],
   );
   const visible = useMemo(() => visibleColumns(columns, layout), [columns, layout]);
   const chipColumns = useMemo(
     () =>
       new Set(
-        columns.filter((c, i) => isStatusColumn(c, i, rows)).map((c) => c.name),
+        rawValues ? [] : columns.filter((c, i) => isStatusColumn(c, i, rows)).map((c) => c.name),
       ) as ReadonlySet<string>,
-    [columns, rows],
+    [columns, rows, rawValues],
   );
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -376,22 +380,42 @@ export function DataGrid({
   );
 
   // The header under the pointer, once it has rested there.
-  const [tip, setTip] = useState<{ column: string; left: number; top: number } | null>(null);
+  const [tip, setTip] = useState<{
+    name: string;
+    facts: string[];
+    comment: string | null;
+    left: number;
+    top: number;
+  } | null>(null);
   const tipTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const hideTip = useCallback(() => {
     clearTimeout(tipTimer.current);
     setTip(null);
   }, []);
   useEffect(() => () => clearTimeout(tipTimer.current), []);
+  /** What the tooltip says for what is under the pointer, or `null` for nothing. */
+  const tipFor = ([col, row]: Item) => {
+    const shown = visible[col];
+    if (!shown) return null;
+    const { name, typeName } = shown.column;
+    if (row < 0) {
+      const found = catalog.get(name);
+      return { name, facts: columnFacts(typeName, found), comment: found?.comment ?? null };
+    }
+    const value = rows[row - newCount]?.[shown.index];
+    if (!value || temporalKind(typeName) === null) return null;
+    const ago = relativeTime(value, Date.now());
+    return ago ? { name: ago, facts: [value], comment: null } : null;
+  };
   const onItemHovered = (args: GridMouseEventArgs) => {
     hideTip();
-    if (args.kind !== "header") return;
-    const name = visible[args.location[0]]?.column.name;
+    if (args.kind !== "header" && args.kind !== "cell") return;
+    const content = tipFor([args.location[0], args.kind === "header" ? -1 : args.location[1]]);
     const box = wrapper.current?.getBoundingClientRect();
-    if (!name || !box) return;
+    if (!content || !box) return;
     const left = Math.max(4, Math.min(args.bounds.x - box.left, box.width - 296));
     const top = args.bounds.y - box.top + args.bounds.height + 2;
-    tipTimer.current = setTimeout(() => setTip({ column: name, left, top }), 600);
+    tipTimer.current = setTimeout(() => setTip({ ...content, left, top }), 600);
   };
 
   // Cells are built on first draw and reused while the rows, columns and edits stay the same.
@@ -457,7 +481,7 @@ export function DataGrid({
   );
   const fkColumns = foreignKeys?.columns;
   const drawCell = useMemo<DrawCellCallback | undefined>(() => {
-    if (deleted.size === 0 && !fkColumns?.size && chipColumns.size === 0) return undefined;
+    if (deleted.size === 0 && !fkColumns?.size && rawValues) return undefined;
     return ({ ctx, cell, theme: cellTheme, rect, row, col }, drawContent) => {
       const column = visible[col]?.column.name;
       const gone = row >= newCount && deleted.has(row - newCount);
@@ -473,6 +497,24 @@ export function DataGrid({
         drawChip(ctx, cell.displayData, chipColors[chipTone(cell.data)], font, at);
         return;
       }
+      // Values drawn for reading (never a row about to be deleted: it keeps its strike-through).
+      if (!rawValues && !gone) {
+        if (cell.kind === GridCellKind.Boolean && typeof cell.data === "boolean") {
+          drawBoolean(ctx, rect, cell.data, chipColors.success.text, cellTheme.textMedium);
+          return;
+        }
+        const type = visible[col]?.column.typeName;
+        if (cell.kind === GridCellKind.Text && cell.data !== "" && type !== undefined) {
+          if (temporalKind(type) !== null) {
+            const parts = splitDateTime(cell.displayData);
+            if (parts) return drawDateTime(ctx, rect, cellTheme, parts.date, parts.time);
+          } else if (type.endsWith("[]")) {
+            const items = arrayItems(cell.data);
+            if (items && items.length > 0) return drawItems(ctx, rect, cellTheme, items);
+          }
+        }
+      }
+
       drawContent();
       if (cell.kind !== GridCellKind.Text) return;
       const right = cell.contentAlign === "right";
@@ -517,7 +559,7 @@ export function DataGrid({
       ctx.stroke();
       ctx.restore();
     };
-  }, [deleted, newCount, fkColumns, visible, chipColumns, chipColors]);
+  }, [deleted, newCount, fkColumns, visible, chipColumns, chipColors, rawValues]);
 
   /** Follow the key of a cell; a refusal ("NULL references nothing") shows as a notice. */
   const follow = (col: number, g: number) => {
@@ -968,18 +1010,7 @@ export function DataGrid({
               onCancel={closeEditor}
             />
           )}
-          {tip && (
-            <HeaderTooltip
-              left={tip.left}
-              top={tip.top}
-              name={tip.column}
-              facts={columnFacts(
-                columns.find((c) => c.name === tip.column)?.typeName ?? "",
-                catalog.get(tip.column),
-              )}
-              comment={catalog.get(tip.column)?.comment ?? null}
-            />
-          )}
+          {tip && <HeaderTooltip {...tip} />}
           {notice && (
             <p
               role="status"

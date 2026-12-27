@@ -1,8 +1,9 @@
 import { GridCellKind, type GridCell, type Theme } from "@glideapps/glide-data-grid";
 
 import type { ResultColumn } from "@/bindings";
-import { isBoolean, isNumeric } from "@/features/grid/columns";
+import { isBoolean, isJson, isNumeric } from "@/features/grid/columns";
 import type { CellValue } from "@/features/grid/editing/changes";
+import { jsonSummary } from "@/features/grid/pretty";
 import { formatTemporal } from "@/features/grid/temporal";
 import { DEFAULT_DISPLAY, nullText, type DisplayPrefs } from "@/features/settings/generalPrefs";
 
@@ -14,6 +15,9 @@ const NULL_THEME: Partial<Theme> = {
   textDark: "rgba(128, 128, 128, 0.9)",
   baseFontStyle: "italic 13px",
 };
+
+/** An empty string gets its own mark, so it is never mistaken for NULL or a missing value. */
+const EMPTY_MARK = '""';
 
 /** A NULL cell, with the text the person chose for it. */
 function nullCell(numeric: boolean, display: DisplayPrefs): GridCell {
@@ -111,7 +115,7 @@ function plainCell(
   const numeric = isNumeric(column);
   if (value === null) return nullCell(numeric, display);
 
-  if (isBoolean(column) && (value === "true" || value === "false")) {
+  if (!display.rawValues && isBoolean(column) && (value === "true" || value === "false")) {
     return {
       kind: GridCellKind.Boolean,
       data: value === "true",
@@ -121,11 +125,21 @@ function plainCell(
     };
   }
 
+  // Summed up or marked for reading; `data`, which is copied and edited, stays the value.
+  const summary = display.rawValues
+    ? null
+    : value === ""
+      ? EMPTY_MARK
+      : isJson(column)
+        ? jsonSummary(value)
+        : null;
+
   return {
     kind: GridCellKind.Text,
     data: value,
     // Dates and times are written as chosen; the value that is copied or edited stays as sent.
-    displayData: displayText(formatTemporal(value, column.typeName, display)),
+    displayData: summary ?? displayText(formatTemporal(value, column.typeName, display)),
+    ...(summary === EMPTY_MARK ? { themeOverride: NULL_THEME } : {}),
     // Editable cells open the editor; the others show the whole value on double-click or Enter.
     allowOverlay: !editable,
     readonly: true,

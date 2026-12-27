@@ -29,6 +29,7 @@ export const useGeneral = create<GeneralState>()(
         nullDisplay: s.nullDisplay,
         dateFormat: s.dateFormat,
         timeZone: s.timeZone,
+        rawValues: s.rawValues,
         defaultSafeMode: s.defaultSafeMode,
       }),
       merge: (saved, current) => ({ ...current, ...sanitizeGeneral(saved) }),
