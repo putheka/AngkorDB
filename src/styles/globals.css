@@ -233,6 +233,10 @@ html.translucent-sidebar [data-canvas] {
   html {
     @apply font-sans;
   }
+  /* Plain buttons answer the press too; `<Button>` has its own. */
+  button:not([data-slot]):active:not(:disabled) {
+    opacity: 0.7;
+  }
 }
 
 /* Slim scrollbars that stay out of the way until they are needed. */

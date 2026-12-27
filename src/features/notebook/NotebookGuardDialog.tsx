@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useState } from "react";
 
 import {
@@ -49,7 +50,9 @@ export function NotebookGuardDialog() {
             Discard
           </AlertDialogAction>
           <Button disabled={saving} onClick={() => void save()}>
-            {saving ? "Saving…" : "Save"}
+            <BusyLabel busy={saving} working="Saving…">
+              Save
+            </BusyLabel>
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

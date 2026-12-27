@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -252,7 +253,9 @@ export function RoleDialog({ connectionId, role, roles, onClose }: Props) {
               Cancel
             </Button>
             <Button type="submit" disabled={!ready}>
-              {running ? "Working…" : role ? "Save" : "Create role"}
+              <BusyLabel busy={running} working="Working…">
+                {role ? "Save" : "Create role"}
+              </BusyLabel>
             </Button>
           </DialogFooter>
         </form>

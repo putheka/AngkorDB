@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useMutation } from "@tanstack/react-query";
 import { CheckIcon, Loader2Icon, MinusIcon, TriangleAlertIcon } from "lucide-react";
 import { useState, type ClipboardEvent, type FormEvent, type ReactNode } from "react";
@@ -832,7 +833,9 @@ function ConnectionFormBody({ connection, groups, onClose }: ConnectionDialogPro
           Test
         </Button>
         <Button type="submit" disabled={busy}>
-          {save.isPending ? "Saving…" : "Save"}
+          <BusyLabel busy={save.isPending} working="Saving…">
+            Save
+          </BusyLabel>
         </Button>
       </DialogFooter>
     </form>
@@ -971,7 +974,9 @@ function TestFailure({
       <HostKeyDetails summary={stop.summary} fingerprint={stop.fingerprint} />
       <div>
         <Button type="button" size="sm" disabled={busy} onClick={() => onTrust(stop)}>
-          {busy ? "Working…" : "Trust and test again"}
+          <BusyLabel busy={busy} working="Working…">
+            Trust and test again
+          </BusyLabel>
         </Button>
       </div>
     </div>

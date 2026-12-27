@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -407,7 +408,10 @@ function Editor({
             disabled={errors.length > 0 || !shown.ok || shown.names.length === 0 || starting}
             onClick={() => void start()}
           >
-            {starting ? "Preparing…" : `Generate ${form.rowCount.toLocaleString("en-US")} rows`}
+            <BusyLabel
+              busy={starting}
+              working="Preparing…"
+            >{`Generate ${form.rowCount.toLocaleString("en-US")} rows`}</BusyLabel>
           </Button>
         </div>
       </DialogFooter>

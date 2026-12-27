@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangleIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -183,7 +184,9 @@ export function SequenceDialog({
               Close
             </Button>
             <Button type="submit" disabled={!preview.data || running}>
-              {running ? "Setting…" : "Set value"}
+              <BusyLabel busy={running} working="Setting…">
+                Set value
+              </BusyLabel>
             </Button>
           </DialogFooter>
         </form>

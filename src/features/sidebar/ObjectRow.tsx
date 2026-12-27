@@ -78,7 +78,10 @@ export function ObjectRow({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
-          onClick={onOpen}
+          onMouseDown={(e) => {
+            // Not the other buttons, nor ⌃-click: those are for the menu.
+            if (e.button === 0 && !e.ctrlKey) onOpen();
+          }}
           onDoubleClick={() => {
             if (object.kind === "function" || object.kind === "procedure") onDefinition();
             else if (object.kind === "sequence" || object.kind === "enumType") onDetails();

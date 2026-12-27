@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -359,7 +360,9 @@ function ReviewDialog({
             Back
           </Button>
           <Button type="button" disabled={!preview.data || running} onClick={() => void run()}>
-            {running ? "Working…" : "Apply"}
+            <BusyLabel busy={running} working="Working…">
+              Apply
+            </BusyLabel>
           </Button>
         </DialogFooter>
       </DialogContent>

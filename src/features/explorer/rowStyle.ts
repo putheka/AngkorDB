@@ -14,7 +14,7 @@ export const rowClass = ({
     "group/row relative flex h-full cursor-default items-center gap-2 rounded-md pr-1.5 text-[13px] select-none",
     front
       ? "bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-full before:bg-primary"
-      : "hover:bg-muted/70",
+      : "hover:bg-muted/70 active:bg-muted",
     cursor && "in-focus-within:ring-1 in-focus-within:ring-ring/70 in-focus-within:ring-inset",
     className,
   );

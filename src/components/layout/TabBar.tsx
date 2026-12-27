@@ -220,7 +220,7 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
             "group flex h-8 max-w-56 shrink-0 cursor-default items-center gap-2 rounded-lg border pr-1.5 pl-2.5 select-none",
             active
               ? "bg-card font-medium text-foreground"
-              : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+              : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground active:bg-muted",
             dragging && "relative z-10 shadow-md",
           )}
         >

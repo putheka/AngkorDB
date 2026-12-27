@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { AlertTriangleIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -164,7 +165,9 @@ export function StopDialog({ connectionId, backend, action, onDone, onClose }: P
               variant={terminate ? "destructive" : "default"}
               disabled={!ready || running}
             >
-              {running ? "Working…" : terminate ? "Close connection" : "Cancel query"}
+              <BusyLabel busy={running} working="Working…">
+                {terminate ? "Close connection" : "Cancel query"}
+              </BusyLabel>
             </Button>
           </DialogFooter>
         </form>

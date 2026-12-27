@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import {
   CheckIcon,
   CopyIcon,
@@ -214,7 +215,9 @@ export function PendingBar({ edit, apply }: { edit: DiagramEdit; apply: DiagramA
             onClick={() => void apply.run()}
           >
             {apply.applying && <Loader2Icon className="animate-spin" />}
-            {apply.applying ? "Applying…" : "Apply"}
+            <BusyLabel busy={apply.applying} working="Applying…">
+              Apply
+            </BusyLabel>
           </Button>
         </>
       )}

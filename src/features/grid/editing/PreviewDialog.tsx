@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery } from "@tanstack/react-query";
 
 import type { TableChanges } from "@/bindings";
@@ -87,7 +88,9 @@ export function PreviewDialog({
             Close
           </Button>
           <Button disabled={!preview.data || committing} onClick={onCommit}>
-            {committing ? "Saving…" : "Commit"}
+            <BusyLabel busy={committing} working="Saving…">
+              Commit
+            </BusyLabel>
             <kbd className="ml-1 text-[10px] opacity-70">
               <Shortcut id="table.save" />
             </kbd>

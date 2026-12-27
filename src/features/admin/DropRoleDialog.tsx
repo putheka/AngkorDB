@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangleIcon } from "lucide-react";
 import { useState } from "react";
@@ -168,7 +169,9 @@ export function DropRoleDialog({ connectionId, role, roles, onClose }: Props) {
               Cancel
             </Button>
             <Button type="submit" variant="destructive" disabled={!ready}>
-              {running ? "Working…" : "Drop role"}
+              <BusyLabel busy={running} working="Working…">
+                Drop role
+              </BusyLabel>
             </Button>
           </DialogFooter>
         </form>

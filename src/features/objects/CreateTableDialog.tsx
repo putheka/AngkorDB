@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery } from "@tanstack/react-query";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -279,7 +280,9 @@ export function CreateTableDialog({ connectionId, schema, onClose }: Props) {
               Cancel
             </Button>
             <Button type="submit" disabled={problems.length > 0 || creating || !preview.data}>
-              {creating ? "Creating…" : "Create table"}
+              <BusyLabel busy={creating} working="Creating…">
+                Create table
+              </BusyLabel>
             </Button>
           </DialogFooter>
         </form>

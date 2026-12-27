@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { ShieldQuestionIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -49,7 +50,9 @@ export function HostKeyDialog() {
               void trust().finally(() => setWorking(false));
             }}
           >
-            {working ? "Connecting…" : "Trust and connect"}
+            <BusyLabel busy={working} working="Connecting…">
+              Trust and connect
+            </BusyLabel>
           </Button>
         </DialogFooter>
       </DialogContent>

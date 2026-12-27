@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
 import { useState } from "react";
@@ -289,7 +290,9 @@ export function ConnectionFileDialog({ mode, connections, onClose }: Props) {
                 disabled={working || ticked.size === 0 || (mode === "import" && !file)}
                 onClick={() => void (mode === "export" ? exportNow() : importNow())}
               >
-                {working ? "Working…" : mode === "export" ? "Export…" : "Import"}
+                <BusyLabel busy={working} working="Working…">
+                  {mode === "export" ? "Export…" : "Import"}
+                </BusyLabel>
               </Button>
             </>
           )}

@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -550,7 +551,9 @@ export function ImportDialog({ connectionId, seed, onClose }: Props) {
                 Cancel
               </Button>
               <Button type="button" disabled={!ready} onClick={() => void start()}>
-                {starting ? "Starting…" : "Import"}
+                <BusyLabel busy={starting} working="Starting…">
+                  Import
+                </BusyLabel>
               </Button>
             </>
           ) : running ? (

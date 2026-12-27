@@ -17,6 +17,7 @@ import {
   WandSparklesIcon,
   WorkflowIcon,
 } from "lucide-react";
+import { useIsFetching } from "@tanstack/react-query";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { ConnectionChip } from "@/components/layout/ConnectionMenu";
@@ -114,6 +115,7 @@ function TableActions({ tab }: { tab: TableTab }) {
   const canFilter = useIsAvailable("table.filter");
   const canAddRow = useIsAvailable("table.addRow");
   const canReload = view.mode === "data";
+  const fetching = useIsFetching({ queryKey: ["data"] }) > 0;
   const filters = appliedCount(view.filter);
   const filterOpen = canFilter && view.filter.open;
 
@@ -149,7 +151,8 @@ function TableActions({ tab }: { tab: TableTab }) {
         disabled={!canReload}
         onClick={() => runCommand("app.reload")}
       >
-        <RefreshCwIcon />
+        {/* Only a load that takes a while is worth showing: it starts turning after 300 ms. */}
+        <RefreshCwIcon className={fetching ? "animate-spin [animation-delay:300ms]" : undefined} />
       </Action>
       <Action
         label="Show this table in the schema's diagram"

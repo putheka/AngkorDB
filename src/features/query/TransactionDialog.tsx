@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useState } from "react";
 
 import {
@@ -82,11 +83,15 @@ function Body({ request }: { request: TransactionRequest }) {
       <AlertDialogFooter>
         <AlertDialogCancel disabled={busy !== null}>Cancel</AlertDialogCancel>
         <Button variant="destructive" disabled={busy !== null} onClick={() => void end(false)}>
-          {busy === "rollback" ? "Rolling back…" : "Roll back"}
+          <BusyLabel busy={busy === "rollback"} working="Rolling back…">
+            Roll back
+          </BusyLabel>
         </Button>
         {canCommitAll(request.tabs) && (
           <Button disabled={busy !== null} onClick={() => void end(true)}>
-            {busy === "commit" ? "Committing…" : "Commit"}
+            <BusyLabel busy={busy === "commit"} working="Committing…">
+              Commit
+            </BusyLabel>
           </Button>
         )}
       </AlertDialogFooter>

@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { LockIcon, PencilIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,9 @@ export function PendingChip({
         </kbd>
       </Button>
       <Button size="xs" disabled={committing} onClick={onCommit}>
-        {committing ? "Saving…" : "Save"}
+        <BusyLabel busy={committing} working="Saving…">
+          Save
+        </BusyLabel>
         <kbd className="ml-1 text-[10px] opacity-70 @max-[56rem]/footer:hidden">
           <Shortcut id="table.save" />
         </kbd>

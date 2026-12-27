@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useState } from "react";
 
 import {
@@ -101,7 +102,9 @@ function Body({ request }: { request: UnsavedRequest }) {
           Discard
         </Button>
         <Button disabled={saving} onClick={() => void save()}>
-          {saving ? "Committing…" : "Commit"}
+          <BusyLabel busy={saving} working="Committing…">
+            Commit
+          </BusyLabel>
         </Button>
       </AlertDialogFooter>
     </>

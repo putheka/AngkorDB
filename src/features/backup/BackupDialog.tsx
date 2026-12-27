@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -558,7 +559,9 @@ function Body({
                 Cancel
               </Button>
               <Button type="button" disabled={!ready} onClick={() => void start()}>
-                {starting ? "Starting…" : mode === "backup" ? "Back up" : "Restore"}
+                <BusyLabel busy={starting} working="Starting…">
+                  {mode === "backup" ? "Back up" : "Restore"}
+                </BusyLabel>
               </Button>
             </>
           ) : running ? (

@@ -1,3 +1,4 @@
+import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
@@ -198,7 +199,9 @@ export function EnumDialog({
               Close
             </Button>
             <Button type="submit" disabled={!preview.data || running}>
-              {running ? "Adding…" : "Add value"}
+              <BusyLabel busy={running} working="Adding…">
+                Add value
+              </BusyLabel>
             </Button>
           </DialogFooter>
         </form>
