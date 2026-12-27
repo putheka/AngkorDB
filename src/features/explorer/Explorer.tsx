@@ -31,7 +31,7 @@ import { useConnections, useDuplicateConnection } from "@/features/connections/u
 import { buildExplorer, connectionKey, schemaRowKey } from "@/features/explorer/explorerRows";
 import { useExplorer } from "@/features/explorer/explorerStore";
 import type { ExplorerRow } from "@/features/explorer/explorerRows";
-import { ObjectDialogs, type ExplorerDialog } from "@/features/explorer/ObjectDialogs";
+import type { ExplorerDialog } from "@/features/explorer/ObjectDialogs";
 import {
   ConnectionLine,
   DatabaseLine,
@@ -60,6 +60,7 @@ import { useCurrentDatabase } from "@/stores/currentDatabase";
 import { useGenerateDialog } from "@/stores/generateDialog";
 import { useImportDialog } from "@/stores/importDialog";
 import { useLayoutStore } from "@/stores/layout";
+import { useObjectDialog } from "@/stores/objectDialog";
 import { usePaletteStore } from "@/stores/palette";
 import { useSessionStore } from "@/stores/session";
 import { tableTabId, useTabsStore } from "@/stores/tabs";
@@ -113,7 +114,9 @@ export function Explorer() {
   const { toggle, setOpen } = useExplorer.getState();
   const [query, setQuery] = useState("");
   const [cursorKey, setCursorKey] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<ExplorerDialog | null>(null);
+  const setDialog = (dialog: ExplorerDialog) => {
+    if (activeId) useObjectDialog.getState().open(activeId, dialog);
+  };
   const [problem, setProblem] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -206,7 +209,12 @@ export function Explorer() {
     setProblem(null);
     commands
       .objectDefinition(activeId, object.kind, object.schema, object.name, object.oid)
-      .then((definition) => openSavedQuery(definition.sql))
+      .then((definition) => {
+        // Another connection may have come to the front meanwhile: this SQL is not for it.
+        if (useSessionStore.getState().activeConnectionId === activeId) {
+          openSavedQuery(definition.sql);
+        }
+      })
       .catch((error: unknown) => setProblem(errorMessage(error)));
   };
 
@@ -663,10 +671,6 @@ export function Explorer() {
           })}
         </div>
       </div>
-
-      {activeId && dialog && (
-        <ObjectDialogs connectionId={activeId} dialog={dialog} onClose={() => setDialog(null)} />
-      )}
     </div>
   );
 }

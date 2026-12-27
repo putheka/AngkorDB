@@ -9,6 +9,7 @@ import { commands } from "@/lib/ipc";
 import { queryClient } from "@/lib/queryClient";
 import { MAIN_WINDOW, windowLabel } from "@/lib/windowEvents";
 import { useBrowserStore } from "@/stores/browser";
+import { closeConnectionDialogs, connectionDialogOpen } from "@/stores/connectionDialogs";
 import { useCurrentDatabase } from "@/stores/currentDatabase";
 import { usePaletteStore } from "@/stores/palette";
 import { useTabsStore } from "@/stores/tabs";
@@ -66,6 +67,7 @@ export const useSessionStore = create<SessionState>()((set, get) => {
     // A switch is not "start over": the tabs come back when the connection does.
     await saveWorkspaceNow(id);
     usePaletteStore.getState().close();
+    closeConnectionDialogs();
     useTabsStore.getState().closeAll();
     useBrowserStore.getState().setSchema(null);
     return true;
@@ -112,7 +114,9 @@ export const useSessionStore = create<SessionState>()((set, get) => {
           connectingId: null,
         }));
         // The connection that was in front waits in the strip. If the person wants to finish
-        // something there first, the new one is open and waits too.
+        // something there first, or is in the middle of a dialog about it, the new one is open and
+        // waits too.
+        if (connectionDialogOpen()) return;
         if (!(await leaveFront("switch connection"))) return;
         await show(connection.id);
       } catch (error) {
