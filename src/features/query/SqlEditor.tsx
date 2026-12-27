@@ -9,17 +9,8 @@ import {
 import { PostgreSQL, sql } from "@codemirror/lang-sql";
 import { bracketMatching, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { selectNextOccurrence } from "@codemirror/search";
+import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
 import {
-  Compartment,
-  EditorState,
-  Prec,
-  StateEffect,
-  StateField,
-  type Extension,
-  type Range,
-} from "@codemirror/state";
-import {
-  Decoration,
   EditorView,
   crosshairCursor,
   drawSelection,
@@ -29,12 +20,12 @@ import {
   lineNumbers,
   type KeyBinding,
   rectangularSelection,
-  type DecorationSet,
 } from "@codemirror/view";
 import { vim } from "@replit/codemirror-vim";
 import { sqlAutocomplete } from "@/features/query/completion/source";
 import type { SchemaIndex } from "@/features/query/completion/suggest";
 import { editorTheme, highlightStyle } from "@/features/query/editorTheme";
+import { errorMarks, setError, type ErrorNote } from "@/features/query/errorNote";
 import { FormatError, formatSql } from "@/features/query/format";
 import { FONT_CHOICES } from "@/features/query/prefs";
 import { bindingsOf } from "@/features/shortcuts/bindings";
@@ -81,8 +72,8 @@ function appKeymap(
 /** What the tab around the editor can ask of it. */
 export interface SqlEditorHandle {
   focus: () => void;
-  /** Move the cursor to `offset`, scroll to it and underline the word there. */
-  showError: (offset: number) => void;
+  /** Move the cursor to `offset`, underline the word there and say what is wrong under it. */
+  showError: (offset: number, note?: ErrorNote) => void;
   /** Replace the selection (or insert at the cursor) with `text`, and focus the editor. */
   insertText: (text: string) => void;
   /** Lay out the selection, or everything when nothing is selected. */
@@ -113,27 +104,6 @@ const tabExtension = (size: number): Extension => [
   EditorState.tabSize.of(size),
   indentUnit.of(" ".repeat(size)),
 ];
-
-const setErrorMark = StateEffect.define<{ from: number; to: number } | null>();
-
-/** The underlined spot of the last error. Typing anywhere removes it: the text it points at moved. */
-const errorMarks = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(marks, transaction) {
-    for (const effect of transaction.effects) {
-      if (effect.is(setErrorMark)) {
-        const range = effect.value;
-        return range === null
-          ? Decoration.none
-          : Decoration.set([
-              Decoration.mark({ class: "cm-sql-error" }).range(range.from, range.to),
-            ] satisfies Range<Decoration>[]);
-      }
-    }
-    return transaction.docChanged ? Decoration.none : marks;
-  },
-  provide: (field) => EditorView.decorations.from(field),
-});
 
 /**
  * CodeMirror 6 with the PostgreSQL dialect. The document lives in the editor while it is open;
@@ -208,16 +178,28 @@ export function SqlEditor({
 
   useImperativeHandle(ref, () => ({
     focus: () => view.current?.focus(),
-    showError: (offset) => {
+    showError: (offset, note) => {
       const editor = view.current;
       if (!editor) return;
       const at = Math.min(Math.max(offset, 0), editor.state.doc.length);
+      // Postgres points at the start of `u.emial`; the word at fault may come after it.
+      const wrong = note?.fix?.wrong;
+      const near = editor.state.sliceDoc(at, at + 200);
+      const found = wrong ? near.toLowerCase().indexOf(wrong.toLowerCase()) : -1;
       const word = editor.state.wordAt(at);
-      const from = word ? word.from : at;
-      const to = word ? word.to : Math.min(at + 1, editor.state.doc.length);
+      const from = found >= 0 ? at + found : word ? word.from : at;
+      const to =
+        found >= 0 && wrong
+          ? from + wrong.length
+          : word
+            ? word.to
+            : Math.min(at + 1, editor.state.doc.length);
       editor.dispatch({
         selection: { anchor: from },
-        effects: [setErrorMark.of({ from, to }), EditorView.scrollIntoView(from, { y: "center" })],
+        effects: [
+          setError.of({ from, to, note: note ?? null }),
+          EditorView.scrollIntoView(from, { y: "center" }),
+        ],
       });
     },
     format: () => formatRef.current(),

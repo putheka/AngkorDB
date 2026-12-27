@@ -1,3 +1,4 @@
+import type { AppError } from "@/bindings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useCallback, useMemo, useRef, useState, type PointerEvent } from "react";
 
@@ -22,6 +23,7 @@ import { canCommit, holdsTransaction, TRANSACTION_LOST } from "@/features/query/
 import { approveChangingSql } from "@/features/safety/approveSql";
 import { useShortcut } from "@/features/shortcuts/registry";
 import { errorMessage } from "@/lib/errors";
+import { suggestFix } from "@/features/query/errorFix";
 import { lazyNamed } from "@/lib/lazyNamed";
 import { cn } from "@/lib/utils";
 import { commands } from "@/lib/ipc";
@@ -58,6 +60,27 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     staleTime: 5 * 60_000,
   });
   const completion = useMemo(() => (schema.data ? buildIndex(schema.data) : null), [schema.data]);
+  const names = useMemo(
+    () => ({
+      tables: (schema.data?.tables ?? []).map((t) => ({
+        name: t.name,
+        columns: t.columns.map((c) => c.name),
+      })),
+    }),
+    [schema.data],
+  );
+
+  /** Underline where the server pointed, say why there, and offer the name that was meant. */
+  const showError = useCallback(
+    (offset: number, error: AppError, statement: string) => {
+      editor.current?.showError(offset, {
+        message: error.message,
+        hint: error.hint,
+        fix: suggestFix(error, statement, names),
+      });
+    },
+    [names],
+  );
 
   const run = useCallback(
     async (sql: string, base: number) => {
@@ -87,13 +110,13 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
         // A failed statement: put the cursor where the server pointed (if the tab is in front).
         const failed = result.statements[result.statements.length - 1];
         if (failed?.outcome.kind === "error" && failed.outcome.offset !== null) {
-          editor.current?.showError(base + failed.outcome.offset);
+          showError(base + failed.outcome.offset, failed.outcome.error, sql);
         }
       } catch (error) {
         update({ running: false, startedAt: null, runError: errorMessage(error) });
       }
     },
-    [connectionId, tab.id, update, safeMode, connectionName, approve, queryClient],
+    [connectionId, tab.id, update, safeMode, connectionName, approve, queryClient, showError],
   );
 
   /** The selection, or the statement the cursor is in; `null` if the editor has no SQL. */
@@ -162,13 +185,13 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
           resultTab: { kind: "plan" },
         });
         if (result.outcome.kind === "error" && result.outcome.offset !== null) {
-          editor.current?.showError(picked.base + result.outcome.offset);
+          showError(picked.base + result.outcome.offset, result.outcome.error, picked.sql);
         }
       } catch (error) {
         update({ running: false, startedAt: null, runError: errorMessage(error) });
       }
     },
-    [connectionId, tab.id, update, safeMode, connectionName, approve, pickStatement],
+    [connectionId, tab.id, update, safeMode, connectionName, approve, pickStatement, showError],
   );
 
   /** `COMMIT` or `ROLLBACK` the tab's transaction. */
@@ -379,7 +402,11 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
                 onGoToPlanError={() => {
                   const failed = view.plan;
                   if (failed?.run.outcome.kind === "error" && failed.run.outcome.offset !== null) {
-                    editor.current?.showError(failed.base + failed.run.outcome.offset);
+                    showError(
+                      failed.base + failed.run.outcome.offset,
+                      failed.run.outcome.error,
+                      editor.current?.snapshot().text ?? "",
+                    );
                     editor.current?.focus();
                   }
                 }}
@@ -390,7 +417,11 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
                     statement?.outcome.kind === "error" &&
                     statement.outcome.offset !== null
                   ) {
-                    editor.current?.showError(view.lastRun.base + statement.outcome.offset);
+                    showError(
+                      view.lastRun.base + statement.outcome.offset,
+                      statement.outcome.error,
+                      view.lastRun.sql,
+                    );
                     editor.current?.focus();
                   }
                 }}

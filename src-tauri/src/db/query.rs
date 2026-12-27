@@ -287,18 +287,24 @@ pub(crate) fn command_word(text: &str) -> String {
 /// statement) becomes an offset into the whole script, in UTF-16 units.
 fn error_outcome(error: &AppError, statement_text: &str, statement_start: u32) -> StatementOutcome {
     let payload = AppErrorPayload::from(error);
-    let offset = payload.position.map(|position| {
-        let before: u32 = statement_text
-            .chars()
-            .take(position.saturating_sub(1) as usize)
-            .map(|c| c.len_utf16() as u32)
-            .sum();
-        statement_start + before
-    });
+    let offset = payload
+        .position
+        .map(|position| script_offset(statement_text, statement_start, position));
     StatementOutcome::Error {
         error: payload,
         offset,
     }
+}
+
+/// The server's position (1-based, in characters of the statement) as an offset into the whole
+/// script in UTF-16 units, which is how the editor counts.
+fn script_offset(statement_text: &str, statement_start: u32, position: u32) -> u32 {
+    let before: u32 = statement_text
+        .chars()
+        .take(position.saturating_sub(1) as usize)
+        .map(|c| c.len_utf16() as u32)
+        .sum();
+    statement_start + before
 }
 
 fn millis(since: Instant) -> u32 {
@@ -308,6 +314,15 @@ fn millis(since: Instant) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_error_position_counts_the_way_the_editor_does() {
+        // Khmer letters are one UTF-16 unit each, an emoji is two; the server counts both as one.
+        assert_eq!(script_offset("SELECT 'ខ្មែរ', nope", 0, 17), 16);
+        assert_eq!(script_offset("SELECT '🙂', nope", 0, 13), 13);
+        // In a later statement the offset starts where that statement does.
+        assert_eq!(script_offset("SELECT nope", 40, 8), 47);
+    }
 
     #[test]
     fn command_word_skips_comments_and_case() {
