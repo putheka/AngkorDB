@@ -13,6 +13,9 @@ import { showInDiagram } from "@/features/diagram/focus";
 import { useCompareDialog } from "@/stores/compareDialog";
 import { Highlighted } from "@/features/sidebar/Highlighted";
 import { OBJECT_ICONS } from "@/features/sidebar/objectIcons";
+import { useSessionStore } from "@/stores/session";
+import { isPinned, togglePin } from "@/features/sidebar/pinList";
+import { usePins } from "@/features/sidebar/pins";
 import { isOpenable, type TreeRow } from "@/features/sidebar/treeRows";
 import { formatCompact, formatRowCount } from "@/lib/format";
 import { qualifiedName } from "@/lib/sql";
@@ -72,6 +75,7 @@ export function ObjectRow({
   const { object, indices } = row;
   const Icon = OBJECT_ICONS[object.kind];
   const openable = isOpenable(object.kind);
+  const { pins, setPins } = usePins(useSessionStore((s) => s.activeConnectionId) ?? "");
 
   return (
     <ContextMenu>
@@ -113,6 +117,17 @@ export function ObjectRow({
       </ContextMenuTrigger>
       <ContextMenuContent>
         {openable && <ContextMenuItem onSelect={onPin}>Open in new tab</ContextMenuItem>}
+        {openable && (
+          <ContextMenuItem
+            onSelect={() =>
+              setPins(
+                togglePin(pins, { schema: object.schema, name: object.name, kind: object.kind }),
+              )
+            }
+          >
+            {isPinned(pins, object) ? "Unpin from sidebar" : "Pin to sidebar"}
+          </ContextMenuItem>
+        )}
         {openable && <ContextMenuItem onSelect={onStructure}>Open structure</ContextMenuItem>}
         {openable && (
           <ContextMenuItem onSelect={() => showInDiagram(object.schema, object.name)}>

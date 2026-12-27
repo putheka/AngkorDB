@@ -47,6 +47,7 @@ import { usePaletteStore } from "@/stores/palette";
 import type { ObjectAction } from "@/features/objects/ObjectActionDialog";
 import { useTableViews } from "@/features/grid/tableViews";
 import { ObjectRow } from "@/features/sidebar/ObjectRow";
+import { PinnedTables } from "@/features/sidebar/PinnedTables";
 import { GroupRow } from "@/features/sidebar/GroupRow";
 import { buildRows, isOpenable, type GroupId } from "@/features/sidebar/treeRows";
 import {
@@ -358,6 +359,8 @@ export function ObjectTree({ connectionId }: { connectionId: string }) {
           </p>
         )}
       </div>
+
+      {query.trim() === "" && <PinnedTables connectionId={connectionId} />}
 
       {loadError ? (
         <div role="alert" className="flex flex-col items-start gap-2 p-3 text-sm">
