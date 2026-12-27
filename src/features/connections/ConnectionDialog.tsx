@@ -823,7 +823,8 @@ function ConnectionFormBody({ connection, groups, onClose }: ConnectionDialogPro
         {save.isError && <ErrorNote error={save.error} />}
       </div>
 
-      <DialogFooter className="sm:justify-end">
+      {/* Stays in view while the fields scroll. */}
+      <DialogFooter className="sticky -bottom-4 bg-muted sm:justify-end">
         <Button type="button" variant="ghost" onClick={onClose} disabled={save.isPending}>
           Cancel
         </Button>
