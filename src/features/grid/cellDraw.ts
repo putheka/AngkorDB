@@ -65,20 +65,23 @@ export function drawItems(
   ctx: CanvasRenderingContext2D,
   rect: Rectangle,
   theme: Theme,
-  items: string[],
+  { items, total }: { items: string[]; total: number },
 ) {
   const middle = ready(ctx, rect, theme);
   const x = rect.x + theme.cellHorizontalPadding;
   const room = rect.width - 2 * theme.cellHorizontalPadding;
-  const separator = ", ";
-  let shown = items.length;
   const textOf = (count: number) => {
-    const head = items.slice(0, count).join(separator);
-    const rest = items.length - count;
-    return rest === 0 ? head : `${head}${head ? separator : ""}+${rest}`;
+    const head = items.slice(0, count).join(", ");
+    return count === total ? head : `${head}, +${total - count}`;
   };
-  while (shown > 1 && ctx.measureText(textOf(shown)).width > room) shown -= 1;
+  // Upwards from one item, so the work follows what fits, not how long the array is.
+  let text = textOf(1);
+  for (let count = 2; count <= items.length; count++) {
+    const longer = textOf(count);
+    if (ctx.measureText(longer).width > room) break;
+    text = longer;
+  }
   ctx.fillStyle = theme.textDark;
-  ctx.fillText(textOf(shown), x, middle);
+  ctx.fillText(text, x, middle);
   ctx.restore();
 }

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { arrayItems, jsonSummary, relativeTime, splitDateTime } from "./pretty.ts";
+import { arrayItems, arrayPreview, jsonSummary, relativeTime, splitDateTime } from "./pretty.ts";
 
 test("JSON is summed up by its keys or its length", () => {
   assert.equal(jsonSummary('{"n": 1, "tags": []}'), "{ n, tags }");
@@ -39,4 +39,13 @@ test("how long ago, in words", () => {
   assert.equal(relativeTime("2026-01-08 09:00:00+07", now), "in 2 hours");
   assert.equal(relativeTime("2026-01-08 07:00:10+07", now), "just now");
   assert.equal(relativeTime("infinity", now), null);
+});
+
+test("a huge value costs no more to draw than a small one", () => {
+  const many = arrayPreview(`{${Array.from({ length: 5000 }, (_, i) => i).join(",")}}`);
+  assert.equal(many?.items.length, 50);
+  assert.equal(many?.total, 5000);
+  assert.equal(arrayPreview(`{${"x".repeat(500)}}`)?.items[0]?.length, 101);
+  assert.equal(arrayPreview(`{${"a,".repeat(60_000)}a}`), null);
+  assert.equal(jsonSummary(`[${"1,".repeat(60_000)}1]`), null);
 });

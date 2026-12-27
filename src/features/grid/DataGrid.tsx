@@ -54,7 +54,7 @@ import { useChipColors, useGridTheme, type ChipColors } from "@/features/grid/gr
 import { chipTone, isStatusColumn, type ChipTone } from "@/features/grid/chips";
 import { drawBoolean, drawDateTime, drawItems } from "@/features/grid/cellDraw";
 import { columnFacts, typeKind } from "@/features/grid/columnHeader";
-import { arrayItems, relativeTime, splitDateTime } from "@/features/grid/pretty";
+import { arrayPreview, relativeTime, splitDateTime } from "@/features/grid/pretty";
 import { temporalKind } from "@/features/grid/temporal";
 import { drawColumnHeader } from "@/features/grid/headerDraw";
 import { HeaderTooltip } from "@/features/grid/HeaderTooltip";
@@ -77,6 +77,9 @@ import { useGeneral } from "@/stores/general";
 
 /** The row-number column is column 0 of the grid's own coordinates; ours start after it. */
 const ROW_MARKER_OFFSET = 1;
+
+/** Each array cell is read once, not on every redraw. */
+const previews = new WeakMap<GridCell, ReturnType<typeof arrayPreview>>();
 
 const NO_LINE = { horizontalBorderColor: "transparent" };
 
@@ -509,8 +512,9 @@ export function DataGrid({
             const parts = splitDateTime(cell.displayData);
             if (parts) return drawDateTime(ctx, rect, cellTheme, parts.date, parts.time);
           } else if (type.endsWith("[]")) {
-            const items = arrayItems(cell.data);
-            if (items && items.length > 0) return drawItems(ctx, rect, cellTheme, items);
+            let preview = previews.get(cell);
+            if (preview === undefined) previews.set(cell, (preview = arrayPreview(cell.data)));
+            if (preview && preview.total > 0) return drawItems(ctx, rect, cellTheme, preview);
           }
         }
       }

@@ -6,10 +6,16 @@
 
 const KEYS_SHOWN = 4;
 
+/** A value longer than this is not read for a summary: it is shown cut, as any long text is. */
+const MAX_READ = 100_000;
+/** No column is wide enough for more, and drawing has to stay quick whatever the value. */
+const MAX_ITEMS = 50;
+const MAX_ITEM_CHARS = 100;
+
 /** `{ n, tags, … }` for an object, `[3 items]` for an array, `null` for anything else. */
 export function jsonSummary(text: string): string | null {
   const start = text.trimStart()[0];
-  if (start !== "{" && start !== "[") return null;
+  if ((start !== "{" && start !== "[") || text.length > MAX_READ) return null;
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -53,6 +59,17 @@ export function arrayItems(text: string): string[] | null {
 }
 
 const DATE_TIME = /^(\d{4}-\d{2}-\d{2})([ T])(\d{2}:\d{2}.*)$/;
+
+/** What there is to draw of an array: its first items, each cut short, and how many there are. */
+export function arrayPreview(text: string): { items: string[]; total: number } | null {
+  if (text.length > MAX_READ) return null;
+  const all = arrayItems(text);
+  if (!all) return null;
+  const items = all
+    .slice(0, MAX_ITEMS)
+    .map((item) => (item.length > MAX_ITEM_CHARS ? `${item.slice(0, MAX_ITEM_CHARS)}…` : item));
+  return { items, total: all.length };
+}
 
 /** `2026-01-05` and `07:00:00+07`, when the text is a date followed by a time. */
 export function splitDateTime(text: string): { date: string; time: string } | null {
