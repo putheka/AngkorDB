@@ -14,6 +14,8 @@ import {
   type ForeignKeyGroup,
 } from "@/features/grid/foreignKeys";
 import { openTableWhere } from "@/features/grid/fkNavigation";
+import { LoadingBar, TableSkeleton } from "@/features/grid/Loading";
+import { cn } from "@/lib/utils";
 import { CommitError, PendingChip, ReadOnlyBanner } from "@/features/grid/editing/Banners";
 import { useWriteApproval } from "@/features/safety/approval";
 import { useChangesStore, useTabChanges } from "@/features/grid/editing/changeStore";
@@ -418,7 +420,12 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
 
   let body;
   if (rows.isPending) {
-    body = <p className="p-6 text-center text-sm text-muted-foreground">Loading…</p>;
+    body = (
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <LoadingBar />
+        <TableSkeleton columns={(described.data?.columns ?? []).map((c) => c.name)} />
+      </div>
+    );
   } else if (rows.isError || !page) {
     body = (
       <div role="alert" className="flex flex-col items-center gap-2 p-6 text-center text-sm">
@@ -454,44 +461,47 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   } else {
     body = (
       <>
-        <div
-          className={
-            rows.isPlaceholderData
-              ? "relative min-h-0 flex-1 opacity-60"
-              : "relative min-h-0 flex-1"
-          }
-        >
-          <DataGrid
-            columns={page.columns}
-            rows={page.rows}
-            firstRowNumber={offset + 1}
-            layout={layout}
-            onLayoutChange={onLayoutChange}
-            sort={view.sort}
-            onSortChange={(sort) => update({ sort, page: 0 })}
-            onFilterByValue={(column, value) =>
-              update({ filter: withValueFilter(filter, column, value), page: 0 })
-            }
-            onFindEverywhere={(value) => findEverywhere(tab.schema, value)}
-            {...(editing ? { editing } : {})}
-            onToggleDetail={toggleDetail}
-            onActiveRowChange={setActiveRow}
-            // Not while the previous filter's rows are still on screen.
-            focusFirstRow={focusRequested && !rows.isPlaceholderData}
-            onFocused={clearRowFocus}
-            {...(foreignKeys ? { foreignKeys } : {})}
-            {...(described.data ? { columnInfo: described.data.columns } : {})}
-            filteredColumns={filteredColumns}
-            onFilterColumn={filterColumn}
-            copyTarget={{
-              schema: tab.schema,
-              table: tab.name,
-              keyColumns:
-                page.identity.kind === "primaryKey" || page.identity.kind === "uniqueIndex"
-                  ? page.identity.columns
-                  : null,
-            }}
-          />
+        <div className="relative min-h-0 flex-1">
+          {rows.isFetching && <LoadingBar />}
+          {/* The old rows stay until the new ones are here, dimmed if that takes a moment. */}
+          <div
+            className={cn(
+              "h-full",
+              rows.isFetching && "opacity-60 transition-opacity delay-150 duration-150",
+            )}
+          >
+            <DataGrid
+              columns={page.columns}
+              rows={page.rows}
+              firstRowNumber={offset + 1}
+              layout={layout}
+              onLayoutChange={onLayoutChange}
+              sort={view.sort}
+              onSortChange={(sort) => update({ sort, page: 0 })}
+              onFilterByValue={(column, value) =>
+                update({ filter: withValueFilter(filter, column, value), page: 0 })
+              }
+              onFindEverywhere={(value) => findEverywhere(tab.schema, value)}
+              {...(editing ? { editing } : {})}
+              onToggleDetail={toggleDetail}
+              onActiveRowChange={setActiveRow}
+              // Not while the previous filter's rows are still on screen.
+              focusFirstRow={focusRequested && !rows.isPlaceholderData}
+              onFocused={clearRowFocus}
+              {...(foreignKeys ? { foreignKeys } : {})}
+              {...(described.data ? { columnInfo: described.data.columns } : {})}
+              filteredColumns={filteredColumns}
+              onFilterColumn={filterColumn}
+              copyTarget={{
+                schema: tab.schema,
+                table: tab.name,
+                keyColumns:
+                  page.identity.kind === "primaryKey" || page.identity.kind === "uniqueIndex"
+                    ? page.identity.columns
+                    : null,
+              }}
+            />
+          </div>
           {page.rows.length === 0 && (
             <p className="pointer-events-none absolute inset-x-0 top-24 text-center text-sm text-muted-foreground">
               {filterCount > 0 ? "No rows match the filter." : "This table has no rows."}
