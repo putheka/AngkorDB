@@ -49,9 +49,13 @@ function cell(column: ColumnInfo, i: number): string | null {
     case "user_status":
       return ["active", "invited", "suspended"][i % 3] ?? "active";
     default:
-      return column.name === "email" ? `user${i}@example.com` : `${column.name}-${i}`;
+      if (column.name === "email") return `user${i}@example.com`;
+      if (column.name === "status") return ORDER_STATUS[i % ORDER_STATUS.length] ?? null;
+      return `${column.name}-${i}`;
   }
 }
+
+const ORDER_STATUS = ["paid", "paid", "pending", "shipped", "paid", "cancelled"];
 
 const cache = new Map<string, Row[]>();
 

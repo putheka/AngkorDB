@@ -1,7 +1,8 @@
 import type { Theme } from "@glideapps/glide-data-grid";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 import { gridMetrics, type AppearancePrefs } from "@/features/appearance/prefs";
+import type { ChipTone } from "@/features/grid/chips";
 import { useAppearance } from "@/stores/appearance";
 
 let probe: CanvasRenderingContext2D | null = null;
@@ -51,29 +52,29 @@ export function buildGridTheme(
   const muted = token("--muted-foreground");
   const mutedBackground = token("--muted");
   const border = token("--border");
-  const accent = token("--accent");
-  // The macOS accent color (blue where the system doesn't say).
-  const system = token("--app-accent");
+  const accent = token("--app-accent");
   const size = prefs.gridFontSize;
 
   return {
-    accentColor: system,
-    accentFg: "#fff",
-    accentLight: withAlpha(system, 0.16),
+    accentColor: accent,
+    accentFg: token("--primary-foreground"),
+    accentLight: withAlpha(accent, 0.16),
     textDark: foreground,
     textMedium: muted,
     textLight: muted,
     textHeader: muted,
-    textHeaderSelected: "#fff",
+    textHeaderSelected: token("--primary-foreground"),
     bgCell: background,
     bgCellMedium: mutedBackground,
-    bgHeader: mutedBackground,
-    bgHeaderHasFocus: accent,
-    bgHeaderHovered: accent,
+    bgHeader: background,
+    bgHeaderHasFocus: mutedBackground,
+    bgHeaderHovered: mutedBackground,
     bgIconHeader: background,
-    fgIconHeader: foreground,
+    fgIconHeader: accent,
+    // Lines between rows only: they lead the eye along a row, and columns line up on their own.
     borderColor: border,
     horizontalBorderColor: border,
+    headerBottomBorderColor: border,
     headerFontStyle: `600 ${size - 1}px`,
     baseFontStyle: `${size}px`,
     markerFontStyle: `${size - 2}px`,
@@ -83,9 +84,21 @@ export function buildGridTheme(
   };
 }
 
-/** The color of every other row. */
-export function buildGridStripe(): string {
-  return token("--grid-stripe");
+export type ChipColors = Record<ChipTone, { text: string; fill: string; line: string }>;
+
+/** The colors of the status chips, ready for the canvas. */
+function buildChipColors(): ChipColors {
+  const chip = (text: string, solid: string) => {
+    const base = token(solid);
+    return { text: token(text), fill: withAlpha(base, 0.13), line: withAlpha(base, 0.38) };
+  };
+  return {
+    success: chip("--success", "--success-solid"),
+    warning: chip("--warning", "--warning-solid"),
+    danger: chip("--danger", "--danger-solid"),
+    info: chip("--info", "--info-solid"),
+    neutral: chip("--foreground", "--muted-foreground"),
+  };
 }
 
 function subscribeToTheme(onChange: () => void) {
@@ -96,38 +109,25 @@ function subscribeToTheme(onChange: () => void) {
 
 const isDark = () => document.documentElement.classList.contains("dark");
 
-/** The window came to the front: the person may have changed the system accent color meanwhile. */
-function useAccentTick(): number {
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    const bump = () => setTick((t) => t + 1);
-    window.addEventListener("focus", bump);
-    return () => window.removeEventListener("focus", bump);
-  }, []);
-  return tick;
-}
-
-/** Grid theme that follows light/dark mode, the accent color, the font and the density. */
+/** Grid theme that follows light/dark mode, the font and the density. */
 export function useGridTheme(): Partial<Theme> {
   const dark = useSyncExternalStore(subscribeToTheme, isDark);
   const density = useAppearance((s) => s.density);
   const gridFont = useAppearance((s) => s.gridFont);
   const gridFontSize = useAppearance((s) => s.gridFontSize);
-  const accentTick = useAccentTick();
   return useMemo(() => {
     // Not read, but the tokens `buildGridTheme` resolves change with them.
     void dark;
-    void accentTick;
     return buildGridTheme({ density, gridFont, gridFontSize });
-  }, [dark, accentTick, density, gridFont, gridFontSize]);
+  }, [dark, density, gridFont, gridFontSize]);
 }
 
-/** The color of the striped rows; it follows light/dark mode. */
-export function useGridStripe(): string {
+/** The colors of the status chips; they follow light/dark mode. */
+export function useChipColors(): ChipColors {
   const dark = useSyncExternalStore(subscribeToTheme, isDark);
   return useMemo(() => {
-    // Not read, but the token `buildGridStripe` resolves changes with it.
+    // Not read, but the tokens `buildChipColors` resolves change with it.
     void dark;
-    return buildGridStripe();
+    return buildChipColors();
   }, [dark]);
 }

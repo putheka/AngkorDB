@@ -2,6 +2,7 @@ import type { AppError } from "@/bindings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useCallback, useMemo, useRef, useState, type PointerEvent } from "react";
 
+import { RightPanel } from "@/components/layout/RightSlot";
 import { Button } from "@/components/ui/button";
 import { useWriteApproval } from "@/features/safety/approval";
 import { buildIndex } from "@/features/query/completion/suggest";
@@ -321,20 +322,30 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
       )}
       <div className="flex min-h-0 flex-1">
         {view.historyOpen && (
-          <HistoryPanel
-            connectionId={connectionId}
-            connectionName={connectionName}
-            onInsert={(sql) => editor.current?.insertText(sql)}
-            onClose={() => update({ historyOpen: false })}
-          />
+          <RightPanel>
+            <HistoryPanel
+              connectionId={connectionId}
+              connectionName={connectionName}
+              onInsert={(sql) => editor.current?.insertText(sql)}
+              onClose={() => update({ historyOpen: false })}
+            />
+          </RightPanel>
         )}
         <div
           ref={body}
-          className={cn("flex min-h-0 min-w-0 flex-1", horizontal ? "flex-row" : "flex-col")}
+          // Side by side the two share one card, so the tab strip above still has something under it.
+          className={cn(
+            "flex min-h-0 min-w-0 flex-1",
+            horizontal ? "flex-row panel rounded-t-none border-t-0" : "flex-col",
+          )}
         >
           <div
             style={horizontal ? { width: view.editorWidth } : { height: view.editorHeight }}
-            className="shrink-0 overflow-hidden"
+            className={cn(
+              "shrink-0 overflow-hidden",
+              // The results always keep a fair share, however small the window gets.
+              horizontal ? "max-w-[60%]" : "max-h-[70%] panel rounded-t-none border-t-0",
+            )}
           >
             <SqlEditor
               ref={editor}
@@ -358,12 +369,15 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
             onPointerCancel={endDrag}
             onDoubleClick={() => update(horizontal ? { editorWidth: 560 } : { editorHeight: 240 })}
             className={cn(
-              "group relative shrink-0 touch-none bg-muted/40 hover:bg-ring/30",
-              horizontal ? "w-1.5 cursor-col-resize border-x" : "h-1.5 cursor-row-resize border-y",
+              "group relative shrink-0 touch-none",
+              horizontal
+                ? "w-1.5 cursor-col-resize border-l hover:bg-ring/30"
+                : // The canvas between the two cards is the handle; a grip shows where to hold it.
+                  "flex h-2 cursor-row-resize items-center justify-center after:h-[3px] after:w-9 after:rounded-full after:bg-transparent after:transition-colors hover:after:bg-ring",
             )}
           />
 
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !horizontal && "panel")}>
             {view.transactionLost && (
               <div
                 role="alert"

@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 
+import type { SchemaInfo } from "@/bindings";
 import { guardUnsaved } from "@/features/grid/editing/unsavedGuard";
 import { dataKey } from "@/features/grid/useTableData";
 import { useDatabaseRecents } from "@/features/palette/databaseRecents";
@@ -12,34 +13,39 @@ import { useTabsStore } from "@/stores/tabs";
 /** Prefix of every cached schema query of one connection. */
 export const schemaKey = (connectionId: string) => ["schema", connectionId] as const;
 
-export function useDatabases(connectionId: string) {
+// `null` (no connection in front) asks for nothing.
+export function useDatabases(connectionId: string | null) {
   return useQuery({
-    queryKey: [...schemaKey(connectionId), "databases"],
-    queryFn: () => commands.listDatabases(connectionId),
+    queryKey: [...schemaKey(connectionId ?? ""), "databases"],
+    queryFn: () => commands.listDatabases(connectionId ?? ""),
+    enabled: connectionId !== null,
   });
 }
 
-export function useSchemas(connectionId: string) {
+export function useSchemas(connectionId: string | null) {
   return useQuery({
-    queryKey: [...schemaKey(connectionId), "schemas"],
-    queryFn: () => commands.listSchemas(connectionId, false),
+    queryKey: [...schemaKey(connectionId ?? ""), "schemas"],
+    queryFn: () => commands.listSchemas(connectionId ?? "", false),
+    enabled: connectionId !== null,
   });
 }
 
-export function useObjects(connectionId: string, schema: string | null) {
+const NO_SCHEMAS: SchemaInfo[] = [];
+
+export function useObjects(connectionId: string | null, schema: string | null) {
   return useQuery({
-    queryKey: [...schemaKey(connectionId), "objects", schema],
-    queryFn: () => commands.listObjects(connectionId, schema ?? "public"),
-    enabled: schema !== null,
+    queryKey: [...schemaKey(connectionId ?? ""), "objects", schema],
+    queryFn: () => commands.listObjects(connectionId ?? "", schema ?? "public"),
+    enabled: connectionId !== null && schema !== null,
   });
 }
 
 /** The schema being browsed: the user's pick if it still exists, else the first (`public`). */
-export function useCurrentSchema(connectionId: string) {
+export function useCurrentSchema(connectionId: string | null) {
   const schemas = useSchemas(connectionId);
   const picked = useBrowserStore((s) => s.schema);
   const setSchema = useBrowserStore((s) => s.setSchema);
-  const list = schemas.data ?? [];
+  const list = schemas.data ?? NO_SCHEMAS;
   const schema = list.find((s) => s.name === picked)?.name ?? list[0]?.name ?? null;
   return { schema, schemas: list, setSchema, query: schemas };
 }

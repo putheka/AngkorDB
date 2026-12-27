@@ -6,48 +6,55 @@
 
 :root {
   color-scheme: light;
+  /* What the panels float on (UI v2). `--background` is the panel itself. */
+  --canvas: oklch(0.945 0.007 255);
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --foreground: oklch(0.21 0.015 255);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.21 0.015 255);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.54 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.21 0.015 255);
+  --primary: oklch(0.52 0.14 243);
+  --primary-foreground: oklch(0.99 0.004 243);
+  --secondary: oklch(0.96 0.005 255);
+  --secondary-foreground: oklch(0.27 0.015 255);
+  --muted: oklch(0.965 0.005 255);
+  --muted-foreground: oklch(0.5 0.018 255);
+  --accent: oklch(0.95 0.008 255);
+  --accent-foreground: oklch(0.21 0.015 255);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.65 0 0);
+  --border: oklch(0.905 0.008 255);
+  --input: oklch(0.89 0.01 255);
+  --ring: oklch(0.6 0.13 243);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.21 0.015 255);
+  --sidebar-primary: oklch(0.52 0.14 243);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.65 0 0);
-  /* Selection and focus color: the macOS accent color where the browser knows it. */
-  --app-accent: rgb(59 130 246);
+  --sidebar-accent: oklch(0.94 0.025 240);
+  --sidebar-accent-foreground: oklch(0.21 0.015 255);
+  --sidebar-border: oklch(0.905 0.008 255);
+  --sidebar-ring: oklch(0.6 0.13 243);
+  /* Selection and focus color. */
+  --app-accent: var(--primary);
   /* SQL editor syntax colors */
-  /* Every other row of a table's data: a little off the background, like TablePlus. */
-  --grid-stripe: oklch(0.978 0.003 250);
   --sql-keyword: oklch(0.45 0.2 290);
   --sql-string: oklch(0.5 0.13 150);
   --sql-number: oklch(0.52 0.16 55);
   --sql-type: oklch(0.5 0.12 210);
   --sql-comment: oklch(0.6 0 0);
+  /* One color per kind of thing in the explorer and the tabs (UI v2). Icons only, never text. */
+  --kind-table: oklch(0.58 0.13 240);
+  --kind-view: oklch(0.56 0.17 295);
+  --kind-function: oklch(0.6 0.15 50);
+  --kind-sequence: oklch(0.57 0.12 165);
+  --kind-type: oklch(0.58 0.18 350);
+  --kind-query: oklch(0.55 0.12 200);
   /* Status colors (ANG-137). Plain for text, `-solid` for fills, borders and dots. `caution` is
      the step between warning and danger. */
   --success: oklch(50.8% 0.118 165.612);
@@ -67,18 +74,21 @@ body,
   height: 100%;
 }
 
-@supports (color: AccentColor) {
-  :root {
-    --app-accent: AccentColor;
-  }
+/* The canvas between the panels lets macOS's vibrancy show through (the window behind the page is
+   a native blur). The panels stay solid, so what you read never sits on a moving background. */
+html.translucent-sidebar body {
+  background-color: transparent;
+}
+html.translucent-sidebar [data-canvas] {
+  background-color: color-mix(in oklab, var(--canvas) 72%, transparent);
 }
 
-/* The sidebar lets macOS's vibrancy show through (the window behind the page is a native blur). */
-html.translucent-sidebar aside[data-sidebar] {
-  background-color: color-mix(in oklab, var(--sidebar) 55%, transparent);
-}
-html.translucent-sidebar.dark aside[data-sidebar] {
-  background-color: color-mix(in oklab, var(--sidebar) 45%, transparent);
+/* A floating panel: the explorer, the editor, the results, the details. */
+@utility panel {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background-color: var(--background);
 }
 
 /*
@@ -100,6 +110,13 @@ html.translucent-sidebar.dark aside[data-sidebar] {
 }
 
 @theme inline {
+  --color-canvas: var(--canvas);
+  --color-kind-table: var(--kind-table);
+  --color-kind-view: var(--kind-view);
+  --color-kind-function: var(--kind-function);
+  --color-kind-sequence: var(--kind-sequence);
+  --color-kind-type: var(--kind-type);
+  --color-kind-query: var(--kind-query);
   --color-success: var(--success);
   --color-success-solid: var(--success-solid);
   --color-warning: var(--warning);
@@ -158,45 +175,51 @@ html.translucent-sidebar.dark aside[data-sidebar] {
   --warning: oklch(87.9% 0.169 91.605);
   --danger: oklch(80.8% 0.114 19.571);
   --info: oklch(82.8% 0.111 230.318);
-  /* Soft dark: a dark grey, not black, and off-white text, not white. Pure black behind pure
-     white is the highest contrast there is, and it tires the eyes over pages of rows. */
-  --background: oklch(0.235 0 0);
-  --foreground: oklch(0.87 0 0);
-  --card: oklch(0.275 0 0);
-  --card-foreground: oklch(0.87 0 0);
-  --popover: oklch(0.275 0 0);
-  --popover-foreground: oklch(0.87 0 0);
-  --primary: oklch(0.87 0 0);
-  --primary-foreground: oklch(0.235 0 0);
-  --secondary: oklch(0.32 0 0);
-  --secondary-foreground: oklch(0.87 0 0);
-  --muted: oklch(0.3 0 0);
-  --muted-foreground: oklch(0.7 0 0);
-  --accent: oklch(0.34 0 0);
-  --accent-foreground: oklch(0.9 0 0);
+  /* Deep canvas, slightly lighter panels, off-white text: depth comes from the steps between
+     them, not from shadows. */
+  --canvas: oklch(0.135 0.005 265);
+  --background: oklch(0.18 0.007 265);
+  --foreground: oklch(0.93 0.006 265);
+  --card: oklch(0.215 0.009 265);
+  --card-foreground: oklch(0.93 0.006 265);
+  --popover: oklch(0.215 0.009 265);
+  --popover-foreground: oklch(0.93 0.006 265);
+  --primary: oklch(0.735 0.142 236);
+  --primary-foreground: oklch(0.17 0.03 240);
+  --secondary: oklch(0.255 0.011 265);
+  --secondary-foreground: oklch(0.93 0.006 265);
+  --muted: oklch(0.235 0.01 265);
+  --muted-foreground: oklch(0.69 0.018 262);
+  --accent: oklch(0.27 0.013 262);
+  --accent-foreground: oklch(0.96 0.004 265);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 11%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --border: oklch(0.285 0.012 265);
+  --input: oklch(0.33 0.014 265);
+  --ring: oklch(0.65 0.13 236);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.265 0 0);
-  --sidebar-foreground: oklch(0.87 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.95 0 0);
-  --sidebar-accent: oklch(0.34 0 0);
-  --sidebar-accent-foreground: oklch(0.9 0 0);
-  --sidebar-border: oklch(1 0 0 / 11%);
-  --sidebar-ring: oklch(0.556 0 0);
-  --grid-stripe: oklch(0.262 0.003 260);
+  --sidebar: oklch(0.18 0.007 265);
+  --sidebar-foreground: oklch(0.93 0.006 265);
+  --sidebar-primary: oklch(0.735 0.142 236);
+  --sidebar-primary-foreground: oklch(0.17 0.03 240);
+  --sidebar-accent: oklch(0.29 0.045 236);
+  --sidebar-accent-foreground: oklch(0.97 0.004 265);
+  --sidebar-border: oklch(0.285 0.012 265);
+  --sidebar-ring: oklch(0.65 0.13 236);
   --sql-keyword: oklch(0.75 0.14 300);
   --sql-string: oklch(0.78 0.12 150);
   --sql-number: oklch(0.8 0.12 65);
   --sql-type: oklch(0.78 0.1 210);
   --sql-comment: oklch(0.6 0 0);
+  --kind-table: oklch(0.76 0.12 236);
+  --kind-view: oklch(0.75 0.14 298);
+  --kind-function: oklch(0.79 0.13 62);
+  --kind-sequence: oklch(0.79 0.13 165);
+  --kind-type: oklch(0.76 0.14 350);
+  --kind-query: oklch(0.8 0.11 200);
 }
 
 @layer base {
@@ -204,12 +227,31 @@ html.translucent-sidebar.dark aside[data-sidebar] {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground antialiased select-none;
+    @apply bg-canvas text-foreground antialiased select-none;
     overflow: hidden;
   }
   html {
     @apply font-sans;
   }
+}
+
+/* Slim scrollbars that stay out of the way until they are needed. */
+::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+::-webkit-scrollbar-corner,
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent);
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
 }
 
 /* The page is `select-none`; the SQL editor must let people select and copy their text. */

@@ -24,7 +24,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useIsDirty } from "@/features/grid/editing/unsaved";
 import { useQueryViews } from "@/features/query/queryViews";
 import { holdsTransaction } from "@/features/query/transaction";
-import { OBJECT_ICONS } from "@/features/sidebar/objectIcons";
+import { OBJECT_COLORS, OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import {
   closeAllTabs,
   closeOtherTabs,
@@ -47,11 +47,19 @@ export function TabBar() {
   const drag = useRef<{ id: string; startX: number; moving: boolean } | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
 
-  // Keep the front tab visible when there are more tabs than fit.
+  // Keep the front tab visible when there are more tabs than fit, also when the strip gets
+  // narrower (a panel opens, the window shrinks).
   useEffect(() => {
-    barRef.current
-      ?.querySelector('[aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const bar = barRef.current;
+    if (!bar) return;
+    const show = () =>
+      bar
+        .querySelector('[aria-selected="true"]')
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    show();
+    const observer = new ResizeObserver(show);
+    observer.observe(bar);
+    return () => observer.disconnect();
   }, [activeId, tabs.length]);
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>, tab: Tab) => {
@@ -101,12 +109,12 @@ export function TabBar() {
   };
 
   return (
-    <nav className="flex h-9 shrink-0 items-center justify-between border-b pr-2 text-xs">
+    <nav className="flex h-11 shrink-0 items-center gap-1 border-b px-1.5 text-[13px]">
       <div
         ref={barRef}
         role="tablist"
         onWheel={onWheel}
-        className="flex h-full min-w-0 [scrollbar-width:none] items-stretch overflow-x-auto"
+        className="flex min-w-0 [scrollbar-width:none] items-center gap-1 overflow-x-auto"
       >
         {tabs.length === 0 && (
           <span className="self-center px-3 text-muted-foreground">No tabs</span>
@@ -176,6 +184,14 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
                 : tab.kind === "notebook"
                   ? NotebookTextIcon
                   : SquareTerminalIcon;
+  const color =
+    tab.kind === "table"
+      ? OBJECT_COLORS[tab.objectKind]
+      : tab.kind === "query" || tab.kind === "notebook"
+        ? "text-kind-query"
+        : tab.kind === "diagram" || tab.kind === "compare"
+          ? "text-kind-view"
+          : "text-kind-function";
   const title = tabTitle(tab);
 
   return (
@@ -201,15 +217,15 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
             if (e.button === 1) void closeTab(tab.id); // middle click
           }}
           className={cn(
-            "group flex max-w-52 shrink-0 cursor-default items-center gap-1.5 border-r pr-1 pl-2.5 select-none",
+            "group flex h-8 max-w-56 shrink-0 cursor-default items-center gap-2 rounded-lg border pr-1.5 pl-2.5 select-none",
             active
-              ? "bg-background text-foreground"
-              : "bg-muted/40 text-muted-foreground hover:text-foreground",
+              ? "bg-card font-medium text-foreground"
+              : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
             dragging && "relative z-10 shadow-md",
           )}
         >
           <span className="relative shrink-0">
-            <Icon className="size-3.5" />
+            <Icon className={cn("size-4", color)} />
             {inTransaction && (
               <span
                 role="img"

@@ -2,35 +2,16 @@ import { DatabaseIcon, DownloadIcon, PlusIcon, SearchIcon, UploadIcon, XIcon } f
 import { useMemo, useState } from "react";
 
 import type { ConnectionConfig } from "@/bindings";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ConnectionDialog } from "@/features/connections/ConnectionDialog";
 import { ConnectionFileDialog } from "@/features/connections/ConnectionFileDialog";
-import { HostKeyDialog } from "@/features/connections/HostKeyDialog";
 import { ConnectionRow } from "@/features/connections/ConnectionRow";
-import {
-  useConnections,
-  useDeleteConnection,
-  useDuplicateConnection,
-} from "@/features/connections/useConnections";
+import { useConnections, useDuplicateConnection } from "@/features/connections/useConnections";
 import { ReopenSetting } from "@/features/workspace/ReopenSetting";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { useSessionStore } from "@/stores/session";
 import { useWelcome } from "@/stores/welcome";
-
-/** `null` = closed, `"new"` = create, otherwise edit that connection. */
-type DialogState = null | "new" | ConnectionConfig;
 
 interface Section {
   /** null = a single ungrouped list, no heading */
@@ -76,58 +57,39 @@ function groupConnections(connections: ConnectionConfig[]): Section[] {
 export function WelcomeScreen() {
   const { data: connections = [], isLoading, error: loadError } = useConnections();
   const duplicate = useDuplicateConnection();
-  const remove = useDeleteConnection();
+  const { requestNewConnection, edit, askDelete, problem, setProblem } = useWelcome();
 
   const connect = useSessionStore((s) => s.connect);
   const connectingId = useSessionStore((s) => s.connectingId);
+  const openIds = useSessionStore((s) => s.openIds);
   const connectError = useSessionStore((s) => s.error);
   const clearConnectError = useSessionStore((s) => s.clearError);
 
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<DialogState>(null);
-  const [deleting, setDeleting] = useState<ConnectionConfig | null>(null);
   const [fileDialog, setFileDialog] = useState<"import" | "export" | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  // File ▸ New Connection (also when a connection is open: it was closed first).
-  const newRequested = useWelcome((s) => s.newConnection);
-  const requestDone = useWelcome((s) => s.done);
-  const shownDialog: DialogState = newRequested ? "new" : dialog;
 
   const query = search.trim().toLowerCase();
   const sections = useMemo(
     () => groupConnections(query ? connections.filter((c) => matches(c, query)) : connections),
     [connections, query],
   );
-  const groups = useMemo(
-    () => [...new Set(connections.flatMap((c) => (c.group ? [c.group] : [])))].sort(),
-    [connections],
-  );
-
-  const message = actionError ?? connectError ?? (loadError ? errorMessage(loadError) : null);
+  const message = problem ?? connectError ?? (loadError ? errorMessage(loadError) : null);
   const dismissMessage = () => {
-    setActionError(null);
+    setProblem(null);
     clearConnectError();
   };
 
   function handleDuplicate(connection: ConnectionConfig) {
     duplicate.mutate(connection.id, {
       onSuccess: (copy) => setSelectedId(copy.id),
-      onError: (e) => setActionError(errorMessage(e)),
+      onError: (e) => setProblem(errorMessage(e)),
     });
   }
 
-  function confirmDelete() {
-    const target = deleting;
-    setDeleting(null);
-    if (!target) return;
-    remove.mutate(target.id, { onError: (e) => setActionError(errorMessage(e)) });
-  }
-
   return (
-    <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-4 px-6 py-8">
-      <header className="flex items-end justify-between gap-4">
+    <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-4 px-6 pt-10 pb-6">
+      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div>
           <h1 className="text-xl font-semibold">Connections</h1>
           <p className="text-sm text-muted-foreground">Double-click a connection to open it.</p>
@@ -143,7 +105,7 @@ export function WelcomeScreen() {
           >
             <DownloadIcon /> Export…
           </Button>
-          <Button onClick={() => setDialog("new")}>
+          <Button onClick={() => requestNewConnection()}>
             <PlusIcon /> New connection
           </Button>
         </div>
@@ -180,7 +142,7 @@ export function WelcomeScreen() {
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-muted-foreground">
             <DatabaseIcon className="size-10" />
             <p className="text-sm">No connections yet.</p>
-            <Button variant="outline" onClick={() => setDialog("new")}>
+            <Button variant="outline" onClick={() => requestNewConnection()}>
               Add your first connection
             </Button>
           </div>
@@ -193,7 +155,7 @@ export function WelcomeScreen() {
             {sections.map((section) => (
               <section key={section.name ?? "all"}>
                 {section.name && (
-                  <h2 className="px-3 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  <h2 className="px-3 pb-1.5 text-xs font-semibold text-muted-foreground uppercase">
                     {section.name}
                   </h2>
                 )}
@@ -202,15 +164,16 @@ export function WelcomeScreen() {
                     <ConnectionRow
                       key={connection.id}
                       connection={connection}
+                      open={openIds.includes(connection.id)}
                       selected={selectedId === connection.id}
                       connecting={connectingId === connection.id}
                       disabled={connectingId !== null}
                       onSelect={() => setSelectedId(connection.id)}
                       onConnect={() => void connect(connection)}
                       onConnectInNewWindow={() => void commands.openWindow(connection.id, false)}
-                      onEdit={() => setDialog(connection)}
+                      onEdit={() => edit(connection)}
                       onDuplicate={() => handleDuplicate(connection)}
-                      onDelete={() => setDeleting(connection)}
+                      onDelete={() => askDelete(connection)}
                     />
                   ))}
                 </ul>
@@ -222,8 +185,6 @@ export function WelcomeScreen() {
 
       <ReopenSetting />
 
-      <HostKeyDialog />
-
       {fileDialog && (
         <ConnectionFileDialog
           mode={fileDialog}
@@ -231,41 +192,6 @@ export function WelcomeScreen() {
           onClose={() => setFileDialog(null)}
         />
       )}
-
-      {shownDialog !== null && (
-        <ConnectionDialog
-          connection={shownDialog === "new" ? null : shownDialog}
-          groups={groups}
-          onClose={() => {
-            setDialog(null);
-            requestDone();
-          }}
-        />
-      )}
-
-      <AlertDialog
-        open={deleting !== null}
-        onOpenChange={(open) => {
-          if (!open) setDeleting(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete “{deleting?.name}”?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This removes the connection
-              {deleting?.hasPassword ? " and its saved password from your Keychain" : ""}. The
-              database itself is not touched.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={confirmDelete}>
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

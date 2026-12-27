@@ -1,5 +1,3 @@
-import type { CSSProperties } from "react";
-
 import type { ObjectKind } from "@/bindings";
 
 import {
@@ -9,10 +7,11 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { pillClass, rowClass } from "@/features/explorer/rowStyle";
 import { showInDiagram } from "@/features/diagram/focus";
 import { useCompareDialog } from "@/stores/compareDialog";
 import { Highlighted } from "@/features/sidebar/Highlighted";
-import { OBJECT_ICONS } from "@/features/sidebar/objectIcons";
+import { OBJECT_COLORS, OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import { useSessionStore } from "@/stores/session";
 import { isPinned, togglePin } from "@/features/sidebar/pinList";
 import { usePins } from "@/features/sidebar/pins";
@@ -27,7 +26,6 @@ function copy(text: string) {
 
 interface ObjectRowProps {
   row: Extract<TreeRow, { type: "object" }>;
-  style: CSSProperties;
   /** Its tab is the one in front. */
   isActive: boolean;
   /** The keyboard cursor is here. */
@@ -62,7 +60,6 @@ const RENAMEABLE: ObjectKind[] = [...TABLES, "foreignTable", "view", "materializ
 
 export function ObjectRow({
   row,
-  style,
   isActive,
   isCursor,
   onOpen,
@@ -81,10 +78,6 @@ export function ObjectRow({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
-          role="treeitem"
-          aria-level={2}
-          aria-selected={isActive}
-          style={style}
           onClick={onOpen}
           onDoubleClick={() => {
             if (object.kind === "function" || object.kind === "procedure") onDefinition();
@@ -92,13 +85,9 @@ export function ObjectRow({
             else onPin();
           }}
           title={object.detail ? `${object.name}${object.detail}` : undefined}
-          className={cn(
-            "flex cursor-default items-center gap-2 pr-2 pl-5 text-sm select-none hover:bg-sidebar-accent/60",
-            isCursor && "bg-sidebar-accent/60",
-            isActive && "bg-sidebar-accent text-sidebar-accent-foreground",
-          )}
+          className={rowClass({ front: isActive, cursor: isCursor, className: "pl-[4.25rem]" })}
         >
-          <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+          <Icon className={cn("size-3.5 shrink-0", OBJECT_COLORS[object.kind])} />
           <span className="min-w-0 truncate">
             <Highlighted text={object.name} indices={indices} />
             {object.detail && (
@@ -106,10 +95,7 @@ export function ObjectRow({
             )}
           </span>
           {object.rowEstimate !== null && (
-            <span
-              className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums"
-              title={formatRowCount(object.rowEstimate, false)}
-            >
+            <span className={pillClass} title={formatRowCount(object.rowEstimate, false)}>
               {formatCompact(object.rowEstimate)}
             </span>
           )}

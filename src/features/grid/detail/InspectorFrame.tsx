@@ -1,6 +1,7 @@
 import { XIcon } from "lucide-react";
 import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
+import { RightPanel } from "@/components/layout/RightSlot";
 import { Button } from "@/components/ui/button";
 import { DETAIL_MAX, DETAIL_MIN, useLayoutStore } from "@/stores/layout";
 
@@ -71,27 +72,31 @@ export function InspectorFrame({
   children: ReactNode;
 }) {
   const width = useLayoutStore((s) => s.detailWidth);
+  const narrow = useLayoutStore((s) => s.narrow);
   return (
-    <aside
-      aria-label={label}
-      style={{ width }}
-      className="relative flex min-h-0 shrink-0 flex-col border-l bg-background"
-    >
-      <Resizer />
-      <header className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-sm">
-        <span className="font-medium">{title}</span>
-        {badge}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Close details"
-          className="ml-auto"
-          onClick={onClose}
-        >
-          <XIcon />
-        </Button>
-      </header>
-      {children}
-    </aside>
+    <RightPanel>
+      <div
+        style={{ width: narrow ? width : `min(${width}px, 32vw)` }}
+        className="relative flex min-h-0 max-w-full"
+      >
+        <Resizer />
+        <aside aria-label={label} className="flex min-w-0 flex-1 flex-col panel">
+          <header className="flex h-11 shrink-0 items-center gap-2 border-b pr-2 pl-3.5 text-sm">
+            <span className="truncate font-semibold">{title}</span>
+            {badge}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Close ${label.toLowerCase()}`}
+              className="ml-auto"
+              onClick={onClose}
+            >
+              <XIcon />
+            </Button>
+          </header>
+          {children}
+        </aside>
+      </div>
+    </RightPanel>
   );
 }

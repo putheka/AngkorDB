@@ -17,8 +17,8 @@
         "title": "AngkorDB",
         "width": 1280,
         "height": 800,
-        "minWidth": 1000,
-        "minHeight": 640,
+        "minWidth": 720,
+        "minHeight": 520,
         "titleBarStyle": "Overlay",
         "transparent": true,
         "hiddenTitle": true

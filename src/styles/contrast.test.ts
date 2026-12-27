@@ -55,7 +55,7 @@ for (const mode of ["light", "dark"] as const) {
   test(`${mode}: text can be read on every surface`, () => {
     const color = palette(mode, "default");
     const pairs: [string, Color, Color, number][] = [];
-    for (const surface of ["background", "card", "popover", "sidebar", "grid-stripe"]) {
+    for (const surface of ["background", "card", "popover", "sidebar", "canvas"]) {
       pairs.push([`foreground on ${surface}`, color("foreground"), color(surface), TEXT]);
       pairs.push([`muted text on ${surface}`, color("muted-foreground"), color(surface), TEXT]);
     }

@@ -22,10 +22,10 @@ test("system follows macOS, and the other two ignore it", () => {
 
 test("a row is always tall enough for its text, and denser means shorter", () => {
   const heights = DENSITIES.map((density) => gridMetrics({ density, gridFontSize: 13 }).rowHeight);
-  assert.deepEqual(heights, [22, 28, 36]);
+  assert.deepEqual(heights, [24, 30, 38]);
   // A big font pushes a compact row up so text isn't cut off.
   assert.equal(gridMetrics({ density: "compact", gridFontSize: 16 }).rowHeight, 24);
-  assert.equal(gridMetrics({ density: "comfortable", gridFontSize: 16 }).rowHeight, 36);
+  assert.equal(gridMetrics({ density: "comfortable", gridFontSize: 16 }).rowHeight, 38);
   for (const density of DENSITIES) {
     const m = DENSITY_METRICS[density];
     assert.ok(m.headerHeight > m.rowHeight, density);

@@ -148,7 +148,7 @@ export function AppearanceMenu() {
           onCheckedChange={(translucentSidebar) => prefs.set({ translucentSidebar })}
           onSelect={keepOpen}
         >
-          Translucent sidebar
+          Translucent window
         </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>

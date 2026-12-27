@@ -2,6 +2,7 @@ import { TableIcon } from "lucide-react";
 
 import { lazy, Suspense } from "react";
 
+import { cn } from "@/lib/utils";
 import { useSessionStore } from "@/stores/session";
 import { useTabsStore } from "@/stores/tabs";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
@@ -33,6 +34,9 @@ const QueryView = lazy(() =>
   import("@/features/query/QueryView").then((m) => ({ default: m.QueryView })),
 );
 
+/** The rest of the card that starts with the tab strip. */
+const CARD = "panel min-h-0 flex-1 rounded-t-none border-t-0";
+
 /** The main pane: whatever the front tab shows. */
 export function ConnectedView() {
   return (
@@ -48,11 +52,16 @@ function FrontTab() {
 
   if (!tab) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-muted-foreground">
+      <div
+        className={cn(
+          CARD,
+          "flex flex-col items-center justify-center gap-2 text-center text-muted-foreground",
+        )}
+      >
         <TableIcon className="size-8 opacity-40" />
         <p className="text-sm">No tab open</p>
         <p className="text-xs">
-          Pick a table in the sidebar, or press{" "}
+          Pick a table in the explorer, or press{" "}
           <kbd className="font-sans">
             <Shortcut id="tabs.new" />
           </kbd>{" "}
@@ -75,7 +84,7 @@ function FrontTab() {
 
   if (tab.kind === "activity") {
     return (
-      <div className="min-h-0 flex-1">
+      <div className={CARD}>
         <ActivityView key={connectionId} connectionId={connectionId} />
       </div>
     );
@@ -83,7 +92,7 @@ function FrontTab() {
 
   if (tab.kind === "roles") {
     return (
-      <div className="min-h-0 flex-1">
+      <div className={CARD}>
         <RolesView key={connectionId} connectionId={connectionId} />
       </div>
     );
@@ -91,7 +100,7 @@ function FrontTab() {
 
   if (tab.kind === "diagram") {
     return (
-      <div className="min-h-0 flex-1">
+      <div className={CARD}>
         <DiagramView key={connectionId} connectionId={connectionId} schema={tab.schema} />
       </div>
     );
@@ -99,7 +108,7 @@ function FrontTab() {
 
   if (tab.kind === "search") {
     return (
-      <div className="min-h-0 flex-1">
+      <div className={CARD}>
         <SearchView
           key={`${connectionId}:${tab.id}`}
           connectionId={connectionId}
@@ -112,7 +121,7 @@ function FrontTab() {
 
   if (tab.kind === "compare") {
     return (
-      <div className="min-h-0 flex-1">
+      <div className={CARD}>
         <CompareView
           key={`${connectionId}:${tab.id}`}
           connectionId={connectionId}
@@ -125,7 +134,7 @@ function FrontTab() {
 
   if (tab.kind === "notebook") {
     return (
-      <div className="min-h-0 flex-1">
+      <div className={CARD}>
         <NotebookView key={`${connectionId}:${tab.id}`} connectionId={connectionId} tab={tab} />
       </div>
     );
@@ -133,7 +142,7 @@ function FrontTab() {
 
   // Keyed by connection and tab: switching tabs gives each table its own sort, page and columns.
   return (
-    <div className="min-h-0 flex-1">
+    <div className={CARD}>
       <TableTabView key={`${connectionId}:${tab.id}`} connectionId={connectionId} tab={tab} />
     </div>
   );

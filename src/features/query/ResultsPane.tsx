@@ -130,7 +130,7 @@ export function ResultsPane(props: ResultsPaneProps) {
       <div
         role="tablist"
         aria-label="Results"
-        className="flex shrink-0 gap-1 overflow-x-auto border-b px-2 py-1"
+        className="flex h-11 shrink-0 [scrollbar-width:none] items-center gap-1 overflow-x-auto border-b px-1.5"
       >
         {results.map((result) => (
           <TabButton
@@ -138,8 +138,10 @@ export function ResultsPane(props: ResultsPaneProps) {
             selected={sameTab(tab, { kind: "result", index: result.index })}
             onClick={() => onTab({ kind: "result", index: result.index })}
           >
-            Result {result.number} · {number.format(result.rows)}{" "}
-            {result.rows === 1 ? "row" : "rows"}
+            Result {result.number}
+            <Pill>
+              {number.format(result.rows)} {result.rows === 1 ? "row" : "rows"}
+            </Pill>
           </TabButton>
         ))}
         {run && (
@@ -149,11 +151,7 @@ export function ResultsPane(props: ResultsPaneProps) {
             onClick={() => onTab({ kind: "messages" })}
           >
             Messages
-            {messages > 0 && (
-              <span className="ml-1.5 rounded-full bg-muted px-1.5 text-[10px] tabular-nums">
-                {messages}
-              </span>
-            )}
+            {messages > 0 && <Pill>{messages}</Pill>}
           </TabButton>
         )}
         {plan && (
@@ -185,6 +183,14 @@ export function ResultsPane(props: ResultsPaneProps) {
   );
 }
 
+function Pill({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="ml-2 rounded-full border bg-muted/50 px-1.5 text-[10.5px] leading-4 font-normal text-muted-foreground tabular-nums">
+      {children}
+    </span>
+  );
+}
+
 function TabButton({
   selected,
   failed,
@@ -205,11 +211,11 @@ function TabButton({
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center rounded-md border text-xs whitespace-nowrap",
+        "relative flex h-8 shrink-0 items-center rounded-lg border text-[13px] whitespace-nowrap",
         selected
-          ? "bg-accent text-accent-foreground"
-          : "text-muted-foreground hover:text-foreground",
-        failed && "border-destructive/50 text-destructive",
+          ? "bg-card font-medium text-foreground after:absolute after:inset-x-2.5 after:-bottom-px after:h-0.5 after:rounded-full after:bg-primary"
+          : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+        failed && "text-danger",
       )}
     >
       <button
@@ -218,7 +224,7 @@ function TabButton({
         aria-selected={selected}
         title={title}
         onClick={onClick}
-        className="flex items-center px-2 py-0.5"
+        className="flex h-full items-center px-2.5 outline-none focus-visible:underline"
       >
         {children}
       </button>
@@ -227,7 +233,7 @@ function TabButton({
           type="button"
           aria-label={closeLabel}
           onClick={onClose}
-          className="rounded-r-md px-1 py-0.5 opacity-60 hover:opacity-100"
+          className="mr-1 rounded p-0.5 opacity-60 hover:bg-accent hover:opacity-100"
         >
           <XIcon className="size-3" />
         </button>
@@ -375,8 +381,9 @@ function RowsResult({
           </p>
         )}
       </div>
-      <footer className="flex h-7 shrink-0 items-center gap-3 border-t px-3 text-xs text-muted-foreground tabular-nums">
-        <span>
+      <footer className="flex h-9 shrink-0 items-center gap-3 border-t pr-2 pl-3.5 text-xs text-muted-foreground tabular-nums">
+        <span className="flex shrink-0 items-center gap-2">
+          <span aria-hidden className="size-1.5 rounded-full bg-success-solid" />
           {number.format(outcome.rows.length)} {outcome.rows.length === 1 ? "row" : "rows"} · {time}
         </span>
         {outcome.truncated && (

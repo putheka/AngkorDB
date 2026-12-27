@@ -1,7 +1,11 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { TabBar } from "@/components/layout/TabBar";
-import { Toolbar } from "@/components/layout/Toolbar";
+import { ConnectionHosts } from "@/components/layout/ConnectionHosts";
+import { RightSlotContext } from "@/components/layout/rightSlotContext";
+import { StatusBar } from "@/components/layout/StatusBar";
+import { TabToolbar } from "@/components/layout/TabToolbar";
+import { TitleBar } from "@/components/layout/TitleBar";
 import { useTabShortcuts } from "@/features/tabs/useTabShortcuts";
 import { QuitConfirmDialog } from "@/features/settings/quitConfirm";
 import { UpdateBanner } from "@/features/updates/UpdateBanner";
@@ -21,7 +25,7 @@ import { stepZoom } from "@/features/appearance/prefs";
 import { useWorkspacePersistence } from "@/features/workspace/useWorkspacePersistence";
 import { refreshData } from "@/features/grid/useTableData";
 import { refreshSchema } from "@/features/sidebar/useSchema";
-import { ConnectionRail } from "@/features/connections/ConnectionRail";
+import { ConnectionDialogs } from "@/features/connections/ConnectionDialogs";
 import { WelcomeScreen } from "@/features/connections/WelcomeScreen";
 import { NotebookGuardDialog } from "@/features/notebook/NotebookGuardDialog";
 import { DiagramChangesDialog } from "@/features/diagram/edit/DiagramChangesDialog";
@@ -29,6 +33,7 @@ import { UnsavedChangesDialog } from "@/features/grid/editing/UnsavedChangesDial
 import { TransactionDialog } from "@/features/query/TransactionDialog";
 import { useUnsavedSync } from "@/features/grid/editing/useUnsavedSync";
 import { WriteApprovalDialog } from "@/features/safety/WriteApprovalDialog";
+import { cn } from "@/lib/utils";
 import { useLayoutStore } from "@/stores/layout";
 import { SearchShortcut } from "@/features/search/SearchShortcut";
 import { usePaletteStore } from "@/stores/palette";
@@ -50,15 +55,36 @@ const ShortcutsDialog = lazy(() =>
   import("@/features/shortcuts/ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })),
 );
 
-/** Window layout: toolbar · (welcome screen | sidebar + tabs). */
+/** Below this width the explorer slides over the tabs instead of standing beside them. */
+const NARROW = "(max-width: 56rem)";
+
+function useNarrowWindow() {
+  useEffect(() => {
+    const media = window.matchMedia(NARROW);
+    const apply = () => useLayoutStore.getState().setNarrow(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+}
+
+/**
+ * Window layout: panels floating on a darker canvas. Title bar · explorer | tabs | the front tab's
+ * own panel · status bar; the welcome screen until something is open.
+ */
 export function AppShell() {
   const activeId = useSessionStore((s) => s.activeConnectionId);
   const connected = activeId !== null;
   const openCount = useSessionStore((s) => s.openIds.length);
+  const narrow = useLayoutStore((s) => s.narrow);
+  const drawerOpen = useLayoutStore((s) => s.drawerOpen);
   const sidebarCollapsed = useLayoutStore((s) => s.sidebarCollapsed);
+  const explorerShown = openCount > 0 && (narrow ? drawerOpen : !sidebarCollapsed);
+  const [rightSlot, setRightSlot] = useState<HTMLElement | null>(null);
   const toggleSidebar = useLayoutStore((s) => s.toggleSidebar);
 
   useTabShortcuts(connected);
+  useNarrowWindow();
   useUnsavedSync();
   useWorkspacePersistence();
 
@@ -72,7 +98,7 @@ export function AppShell() {
   useShortcut("app.databases", () => usePaletteStore.getState().toggle("databases"), {
     enabled: connected,
   });
-  useShortcut("app.sidebar", () => toggleSidebar(), { enabled: connected });
+  useShortcut("app.sidebar", () => toggleSidebar(), { enabled: openCount > 0 });
   // Also stops the webview from reloading the whole app.
   useShortcut(
     "app.reload",
@@ -96,11 +122,7 @@ export function AppShell() {
 
   // File and View.
   useShortcut("app.newWindow", () => void commands.openWindow(null, false));
-  useShortcut("app.newConnection", async () => {
-    // The form is on the list of connections; what is open stays open in the strip.
-    if (!(await useSessionStore.getState().showConnections())) return;
-    useWelcome.getState().requestNewConnection();
-  });
+  useShortcut("app.newConnection", () => useWelcome.getState().requestNewConnection());
   useShortcut(
     "file.import",
     () =>
@@ -133,34 +155,56 @@ export function AppShell() {
   useShortcut("app.settings", () => void commands.openSettings());
 
   return (
-    <div className="flex h-full flex-col">
-      <Toolbar />
+    <div data-canvas className="flex h-full flex-col bg-canvas">
+      <TitleBar explorer={openCount === 0 ? "none" : explorerShown ? "shown" : "hidden"} />
       {activeId && <SearchShortcut connectionId={activeId} />}
 
-      <div className="flex min-h-0 flex-1">
-        {/* Every connection open in this window; with one open, it is how to open another. */}
-        {openCount > 0 && <ConnectionRail />}
-        {connected ? (
-          <>
-            {!sidebarCollapsed && (
-              <Suspense fallback={null}>
-                <Sidebar />
-              </Suspense>
+      <div className="relative flex min-h-0 flex-1 gap-1.5 px-2">
+        {explorerShown && (
+          <Suspense fallback={null}>
+            {narrow && (
+              <button
+                type="button"
+                aria-label="Close explorer"
+                onClick={() => useLayoutStore.getState().closeDrawer()}
+                className="absolute inset-0 z-20 bg-canvas/70"
+              />
             )}
+            <Sidebar />
+          </Suspense>
+        )}
+        {connected ? (
+          <RightSlotContext value={rightSlot}>
             <main className="flex min-w-0 flex-1 flex-col">
-              <TabBar />
-              <Suspense fallback={null}>
+              {/* The top of the first card; the front tab's view draws the rest of it. */}
+              <div className="shrink-0 overflow-hidden rounded-t-xl border border-b-0 bg-background">
+                <TabBar />
+                <TabToolbar />
+              </div>
+              <Suspense
+                fallback={<div className="min-h-0 flex-1 panel rounded-t-none border-t-0" />}
+              >
                 <ConnectedView />
               </Suspense>
             </main>
-          </>
+            <div
+              ref={setRightSlot}
+              className={cn(
+                "flex min-h-0 shrink-0 empty:hidden",
+                narrow && "absolute inset-y-0 right-2 z-10 max-w-[85vw] shadow-2xl",
+              )}
+            />
+          </RightSlotContext>
         ) : (
-          <main className="min-w-0 flex-1">
+          <main className="min-w-0 flex-1 panel">
             <WelcomeScreen />
           </main>
         )}
       </div>
+      <StatusBar />
 
+      {activeId && <ConnectionHosts connectionId={activeId} />}
+      <ConnectionDialogs />
       {activeId && (
         <Suspense fallback={null}>
           <CommandPalette connectionId={activeId} />

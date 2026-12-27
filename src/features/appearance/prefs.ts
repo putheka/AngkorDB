@@ -48,7 +48,7 @@ export interface AppearancePrefs {
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
   mode: "system",
-  density: "compact",
+  density: "normal",
   gridFont: "mono",
   gridFontSize: 12,
   editorTheme: "default",
@@ -64,9 +64,9 @@ export interface GridMetrics {
 
 /** Row and header heights per density; the font size is set separately. */
 export const DENSITY_METRICS: Record<Density, GridMetrics> = {
-  compact: { rowHeight: 22, headerHeight: 26, cellPadding: 8 },
-  normal: { rowHeight: 28, headerHeight: 32, cellPadding: 10 },
-  comfortable: { rowHeight: 36, headerHeight: 38, cellPadding: 12 },
+  compact: { rowHeight: 24, headerHeight: 28, cellPadding: 8 },
+  normal: { rowHeight: 30, headerHeight: 36, cellPadding: 12 },
+  comfortable: { rowHeight: 38, headerHeight: 42, cellPadding: 14 },
 };
 
 /** Whether the app is dark: the person's choice, or macOS's when they chose to follow it. */

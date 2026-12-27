@@ -154,9 +154,9 @@ function General() {
           onChange={(mode) => appearance.set({ mode })}
         />
       </Row>
-      <Row label="Translucent sidebar" hint="Lets the desktop show through the sidebar.">
+      <Row label="Translucent window" hint="Lets the desktop show between the panels.">
         <Toggle
-          label="Translucent sidebar"
+          label="Translucent window"
           checked={appearance.translucentSidebar}
           onChange={(translucentSidebar) => appearance.set({ translucentSidebar })}
         />

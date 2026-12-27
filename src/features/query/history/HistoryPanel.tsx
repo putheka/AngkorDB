@@ -49,10 +49,10 @@ export function HistoryPanel({ connectionId, connectionName, onInsert, onClose }
   return (
     <section
       aria-label="Query history"
-      className="flex h-full min-h-0 w-72 shrink-0 flex-col border-r bg-sidebar/40"
+      className="flex min-h-0 w-80 max-w-full shrink-0 flex-col panel"
     >
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b pr-1 pl-3">
-        <h2 className="flex-1 text-sm font-medium">History</h2>
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b pr-2 pl-3.5">
+        <h2 className="flex-1 text-sm font-semibold">History</h2>
         {confirmClear ? (
           <Button
             size="xs"

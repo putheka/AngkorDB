@@ -8,12 +8,10 @@ import {
   ListVideoIcon,
   NetworkIcon,
   PanelBottomIcon,
-  PanelLeftIcon,
   PanelRightIcon,
   PlayIcon,
   PlusIcon,
   RefreshCwIcon,
-  SearchIcon,
   SquareIcon,
   Undo2Icon,
   WandSparklesIcon,
@@ -21,13 +19,9 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
-import { AppMenu } from "@/components/layout/AppMenu";
-import { ConnectionTitle } from "@/components/layout/ConnectionTitle";
+import { ConnectionChip } from "@/components/layout/ConnectionMenu";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { AppearanceMenu } from "@/features/appearance/AppearanceMenu";
-import { isCareful } from "@/features/connections/environment";
-import { useConnections } from "@/features/connections/useConnections";
 import { appliedCount } from "@/features/grid/filters";
 import { useTableView } from "@/features/grid/tableViews";
 import {
@@ -43,19 +37,21 @@ import { runCommand, useIsAvailable } from "@/features/shortcuts/registry";
 import { TableModeSwitch } from "@/features/structure/TableModeSwitch";
 import { showInDiagram } from "@/features/diagram/focus";
 import { cn } from "@/lib/utils";
-import { useLayoutStore } from "@/stores/layout";
-import { usePaletteStore } from "@/stores/palette";
-import { useSessionStore } from "@/stores/session";
 import { useTabsStore, type QueryTab, type TableTab } from "@/stores/tabs";
 
-/** A button's words. They go away when the bar is narrow, so the icons still fit. */
-function Label({ children }: { children: string }) {
-  return <span className="@max-[56rem]/toolbar:hidden">{children}</span>;
+/** A button's words. They go away when the bar is narrow, so the icons still fit; `short` bars
+    (a table's) have room for longer. */
+function Label({ children, short = false }: { children: string; short?: boolean }) {
+  return (
+    <span className={short ? "@max-[36rem]/toolbar:hidden" : "@max-[46rem]/toolbar:hidden"}>
+      {children}
+    </span>
+  );
 }
 
 /** Words that only the widest bar has room for: the transaction badge and its two buttons. */
 function WideLabel({ children }: { children: string }) {
-  return <span className="@max-[80rem]/toolbar:hidden">{children}</span>;
+  return <span className="@max-[60rem]/toolbar:hidden">{children}</span>;
 }
 
 /** An icon button (or icon + word) with its tooltip and, when it has one, its shortcut. */
@@ -65,6 +61,7 @@ function Action({
   pressed,
   disabled,
   variant,
+  className,
   onClick,
   children,
 }: {
@@ -74,6 +71,7 @@ function Action({
   disabled?: boolean;
   /** For the one button that is the point of the tab (Run, Stop). */
   variant?: ComponentProps<typeof Button>["variant"];
+  className?: string;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -82,8 +80,9 @@ function Action({
       <TooltipTrigger asChild>
         <Button
           variant={variant ?? (pressed ? "secondary" : "ghost")}
-          size="xs"
+          size="sm"
           aria-label={label}
+          className={className}
           {...(pressed === undefined ? {} : { "aria-pressed": pressed })}
           disabled={disabled}
           onClick={onClick}
@@ -112,7 +111,6 @@ function Action({
  */
 function TableActions({ tab }: { tab: TableTab }) {
   const { view, update } = useTableView(tab.id);
-  const detailOpen = useLayoutStore((s) => s.detailOpen);
   const canFilter = useIsAvailable("table.filter");
   const canAddRow = useIsAvailable("table.addRow");
   const canReload = view.mode === "data";
@@ -133,7 +131,7 @@ function TableActions({ tab }: { tab: TableTab }) {
         }
       >
         <ListFilterIcon />
-        <Label>Filter</Label>
+        <Label short>Filter</Label>
         {filters > 0 && ` (${filters})`}
       </Action>
       <Action
@@ -143,7 +141,7 @@ function TableActions({ tab }: { tab: TableTab }) {
         onClick={() => runCommand("table.addRow")}
       >
         <PlusIcon />
-        <Label>Row</Label>
+        <Label short>Row</Label>
       </Action>
       <Action
         label="Reload rows"
@@ -152,14 +150,6 @@ function TableActions({ tab }: { tab: TableTab }) {
         onClick={() => runCommand("app.reload")}
       >
         <RefreshCwIcon />
-      </Action>
-      <Action
-        label="Show the details panel: the selected row, or the table's info"
-        pressed={detailOpen}
-        onClick={() => useLayoutStore.getState().toggleDetail()}
-      >
-        <PanelRightIcon />
-        <Label>Details</Label>
       </Action>
       <Action
         label="Show this table in the schema's diagram"
@@ -209,10 +199,11 @@ function QueryActions({ tab }: { tab: QueryTab }) {
           label="Run the selection or the statement at the cursor"
           shortcut="editor.run"
           variant="default"
+          className="h-[30px] rounded-lg px-3.5 font-semibold shadow-[0_0_18px_-4px] shadow-primary/60"
           onClick={() => runCommand("editor.run")}
         >
-          <PlayIcon />
-          <Label>Run</Label>
+          <PlayIcon fill="currentColor" />
+          Run
         </Action>
       )}
       <Action
@@ -321,68 +312,22 @@ function QueryActions({ tab }: { tab: QueryTab }) {
 }
 
 /**
- * The window's top bar, in the overlay title bar: sidebar, the connection, a search box, the
- * actions of the tab in front, and the window's own menus. One place to look for what you
- * can do (ANG-78).
+ * The line under the tabs: what can be done with the tab in front and, at its end, the connection
+ * it runs on. Tabs that bring their own controls (the diagram, activity) have none.
  */
-export function Toolbar() {
-  const connected = useSessionStore((s) => s.activeConnectionId !== null);
-  const sidebarCollapsed = useLayoutStore((s) => s.sidebarCollapsed);
-  const toggleSidebar = useLayoutStore((s) => s.toggleSidebar);
+export function TabToolbar() {
   const tab = useTabsStore((s) => s.tabs.find((t) => t.id === s.activeId));
-  const activeId = useSessionStore((s) => s.activeConnectionId);
-  const { data: connections = [] } = useConnections();
-  const careful = connections.some((c) => c.id === activeId && isCareful(c));
-
+  if (tab?.kind !== "table" && tab?.kind !== "query") return null;
   return (
-    // The container the buttons' words hide by. The leading space clears the macOS traffic lights.
-    <header
-      data-tauri-drag-region
-      className={cn(
-        "@container/toolbar flex h-11 shrink-0 items-center gap-2 border-b pr-3 pl-20 text-xs font-medium text-muted-foreground",
-        // A red line under the bar while a production connection is in front.
-        careful && "border-b-2 border-b-danger-solid/70",
-      )}
+    // The container the buttons' words hide by.
+    <div
+      role="toolbar"
+      aria-label={tab.kind === "table" ? "Table actions" : "Query actions"}
+      className="@container/toolbar flex h-11 shrink-0 items-center gap-1 border-b px-2 text-xs font-medium"
     >
-      {connected && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
-              aria-pressed={!sidebarCollapsed}
-              onClick={toggleSidebar}
-            >
-              <PanelLeftIcon />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {sidebarCollapsed ? "Show" : "Hide"} sidebar (<Shortcut id="app.sidebar" />)
-          </TooltipContent>
-        </Tooltip>
-      )}
-      {/* The title is not a click target while nothing is open, so a press still drags the window. */}
-      <ConnectionTitle />
-      {connected && (
-        <button
-          type="button"
-          onClick={() => usePaletteStore.getState().open("objects")}
-          className="mx-auto flex h-7 max-w-72 min-w-24 flex-1 basis-0 items-center gap-2 rounded-md border bg-background/60 px-2 text-left text-muted-foreground hover:bg-muted"
-        >
-          <SearchIcon className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">Search tables</span>
-          <span className="shrink-0 text-[10px]">
-            <Shortcut id="app.find" />
-          </span>
-        </button>
-      )}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
-        {tab?.kind === "table" && <TableActions tab={tab} />}
-        {tab?.kind === "query" && <QueryActions tab={tab} />}
-        <AppearanceMenu />
-        <AppMenu />
-      </div>
-    </header>
+      {tab.kind === "table" ? <TableActions tab={tab} /> : <QueryActions tab={tab} />}
+      <span className="min-w-2 flex-1" />
+      <ConnectionChip />
+    </div>
   );
 }

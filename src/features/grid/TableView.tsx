@@ -391,6 +391,10 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
     typeName: c.typeName,
   }));
   const firstColumn = filterColumns[0]?.name ?? "";
+  const keyColumns = useMemo(
+    () => new Set((described.data?.columns ?? []).flatMap((c) => (c.isPrimaryKey ? [c.name] : []))),
+    [described.data?.columns],
+  );
 
   const openFilter = useCallback(() => {
     update({ filter: openBar(filter, firstColumn) });
@@ -471,6 +475,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
             focusFirstRow={focusRequested && !rows.isPlaceholderData}
             onFocused={clearRowFocus}
             {...(foreignKeys ? { foreignKeys } : {})}
+            keyColumns={keyColumns}
             copyTarget={{
               schema: tab.schema,
               table: tab.name,

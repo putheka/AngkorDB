@@ -48,7 +48,8 @@ import {
 import { CellEditor, type Bounds } from "@/features/grid/editing/CellEditor";
 import type { CellValue, NewRow } from "@/features/grid/editing/changes";
 import { editorKindOf, isEditableColumn } from "@/features/grid/editing/editorKind";
-import { useGridStripe, useGridTheme } from "@/features/grid/gridTheme";
+import { useChipColors, useGridTheme, type ChipColors } from "@/features/grid/gridTheme";
+import { chipTone, isStatusColumn, type ChipTone } from "@/features/grid/chips";
 import { nextSort, superscript } from "@/features/grid/sort";
 import {
   COPY_FORMATS,
@@ -72,11 +73,58 @@ const ROW_MARKER_OFFSET = 1;
 const arrow = (path: string) => (props: { fgColor: string }) =>
   `<svg width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="${path}" fill="${props.fgColor}"/></svg>`;
 
-/** Sort arrows drawn left of a column title. */
+const outline = (color: string, shapes: string) =>
+  `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">${shapes}</svg>`;
+
+/** Drawn left of a column title. */
 const HEADER_ICONS = {
   sortAsc: arrow("M10 5l5 7H5z"),
   sortDesc: arrow("M10 15l5-7H5z"),
+  // The key of the row, in gold whatever the theme, and a column that points at another table.
+  key: () =>
+    outline("#d9a021", '<circle cx="6.5" cy="10" r="3.2"/><path d="M9.7 10H17m-2 0v3m-2.6-3v2"/>'),
+  link: (props: { fgColor: string }) =>
+    outline(
+      props.fgColor,
+      '<path d="M8.6 11.4a3 3 0 0 0 4.3 0l2.4-2.4a3 3 0 0 0-4.3-4.3l-1 1"/><path d="M11.4 8.6a3 3 0 0 0-4.3 0L4.7 11A3 3 0 0 0 9 15.3l1-1"/>',
+    ),
 };
+
+const NO_LINE = { horizontalBorderColor: "transparent" };
+
+/** What a chip adds to the width of its text: the dot and the padding on both sides. */
+const CHIP_EXTRA = 26;
+
+/** A status as a chip: a rounded outline in the tone of the value, a dot, the value. */
+function drawChip(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  color: ChipColors[ChipTone],
+  font: string,
+  rect: { x: number; y: number; width: number; height: number },
+) {
+  ctx.save();
+  ctx.font = font;
+  const height = Math.min(20, rect.height - 4);
+  const width = ctx.measureText(text).width + CHIP_EXTRA;
+  const y = rect.y + (rect.height - height) / 2;
+  const middle = rect.y + rect.height / 2;
+  ctx.beginPath();
+  ctx.roundRect(rect.x + 0.5, y + 0.5, width - 1, height - 1, height / 2);
+  ctx.fillStyle = color.fill;
+  ctx.fill();
+  ctx.strokeStyle = color.line;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = color.text;
+  ctx.beginPath();
+  ctx.arc(rect.x + 10, middle, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillText(text, rect.x + 17, middle + 0.5);
+  ctx.restore();
+}
 
 const LOADING_CELL: GridCell = {
   kind: GridCellKind.Text,
@@ -152,6 +200,8 @@ export interface DataGridProps {
   onFocused?: () => void;
   /** Columns that are (part of) a foreign key get an arrow; following it opens the referenced rows. */
   foreignKeys?: ForeignKeyNavigation;
+  /** Columns of the primary key: a key in front of the title. */
+  keyColumns?: ReadonlySet<string>;
   /** The table the rows come from: lets "Copy as" write `INSERT` and `UPDATE` statements for it. */
   copyTarget?: CopyTarget;
 }
@@ -203,10 +253,11 @@ export function DataGrid({
   focusFirstRow,
   onFocused,
   foreignKeys,
+  keyColumns,
   copyTarget,
 }: DataGridProps) {
   const theme = useGridTheme();
-  const stripe = useGridStripe();
+  const chipColors = useChipColors();
   const density = useAppearance((s) => s.density);
   const gridFontSize = useAppearance((s) => s.gridFontSize);
   const { rowHeight, headerHeight } = gridMetrics({ density, gridFontSize });
@@ -218,6 +269,13 @@ export function DataGrid({
     [nullDisplay, dateFormat, timeZone],
   );
   const visible = useMemo(() => visibleColumns(columns, layout), [columns, layout]);
+  const chipColumns = useMemo(
+    () =>
+      new Set(
+        columns.filter((c, i) => isStatusColumn(c, i, rows)).map((c) => c.name),
+      ) as ReadonlySet<string>,
+    [columns, rows],
+  );
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -282,9 +340,12 @@ export function DataGrid({
   useEffect(() => {
     if (missing.length === 0 || rows.length === 0) return;
     const widths = { ...layout.widths };
-    for (const v of missing) widths[v.column.name] = autoWidth(v.column, v.index, rows);
+    for (const v of missing) {
+      const chip = chipColumns.has(v.column.name) ? CHIP_EXTRA + 12 : 0;
+      widths[v.column.name] = autoWidth(v.column, v.index, rows) + chip;
+    }
     onLayoutChange({ ...layout, widths });
-  }, [missing, rows, layout, onLayoutChange]);
+  }, [missing, rows, layout, onLayoutChange, chipColumns]);
 
   const gridColumns = useMemo<GridColumn[]>(
     () =>
@@ -295,10 +356,16 @@ export function DataGrid({
           id: column.name,
           title: spec && sort.length > 1 ? `${column.name} ${superscript(at + 1)}` : column.name,
           width: layout.widths[column.name] ?? 120,
-          ...(spec ? { icon: spec.dir === "asc" ? "sortAsc" : "sortDesc" } : {}),
+          ...(spec
+            ? { icon: spec.dir === "asc" ? "sortAsc" : "sortDesc" }
+            : keyColumns?.has(column.name)
+              ? { icon: "key" }
+              : foreignKeys?.columns.has(column.name)
+                ? { icon: "link" }
+                : {}),
         };
       }),
-    [visible, sort, layout.widths],
+    [visible, sort, layout.widths, keyColumns, foreignKeys],
   );
 
   // Cells are built on first draw and reused while the rows, columns and edits stay the same.
@@ -352,20 +419,34 @@ export function DataGrid({
   );
 
   // New rows are green, rows to delete red with a line through the text.
-  const stripedRow = useMemo(() => ({ bgCell: stripe }), [stripe]);
+  const total = rows.length + newCount;
   const getRowTheme = useCallback(
     (g: number) => {
       if (g < newCount) return NEW_ROW_THEME;
       if (deleted.has(g - newCount)) return DELETED_ROW_THEME;
-      // Every other row is a shade off the background, so a long row can be followed across.
-      return (g - newCount) % 2 === 1 ? stripedRow : undefined;
+      // The grid also draws lines where there are no rows; an empty area should look empty.
+      return g >= total ? NO_LINE : undefined;
     },
-    [newCount, deleted, stripedRow],
+    [newCount, deleted, total],
   );
   const fkColumns = foreignKeys?.columns;
   const drawCell = useMemo<DrawCellCallback | undefined>(() => {
-    if (deleted.size === 0 && !fkColumns?.size) return undefined;
+    if (deleted.size === 0 && !fkColumns?.size && chipColumns.size === 0) return undefined;
     return ({ ctx, cell, theme: cellTheme, rect, row, col }, drawContent) => {
+      const column = visible[col]?.column.name;
+      const gone = row >= newCount && deleted.has(row - newCount);
+      if (
+        cell.kind === GridCellKind.Text &&
+        cell.data !== "" &&
+        !gone &&
+        column !== undefined &&
+        chipColumns.has(column)
+      ) {
+        const font = `${cellTheme.baseFontStyle} ${cellTheme.fontFamily}`;
+        const at = { ...rect, x: rect.x + cellTheme.cellHorizontalPadding };
+        drawChip(ctx, cell.displayData, chipColors[chipTone(cell.data)], font, at);
+        return;
+      }
       drawContent();
       if (cell.kind !== GridCellKind.Text) return;
       const right = cell.contentAlign === "right";
@@ -410,7 +491,7 @@ export function DataGrid({
       ctx.stroke();
       ctx.restore();
     };
-  }, [deleted, newCount, fkColumns, visible]);
+  }, [deleted, newCount, fkColumns, visible, chipColumns, chipColors]);
 
   /** Follow the key of a cell; a refusal ("NULL references nothing") shows as a notice. */
   const follow = (col: number, g: number) => {
@@ -782,6 +863,7 @@ export function DataGrid({
             }}
             theme={theme}
             headerIcons={HEADER_ICONS}
+            verticalBorder={false}
             rowHeight={rowHeight}
             headerHeight={headerHeight}
             rowMarkers={{ kind: "clickable-number", startIndex: firstRowNumber }}

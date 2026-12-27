@@ -70,7 +70,7 @@ export function GridFooter(props: GridFooterProps) {
   return (
     // The footer is a container: its buttons drop their words when it is narrow (a small window,
     // the details panel open). As a last resort it scrolls sideways, so nothing is cut off.
-    <footer className="@container/footer flex h-8 shrink-0 [scrollbar-width:none] items-center justify-between gap-3 overflow-x-auto border-t px-2 text-xs">
+    <footer className="@container/footer flex h-9 shrink-0 [scrollbar-width:none] items-center justify-between gap-3 overflow-x-auto border-t px-2 text-xs">
       <div className="flex shrink-0 items-center gap-1">
         <Button
           variant="ghost"
@@ -81,7 +81,7 @@ export function GridFooter(props: GridFooterProps) {
         >
           <ChevronLeftIcon />
         </Button>
-        <span className="min-w-28 text-center tabular-nums">
+        <span className="min-w-28 text-center tabular-nums @max-[28rem]/footer:min-w-0">
           {range}
           {rowCount > 0 && totalText !== "" && <> of {totalText}</>}
         </span>
@@ -95,13 +95,18 @@ export function GridFooter(props: GridFooterProps) {
           <ChevronRightIcon />
         </Button>
         {props.queryMs !== null && (
-          <span className="text-muted-foreground tabular-nums">
+          <span className="text-muted-foreground tabular-nums @max-[28rem]/footer:hidden">
             {formatDuration(props.queryMs)}
           </span>
         )}
         {/* A guess can be made exact; with a filter there is no guess until someone counts. */}
         {((total && !total.exact) || (!total && hasMore)) && (
-          <Button variant="ghost" size="xs" onClick={props.onCountExactly}>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="@max-[28rem]/footer:hidden"
+            onClick={props.onCountExactly}
+          >
             {total ? "Count exactly" : "Count rows"}
           </Button>
         )}

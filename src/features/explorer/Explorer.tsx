@@ -1,0 +1,699 @@
+import { useVirtualizer } from "@tanstack/react-virtual";
+import {
+  EllipsisIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+
+import type { ConnectionConfig, DbObject } from "@/bindings";
+import { Button } from "@/components/ui/button";
+import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useConnections, useDuplicateConnection } from "@/features/connections/useConnections";
+import { buildExplorer, connectionKey, schemaRowKey } from "@/features/explorer/explorerRows";
+import { useExplorer } from "@/features/explorer/explorerStore";
+import type { ExplorerRow } from "@/features/explorer/explorerRows";
+import { ObjectDialogs, type ExplorerDialog } from "@/features/explorer/ObjectDialogs";
+import {
+  ConnectionLine,
+  DatabaseLine,
+  EnvironmentRow,
+  GroupLine,
+  SchemaLine,
+} from "@/features/explorer/rows";
+import { useTableViews } from "@/features/grid/tableViews";
+import { openSavedQuery } from "@/features/query/history/openSavedQuery";
+import { openSearch } from "@/features/search/searchTabs";
+import { Shortcut } from "@/features/shortcuts/Shortcut";
+import { useShortcutLabel } from "@/features/shortcuts/labels";
+import { useShortcut } from "@/features/shortcuts/registry";
+import { ObjectRow } from "@/features/sidebar/ObjectRow";
+import { isOpenable } from "@/features/sidebar/treeRows";
+import {
+  refreshSchema,
+  useCurrentSchema,
+  useDatabases,
+  useObjects,
+} from "@/features/sidebar/useSchema";
+import { errorMessage } from "@/lib/errors";
+import { commands } from "@/lib/ipc";
+import { useBackupDialog } from "@/stores/backupDialog";
+import { useCurrentDatabase } from "@/stores/currentDatabase";
+import { useGenerateDialog } from "@/stores/generateDialog";
+import { useImportDialog } from "@/stores/importDialog";
+import { useLayoutStore } from "@/stores/layout";
+import { usePaletteStore } from "@/stores/palette";
+import { useSessionStore } from "@/stores/session";
+import { tableTabId, useTabsStore } from "@/stores/tabs";
+import { useWelcome } from "@/stores/welcome";
+
+const HEIGHTS: Record<ExplorerRow["type"], number> = {
+  environment: 32,
+  connection: 34,
+  database: 28,
+  schema: 28,
+  group: 28,
+  object: 28,
+  note: 28,
+};
+const LEVELS: Record<ExplorerRow["type"], number> = {
+  environment: 1,
+  connection: 2,
+  database: 3,
+  schema: 3,
+  group: 4,
+  object: 5,
+  note: 4,
+};
+
+/** Whether a line opens and closes, and which it is now. */
+function openState(row: ExplorerRow): boolean | undefined {
+  if (row.type === "environment" || row.type === "group") return !row.collapsed;
+  if (row.type === "connection" || row.type === "schema") return row.expanded;
+  return undefined;
+}
+
+/**
+ * One tree for everything: every saved connection by environment and, under the one in front, its
+ * database, schemas and objects. One virtualized list, so a schema of thousands stays quick.
+ */
+export function Explorer() {
+  const { data: connections = [] } = useConnections();
+  const activeId = useSessionStore((s) => s.activeConnectionId);
+  const openIds = useSessionStore((s) => s.openIds);
+  const connectingId = useSessionStore((s) => s.connectingId);
+  const connectError = useSessionStore((s) => s.error);
+  const connectionProblem = useWelcome((s) => s.problem);
+  const duplicate = useDuplicateConnection();
+
+  const databases = useDatabases(activeId);
+  const { schema, schemas, setSchema, query: schemaQuery } = useCurrentSchema(activeId);
+  const objects = useObjects(activeId, schema);
+  const database = useCurrentDatabase((s) => (activeId ? s.byConnection[activeId] : undefined));
+
+  const closed = useExplorer((s) => s.closed);
+  const { toggle, setOpen } = useExplorer.getState();
+  const [query, setQuery] = useState("");
+  const [cursorKey, setCursorKey] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<ExplorerDialog | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const inputRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // ⌘F belongs to Find, which asks the sidebar first when the focus is there.
+  const filterKey = useShortcutLabel("edit.find");
+  useShortcut(
+    "sidebar.filter",
+    (e) => {
+      // From the menu bar there is no key event: the focus is where the person was.
+      const where = e?.target instanceof Node ? e.target : document.activeElement;
+      if (!(where instanceof Node) || !rootRef.current?.contains(where)) return false;
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    },
+    { priority: 10 },
+  );
+
+  const frontTab = useTabsStore((s) => s.activeId);
+  const openTable = useTabsStore((s) => s.openTable);
+
+  const loadError = objects.error ?? schemaQuery.error ?? databases.error;
+  const loading = schemaQuery.isPending || (schema !== null && objects.isPending);
+  const currentDatabase = databases.data?.find((d) => d.isCurrent)?.name ?? database ?? null;
+  const noteText = loadError ? errorMessage(loadError) : loading ? "Loading…" : null;
+  const failed = loadError !== null;
+
+  const rows = useMemo(
+    () =>
+      buildExplorer({
+        connections,
+        activeId,
+        front:
+          activeId === null
+            ? null
+            : {
+                database: currentDatabase,
+                databaseCount: databases.data?.length ?? 0,
+                schemas: schemas.map((s) => s.name),
+                schema,
+                objects: objects.data ?? [],
+                note: noteText === null ? null : { text: noteText, failed },
+              },
+        query,
+        closed,
+      }),
+    [
+      connections,
+      activeId,
+      currentDatabase,
+      databases.data,
+      schemas,
+      schema,
+      objects.data,
+      noteText,
+      failed,
+      query,
+      closed,
+    ],
+  );
+
+  const filtering = query.trim() !== "";
+  // While filtering, the best match is always selected so Enter opens it.
+  const cursorIndex = (() => {
+    const at = rows.findIndex((r) => r.key === cursorKey);
+    if (at !== -1 && (!filtering || rows[at]?.type === "object")) return at;
+    if (!filtering) return -1;
+    const object = rows.findIndex((r) => r.type === "object");
+    return object !== -1 ? object : rows.findIndex((r) => r.type === "connection");
+  })();
+  const isFrontTab = (row: ExplorerRow) =>
+    row.type === "object" && frontTab === tableTabId(row.object.schema, row.object.name);
+  const tableInFront = rows.some(isFrontTab);
+
+  // The compiler can't memoize this hook's functions; it just skips this component.
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (index) => HEIGHTS[rows[index]?.type ?? "object"],
+    getItemKey: (index) => rows[index]?.key ?? index,
+    overscan: 12,
+  });
+
+  /** The SQL that defines a function or view, in a query tab to read and edit. */
+  const openDefinition = (object: DbObject) => {
+    if (!activeId) return;
+    setProblem(null);
+    commands
+      .objectDefinition(activeId, object.kind, object.schema, object.name, object.oid)
+      .then((definition) => openSavedQuery(definition.sql))
+      .catch((error: unknown) => setProblem(errorMessage(error)));
+  };
+
+  const openObject = (object: DbObject, pin: boolean) => {
+    if (isOpenable(object.kind)) {
+      openTable({ schema: object.schema, name: object.name, kind: object.kind }, pin);
+      useLayoutStore.getState().closeDrawer();
+    } else if (pin && (object.kind === "function" || object.kind === "procedure")) {
+      openDefinition(object);
+    } else if (pin && (object.kind === "sequence" || object.kind === "enumType")) {
+      setDialog({ kind: "details", object });
+    }
+  };
+
+  const openConnection = (connection: ConnectionConfig) => {
+    setOpen(connectionKey(connection.id), true);
+    void useSessionStore.getState().connect(connection);
+  };
+
+  const browse = (name: string) => {
+    if (name === schema) {
+      toggle(schemaRowKey(name));
+      return;
+    }
+    setOpen(schemaRowKey(name), true);
+    setSchema(name);
+  };
+
+  const switchDatabase = () => usePaletteStore.getState().open("databases");
+
+  /** What a click on the line does, for Enter. */
+  const press = (row: ExplorerRow) => {
+    if (row.type === "environment" || row.type === "group") toggle(row.key);
+    else if (row.type === "object") openObject(row.object, true);
+    else if (row.type === "schema") browse(row.name);
+    else if (row.type === "database") switchDatabase();
+    else if (row.type === "connection") {
+      if (row.connection.id === activeId) toggle(row.key);
+      else openConnection(row.connection);
+    }
+  };
+
+  const moveCursor = (delta: 1 | -1) => {
+    const canStop = (row: ExplorerRow | undefined) =>
+      row !== undefined &&
+      row.type !== "note" &&
+      (!filtering || row.type === "object" || row.type === "connection");
+    let next = cursorIndex === -1 && delta < 0 ? rows.length : cursorIndex;
+    do next += delta;
+    while (next >= 0 && next < rows.length && !canStop(rows[next]));
+    const row = rows[next];
+    if (!row) return;
+    setCursorKey(row.key);
+    virtualizer.scrollToIndex(next);
+  };
+
+  /** → opens a line or steps into it; ← closes it or steps out to what it is in. */
+  const stepSideways = (row: ExplorerRow, into: boolean) => {
+    const isOpen = openState(row);
+    if (into && isOpen === false) press(row);
+    else if (into && isOpen) moveCursor(1);
+    else if (!into && isOpen) toggle(row.key);
+    else if (!into) {
+      const parent = rows
+        .slice(0, cursorIndex)
+        .reverse()
+        .find((above) => LEVELS[above.type] < LEVELS[row.type]);
+      if (parent) setCursorKey(parent.key);
+    }
+  };
+
+  // A new filter is a new list: start at its best match. Clearing it keeps the line picked in it.
+  const changeQuery = (next: string) => {
+    setQuery(next);
+    if (next !== "") setCursorKey(null);
+    scrollRef.current?.scrollTo({ top: 0 });
+  };
+
+  const onNavKey = (e: KeyboardEvent) => {
+    const row = rows[cursorIndex];
+    const inField = e.target === inputRef.current;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      moveCursor(e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Enter" && row) {
+      press(row); // Enter is a decision: keep the tab
+    } else if (e.key === "Escape" && query) {
+      changeQuery("");
+    } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && row && !inField) {
+      stepSideways(row, e.key === "ArrowRight");
+    } else return;
+    e.preventDefault();
+  };
+
+  const databaseMenu = (
+    <>
+      <ContextMenuItem onSelect={switchDatabase}>Switch database…</ContextMenuItem>
+      <ContextMenuItem onSelect={() => useBackupDialog.getState().show("backup")}>
+        Back up or restore…
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem onSelect={() => setDialog({ kind: "database", mode: "create" })}>
+        New database…
+      </ContextMenuItem>
+      <ContextMenuItem
+        variant="destructive"
+        onSelect={() => setDialog({ kind: "database", mode: "drop" })}
+      >
+        Drop a database…
+      </ContextMenuItem>
+    </>
+  );
+  const schemaMenu = (name: string) => (
+    <>
+      <ContextMenuItem onSelect={() => setDialog({ kind: "newTable", schema: name })}>
+        New table…
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => useTabsStore.getState().openDiagram(name)}>
+        Show diagram
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => openSearch(name)}>Search everywhere…</ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem onSelect={() => setDialog({ kind: "schema", mode: "rename", schema: name })}>
+        Rename…
+      </ContextMenuItem>
+      <ContextMenuItem
+        variant="destructive"
+        onSelect={() => setDialog({ kind: "schema", mode: "drop", schema: name })}
+      >
+        Drop…
+      </ContextMenuItem>
+    </>
+  );
+
+  const line = (row: ExplorerRow, cursor: boolean): ReactNode => {
+    // Clicking keeps the focus on the tree, so ⌘F and the arrow keys work after it.
+    const select = () => {
+      scrollRef.current?.focus();
+      setCursorKey(row.key);
+    };
+    switch (row.type) {
+      case "environment":
+        return (
+          <EnvironmentRow
+            label={row.label}
+            color={row.color}
+            count={row.count}
+            collapsed={row.collapsed}
+            cursor={cursor}
+            onToggle={() => toggle(row.key)}
+          />
+        );
+      case "connection": {
+        const { connection } = row;
+        const active = connection.id === activeId;
+        return (
+          <ConnectionLine
+            connection={connection}
+            active={active}
+            front={active && !tableInFront}
+            open={openIds.includes(connection.id)}
+            expanded={row.expanded}
+            busy={connectingId === connection.id}
+            disabled={connectingId !== null}
+            cursor={cursor}
+            onSelect={select}
+            onToggle={() => toggle(row.key)}
+            actions={{
+              onOpen: () => openConnection(connection),
+              onDisconnect: () => void useSessionStore.getState().closeConnection(connection.id),
+              onNewWindow: () => void commands.openWindow(connection.id, false),
+              onEdit: () => useWelcome.getState().edit(connection),
+              onDuplicate: () =>
+                duplicate.mutate(connection.id, {
+                  onError: (e) => useWelcome.getState().setProblem(errorMessage(e)),
+                }),
+              onDelete: () => useWelcome.getState().askDelete(connection),
+            }}
+          />
+        );
+      }
+      case "database":
+        return (
+          <DatabaseLine
+            name={row.name}
+            count={row.count}
+            cursor={cursor}
+            onSwitch={switchDatabase}
+            menu={databaseMenu}
+          />
+        );
+      case "schema":
+        return (
+          <SchemaLine
+            name={row.name}
+            expanded={row.expanded}
+            current={row.current}
+            cursor={cursor}
+            onOpen={() => {
+              select();
+              browse(row.name);
+            }}
+            menu={schemaMenu(row.name)}
+          />
+        );
+      case "group":
+        return (
+          <GroupLine
+            label={row.label}
+            count={row.count}
+            collapsed={row.collapsed}
+            cursor={cursor}
+            onToggle={() => toggle(row.key)}
+          />
+        );
+      case "note":
+        return (
+          <p
+            role={row.failed ? "alert" : undefined}
+            title={row.text}
+            className={
+              row.failed
+                ? "flex h-full items-center gap-2 truncate pl-12 text-xs text-danger"
+                : "flex h-full items-center truncate pl-12 text-xs text-muted-foreground"
+            }
+          >
+            <span className="truncate">{row.text}</span>
+            {row.failed && (
+              <button
+                type="button"
+                className="shrink-0 font-medium underline underline-offset-2"
+                onClick={() => activeId && void refreshSchema(activeId)}
+              >
+                Try again
+              </button>
+            )}
+          </p>
+        );
+      case "object": {
+        const { object } = row;
+        const table = { schema: object.schema, table: object.name };
+        return (
+          <ObjectRow
+            row={row}
+            isActive={isFrontTab(row)}
+            isCursor={cursor}
+            onPin={() => {
+              setCursorKey(row.key);
+              openObject(object, true);
+            }}
+            onOpen={() => {
+              select();
+              openObject(object, false);
+            }}
+            onStructure={() => {
+              setCursorKey(row.key);
+              openObject(object, true);
+              useTableViews
+                .getState()
+                .update(tableTabId(object.schema, object.name), { mode: "structure" });
+            }}
+            onAction={(action) => {
+              if (action === "export") setDialog({ kind: "export", object });
+              else if (action === "import") useImportDialog.getState().open(table);
+              else if (action === "generate") useGenerateDialog.getState().open(table);
+              else setDialog({ kind: "action", action, object });
+            }}
+            onDefinition={() => openDefinition(object)}
+            onDetails={() => setDialog({ kind: "details", object })}
+          />
+        );
+      }
+    }
+  };
+
+  const message = problem ?? connectionProblem ?? (activeId ? connectError : null);
+  const dismiss = () => {
+    setProblem(null);
+    useWelcome.getState().setProblem(null);
+    useSessionStore.getState().clearError();
+  };
+
+  return (
+    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-11 shrink-0 items-center gap-0.5 pr-2 pl-3.5">
+        <h2 className="text-sm font-semibold">Explorer</h2>
+        <span className="ml-2 rounded-full border bg-muted/50 px-1.5 text-[10.5px] leading-4 text-muted-foreground tabular-nums">
+          {connections.length}
+        </span>
+        <span className="flex-1" />
+        {activeId && (
+          <HeaderButton
+            icon={RefreshCwIcon}
+            label="Refresh"
+            shortcut="app.reload"
+            spinning={objects.isFetching}
+            onClick={() => void refreshSchema(activeId)}
+          />
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="More">
+              <EllipsisIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-56">
+            <DropdownMenuItem disabled={!activeId} onSelect={switchDatabase}>
+              Switch database…
+              <DropdownMenuShortcut>
+                <Shortcut id="app.databases" />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!schema}
+              onSelect={() => schema && useTabsStore.getState().openDiagram(schema)}
+            >
+              Show diagram
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!schema} onSelect={() => schema && openSearch(schema)}>
+              Search everywhere…
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!activeId}
+              onSelect={() => useBackupDialog.getState().show("backup")}
+            >
+              Back up or restore…
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => void useSessionStore.getState().showConnections()}>
+              Manage connections…
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="New">
+              <PlusIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-48">
+            <DropdownMenuItem onSelect={() => useWelcome.getState().requestNewConnection()}>
+              New connection…
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={!activeId}
+              onSelect={() => useTabsStore.getState().newQuery()}
+            >
+              New query
+              <DropdownMenuShortcut>
+                <Shortcut id="tabs.new" />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!schema}
+              onSelect={() => schema && setDialog({ kind: "newTable", schema })}
+            >
+              New table…
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!activeId}
+              onSelect={() => setDialog({ kind: "schema", mode: "create", schema })}
+            >
+              New schema…
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!activeId}
+              onSelect={() => setDialog({ kind: "database", mode: "create" })}
+            >
+              New database…
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <div className="px-2 pb-2">
+        <InputGroup className="h-8 bg-muted/40">
+          <InputGroupAddon>
+            <SearchIcon />
+          </InputGroupAddon>
+          <InputGroupInput
+            ref={inputRef}
+            value={query}
+            onChange={(e) => changeQuery(e.target.value)}
+            onKeyDown={onNavKey}
+            placeholder={filterKey ? `Filter (${filterKey})` : "Filter"}
+            aria-label="Filter connections and objects"
+            spellCheck={false}
+            autoComplete="off"
+          />
+          {query && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="icon-xs"
+                aria-label="Clear filter"
+                onClick={() => {
+                  changeQuery("");
+                  inputRef.current?.focus();
+                }}
+              >
+                <XIcon />
+              </InputGroupButton>
+            </InputGroupAddon>
+          )}
+        </InputGroup>
+        {message && (
+          <div
+            role="alert"
+            className="mt-2 flex items-start gap-2 rounded-md bg-danger-solid/10 px-2 py-1.5 text-xs text-danger"
+          >
+            <p className="min-w-0 flex-1 break-words select-text">{message}</p>
+            <button type="button" aria-label="Dismiss" onClick={dismiss}>
+              <XIcon className="size-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {rows.length === 0 && (
+        <p className="px-3.5 py-2 text-[13px] text-muted-foreground">
+          {filtering ? `Nothing matches “${query.trim()}”.` : "No connections yet."}
+        </p>
+      )}
+      <div
+        ref={scrollRef}
+        role="tree"
+        aria-label="Connections and database objects"
+        aria-activedescendant={cursorIndex === -1 ? undefined : `explorer-${cursorIndex}`}
+        tabIndex={0}
+        onKeyDown={onNavKey}
+        className="min-h-0 flex-1 overflow-y-auto pb-2 outline-none"
+      >
+        <div style={{ height: virtualizer.getTotalSize() }} className="relative w-full">
+          {virtualizer.getVirtualItems().map((item) => {
+            const row = rows[item.index];
+            if (!row) return null;
+            const cursor = item.index === cursorIndex;
+            return (
+              <div
+                key={row.key}
+                id={`explorer-${item.index}`}
+                role="treeitem"
+                aria-level={LEVELS[row.type]}
+                aria-expanded={openState(row)}
+                aria-selected={
+                  isFrontTab(row) ||
+                  (row.type === "connection" && row.connection.id === activeId && !tableInFront)
+                }
+                style={{ height: item.size, transform: `translateY(${item.start}px)` }}
+                className="absolute inset-x-1.5 top-0 py-px"
+              >
+                {line(row, cursor)}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {activeId && dialog && (
+        <ObjectDialogs connectionId={activeId} dialog={dialog} onClose={() => setDialog(null)} />
+      )}
+    </div>
+  );
+}
+
+function HeaderButton({
+  icon: Icon,
+  label,
+  shortcut,
+  spinning,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  shortcut: string;
+  spinning: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}>
+          <Icon className={spinning ? "animate-spin" : undefined} />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {label} (<Shortcut id={shortcut} />)
+      </TooltipContent>
+    </Tooltip>
+  );
+}

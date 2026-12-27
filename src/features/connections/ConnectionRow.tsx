@@ -16,7 +16,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { ColorDot } from "@/features/connections/ColorDot";
+import { ConnectionIcon } from "@/features/connections/ConnectionIcon";
 import { describeConnection } from "@/features/connections/form";
 import { SAFE_MODE_INFO } from "@/features/connections/safeMode";
 import { cn } from "@/lib/utils";
@@ -24,6 +24,8 @@ import { cn } from "@/lib/utils";
 interface ConnectionRowProps {
   connection: ConnectionConfig;
   selected: boolean;
+  /** Connected in this window. */
+  open: boolean;
   connecting: boolean;
   /** Another connection is being opened. */
   disabled: boolean;
@@ -42,7 +44,7 @@ function SafeModeIcon({ mode }: { mode: ConnectionConfig["safeMode"] }) {
 }
 
 export function ConnectionRow(props: ConnectionRowProps) {
-  const { connection, selected, connecting, disabled } = props;
+  const { connection, selected, open, connecting, disabled } = props;
 
   return (
     <ContextMenu>
@@ -66,7 +68,11 @@ export function ConnectionRow(props: ConnectionRowProps) {
             }}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-left outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
           >
-            <ColorDot color={connection.color} />
+            <ConnectionIcon
+              color={connection.color}
+              open={open}
+              className="size-9 rounded-lg [&_svg]:size-5"
+            />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{connection.name}</span>
               <span className="block truncate text-xs text-muted-foreground">

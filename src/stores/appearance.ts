@@ -20,7 +20,12 @@ export const useAppearance = create<AppearanceState>()(
     }),
     {
       name: "angkordb.appearance",
-      version: 1,
+      version: 2,
+      // Compact used to be the default, so almost nobody chose it. The second look is roomier.
+      migrate: (saved, version) => {
+        const prefs = sanitizeAppearance(saved);
+        return version < 2 && prefs.density === "compact" ? { ...prefs, density: "normal" } : prefs;
+      },
       storage: createJSONStorage(() => localStorage),
       partialize: (s): AppearancePrefs => ({
         mode: s.mode,

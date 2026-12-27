@@ -1,5 +1,5 @@
 import type { DbObject, ObjectKind } from "@/bindings";
-import { fuzzyMatch } from "@/lib/fuzzy";
+import { fuzzyMatch } from "../../lib/fuzzy.ts";
 
 export type GroupId =
   "tables" | "views" | "materializedViews" | "functions" | "sequences" | "types";

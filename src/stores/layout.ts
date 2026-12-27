@@ -1,9 +1,9 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-export const SIDEBAR_MIN = 180;
+export const SIDEBAR_MIN = 220;
 export const SIDEBAR_MAX = 480;
-export const SIDEBAR_DEFAULT = 260;
+export const SIDEBAR_DEFAULT = 272;
 export const DETAIL_MIN = 280;
 export const DETAIL_MAX = 640;
 export const DETAIL_DEFAULT = 360;
@@ -20,6 +20,12 @@ interface LayoutState {
   /** The row detail panel on the right of a table (Space). */
   detailOpen: boolean;
   detailWidth: number;
+  /** The window is too narrow for the explorer beside the tabs: it slides over them instead. */
+  narrow: boolean;
+  /** The explorer is over the tabs right now (narrow windows only). */
+  drawerOpen: boolean;
+  setNarrow: (narrow: boolean) => void;
+  closeDrawer: () => void;
   setDetailWidth: (width: number) => void;
   toggleDetail: () => void;
   setSidebarWidth: (width: number) => void;
@@ -55,11 +61,20 @@ export const useLayoutStore = create<LayoutState>()(
       sidebarCollapsed: false,
       detailOpen: false,
       detailWidth: DETAIL_DEFAULT,
+      narrow: false,
+      drawerOpen: false,
+      // In a narrow window the details would cover the rows, so they wait until asked for.
+      setNarrow: (narrow) =>
+        set({ narrow, drawerOpen: false, ...(narrow ? { detailOpen: false } : {}) }),
+      closeDrawer: () => set({ drawerOpen: false }),
       setDetailWidth: (width) => set({ detailWidth: clampDetail(width) }),
       toggleDetail: () => set((s) => ({ detailOpen: !s.detailOpen })),
       setSidebarWidth: (width) => set({ sidebarWidth: clampWidth(width) }),
       resetSidebarWidth: () => set({ sidebarWidth: SIDEBAR_DEFAULT }),
-      toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+      toggleSidebar: () =>
+        set((s) =>
+          s.narrow ? { drawerOpen: !s.drawerOpen } : { sidebarCollapsed: !s.sidebarCollapsed },
+        ),
     }),
     {
       name: "angkordb.layout",
