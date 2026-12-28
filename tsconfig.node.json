@@ -6,7 +6,8 @@
     "skipLibCheck": true,
     "strict": true,
     "noEmit": true,
+    "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts"]
+  "include": ["vite.config.ts", "vite.demo.config.ts"]
 }

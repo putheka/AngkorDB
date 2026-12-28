@@ -16,7 +16,7 @@ import { appError, type Handler } from "@/dev/mockSupport";
 
 let nextOid = 16400;
 
-function object(
+export function object(
   schema: string,
   name: string,
   kind: ObjectKind,
@@ -59,7 +59,7 @@ const stress: DbObject[] = [
 ];
 OBJECTS["stress"] = stress;
 
-interface ColumnSpec {
+export interface ColumnSpec {
   type: string;
   base?: string;
   pk?: boolean;
@@ -69,7 +69,7 @@ interface ColumnSpec {
   fk?: [table: string, column: string];
 }
 
-interface TableSpec {
+export interface TableSpec {
   kind: ObjectKind;
   columns: Record<string, ColumnSpec>;
   identity: RowIdentity;
@@ -188,6 +188,7 @@ const TYPE_OIDS: Record<string, number> = {
   numeric: 1700,
   "double precision": 701,
   boolean: 16,
+  date: 1082,
   json: 114,
   jsonb: 3802,
   text: 25,
@@ -307,7 +308,7 @@ export function mockRowEstimate(schema: string, table: string): number | null {
 /** Handlers for the schema commands. `requireOpen` throws when the connection isn't open. */
 export function createSchemaHandlers(requireOpen: (id: string) => void): Record<string, Handler> {
   const currentDatabase = new Map<string, string>();
-  const databaseOf = (id: string) => currentDatabase.get(id) ?? "angkordb_dev";
+  const databaseOf = (id: string) => currentDatabase.get(id) ?? DATABASES[0] ?? "";
 
   return {
     completion_schema: (args): CompletionSchema => {
@@ -356,7 +357,7 @@ export function createSchemaHandlers(requireOpen: (id: string) => void): Record<
       const id = String(args["connectionId"]);
       requireOpen(id);
       const database = String(args["database"]);
-      if (!["angkordb_dev", "postgres"].includes(database)) {
+      if (!DATABASES.includes(database)) {
         throw appError("POSTGRES", `database "${database}" does not exist`, { pgCode: "3D000" });
       }
       currentDatabase.set(id, database);
@@ -493,6 +494,24 @@ export function mockAddEnumValue(
   }
   if (position) ENUM_VALUES.splice(position.before ? at : at + 1, 0, value);
   else ENUM_VALUES.push(value);
+}
+
+/** Show other sample objects than the test fixtures above (the demo on the website). */
+export function replaceMockSchema(sample: {
+  databases: string[];
+  objects: Record<string, DbObject[]>;
+  tables: Record<string, TableSpec>;
+  sequences: Record<string, { last: string; called: boolean }>;
+}): void {
+  const swap = <T>(into: Record<string, T>, from: Record<string, T>) => {
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+    for (const key of Object.keys(into)) delete into[key];
+    Object.assign(into, from);
+  };
+  swap(OBJECTS, sample.objects);
+  swap(TABLES, sample.tables);
+  swap(SEQUENCES, sample.sequences);
+  DATABASES.splice(0, DATABASES.length, ...sample.databases);
 }
 
 /** What the mock sequences are at: the last value and whether it was handed out. */

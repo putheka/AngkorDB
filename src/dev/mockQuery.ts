@@ -161,12 +161,26 @@ const syntaxError = (word: string, offset: number): StatementOutcome => ({
   offset,
 });
 
+/** Runs a statement for real on the sample rows, or `null` to leave it to the pretending below. */
+export type StatementRunner = (
+  command: string,
+  body: string,
+  at: number,
+) => StatementOutcome | null;
+let runner: StatementRunner = () => null;
+export function setStatementRunner(next: StatementRunner): void {
+  runner = next;
+}
+
 /** Pretend to run one statement. `at` is where it starts in the whole text. */
 async function execute(tabId: string, text: string, at: number): Promise<StatementOutcome> {
   const body = text.replace(/^(\s|--[^\n]*\n?|\/\*[\s\S]*?\*\/)+/, "");
   const skipped = text.length - body.length;
   const word = /^[A-Za-z]+/.exec(body)?.[0] ?? body.split(/\s+/)[0] ?? "";
   const command = word.toUpperCase();
+
+  const ran = runner(command, body, at + skipped);
+  if (ran) return ran;
 
   if (["SELECT", "WITH", "VALUES", "TABLE", "SHOW"].includes(command)) {
     const sleepFor = /pg_sleep\(\s*(\d+(?:\.\d+)?)\s*\)/i.exec(body);

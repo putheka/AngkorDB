@@ -604,7 +604,11 @@ const handlers: Record<string, Handler> = {
   },
   // The settings window: a second browser window of the same mock page.
   open_settings: () => {
-    window.open(`${location.origin}/#settings`, "angkordb-settings", "width=820,height=600");
+    window.open(
+      `${location.origin}${location.pathname}#settings`,
+      "angkordb-settings",
+      "width=820,height=600",
+    );
     return null;
   },
   set_confirm_on_quit: () => null,
@@ -861,7 +865,16 @@ const handlers: Record<string, Handler> = {
   ...createHistoryHandlers(),
 };
 
-export function installMockBackend() {
+interface MockOptions {
+  /** Connections to list instead of the ones above. */
+  connections?: ConnectionConfig[];
+  /** Commands that answer differently. */
+  handlers?: Record<string, Handler>;
+}
+
+export function installMockBackend(options: MockOptions = {}) {
+  if (options.connections) connections = options.connections;
+  Object.assign(handlers, options.handlers);
   const internals = {
     invoke: async (command: string, args: Record<string, unknown> = {}) => {
       const handler = handlers[command];

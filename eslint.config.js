@@ -23,7 +23,7 @@ const PALETTE = [
 ];
 
 export default tseslint.config(
-  { ignores: ["dist", "src-tauri", "node_modules", "src/bindings.ts"] },
+  { ignores: ["dist", "dist-demo", "src-tauri", "node_modules", "src/bindings.ts"] },
   {
     files: ["**/*.{ts,tsx}"],
     extends: [js.configs.recommended, ...tseslint.configs.strict],
