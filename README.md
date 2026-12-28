@@ -23,14 +23,15 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/data-grid.png" alt="AngkorDB showing a table with striped rows, the connection rail and the schema sidebar" width="900" />
+  <img src="docs/screenshots/data-grid.png" alt="AngkorDB showing a table with rows and the schema sidebar" width="900" />
 </p>
 
 ## Features
 
-- **Many connections at once.** A left rail switches between open connections; each keeps its own tabs. Open more windows with ⇧⌘N.
+- **Many connections at once.** One explorer lists every connection by group; each open one keeps its own tabs. Open more windows with ⇧⌘N.
 - **Secure connections.** SSH tunnel (password, key or `ssh-agent`, jump host) and SSL up to Verify Full. Passwords stay in the macOS Keychain.
 - **Safe mode.** Per connection: confirm writes, Touch ID for writes, or read-only. Edits are staged, and you can see the exact SQL before you save.
+- **A clear window.** Floating panels, column headers that show type and keys, status values as colored chips, a readable row panel, and Back and Forward (⌘[ and ⌘]).
 - **Fast data grid.** Handles very large tables. Sort, filter by conditions or raw `WHERE`, edit cells, follow foreign keys, JSON editor.
 - **SQL editor.** Autocomplete, run statement or selection, several result tabs, `EXPLAIN` plan view, history and saved queries, optional Vim keys.
 - **Structure and admin.** Tables, columns, indexes, constraints, DDL, roles and privileges, and a live activity monitor.
