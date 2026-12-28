@@ -1,86 +1,131 @@
 <p align="center">
-  <img src="src-tauri/icons/128x128@2x.png" alt="AngkorDB" width="128" height="128" />
+  <img src="src-tauri/icons/128x128@2x.png" alt="" width="96" height="96" />
 </p>
 
 <h1 align="center">AngkorDB</h1>
 
 <p align="center">
-  A fast, native-feeling PostgreSQL client for macOS.<br />
-  Browse, query, edit and manage your databases. No account, no telemetry.
+  <b><a href="https://angkordb.vercel.app/download">Download for macOS</a></b>
+  &nbsp;or&nbsp;
+  <b><a href="https://angkordb.vercel.app/#demo">try it in your browser</a></b>
 </p>
 
 <p align="center">
-  <a href="https://github.com/putheka/AngkorDB/releases">Download</a> ·
-  <a href="#features">Features</a> ·
-  <a href="#install">Install</a> ·
-  <a href="#development">Development</a>
+  A free PostgreSQL client. Browse and edit rows, write SQL, see your schema.<br />
+  No account. No telemetry.
 </p>
 
-<p align="center">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-macOS-lightgrey" />
-  <img alt="License" src="https://img.shields.io/badge/license-MIT-blue" />
-  <img alt="Built with" src="https://img.shields.io/badge/Tauri%202-Rust%20%2B%20React-orange" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/data-grid.png" alt="AngkorDB showing a table with rows and the schema sidebar" width="900" />
-</p>
-
-## Features
-
-- **Many connections at once.** One explorer lists every connection by group; each open one keeps its own tabs. Open more windows with ⇧⌘N.
-- **Secure connections.** SSH tunnel (password, key or `ssh-agent`, jump host) and SSL up to Verify Full. Passwords stay in the macOS Keychain.
-- **Safe mode.** Per connection: confirm writes, Touch ID for writes, or read-only. Edits are staged, and you can see the exact SQL before you save.
-- **A clear window.** Floating panels, column headers that show type and keys, status values as colored chips, a readable row panel, and Back and Forward (⌘[ and ⌘]).
-- **Fast data grid.** Handles very large tables. Sort, filter by conditions or raw `WHERE`, edit cells, follow foreign keys, JSON editor.
-- **SQL editor.** Autocomplete, run statement or selection, several result tabs, `EXPLAIN` plan view, history and saved queries, optional Vim keys.
-- **Structure and admin.** Tables, columns, indexes, constraints, DDL, roles and privileges, and a live activity monitor.
-- **ER diagrams.** See a schema as cards and foreign key lines, then edit it: add tables and columns, draw a foreign key by dragging, review the SQL and apply it in one transaction. Export as PNG or SVG.
-- **Search everywhere.** Find a value in every column of a schema, in the background, with progress and Stop.
-- **Test data.** Generate rows for a table with seeded values that respect keys, checks and enums, written in batches.
-- **Data compare.** Diff the rows of a table in two databases by primary key, see changed cells, and copy, save or run the sync script in one transaction.
-- **SQL notebooks.** Markdown and SQL cells with their results, saved as `.angkordb-notebook` files and exported as Markdown.
-- **Import, export, backup.** CSV and JSON in; CSV, JSON, SQL and Markdown out; `pg_dump` and `pg_restore` for backups.
-- **Feels like a Mac app.** ⌘K command palette, ⌘P find any table, light and soft dark themes, auto-update.
-
-|                                                                                              |                                                                                       |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| <img src="docs/screenshots/filter.png" alt="Filter bar with a raw WHERE condition" />        | <img src="docs/screenshots/sql-editor.png" alt="SQL editor with a result grid" />     |
-| <img src="docs/screenshots/structure.png" alt="Table structure: columns, types, defaults" /> | <img src="docs/screenshots/light.png" alt="The same table in the light appearance" /> |
-
-<sub>Screenshots are from the browser development build, with sample data.</sub>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/workbench-light.webp" />
+  <img src="docs/screenshots/workbench-dark.webp" alt="AngkorDB with the explorer on the left, a SQL query on top and its results below" />
+</picture>
 
 ## Install
 
-1. Download the `.dmg` from the [Releases page](https://github.com/putheka/AngkorDB/releases) and drag AngkorDB to Applications.
-2. The first time, macOS says it can't verify the app because it isn't notarized. Open **System Settings → Privacy & Security** and click **Open Anyway**. If it says the app is "damaged", run this once:
+You need macOS 11 or newer. The download is about 14 MB.
+
+1. [Download the DMG](https://angkordb.vercel.app/download) and drag AngkorDB to Applications.
+2. Open it. macOS stops it the first time, because the app is not notarized yet.
+3. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
+
+**macOS says the app is "damaged"?** Run this once, then open it again:
 
 ```bash
 xattr -cr /Applications/AngkorDB.app
 ```
 
-Later updates install from inside the app (**AngkorDB → Check for Updates…**). Requires macOS 11 or newer.
+Updates install from inside the app: **AngkorDB → Check for Updates…**
 
-## Development
+## First five minutes
 
-You need Node.js 20+, stable Rust and the Xcode Command Line Tools.
+1. Click **New connection** and fill in your server.
+2. Click a table in the explorer to see its rows.
+3. Double-click a cell to edit it. Nothing is sent yet.
+4. Click **Preview SQL** to read what will run, then **Commit**.
+5. Press <kbd>⌘K</kbd> to find any command, or <kbd>⌘P</kbd> to find any table.
 
-```bash
-npm install
-npm run tauri dev    # the app, with hot reload
-npm run dev          # just the UI in a browser, with a mock backend
-npm run db:up        # test Postgres 16 in Docker (optional)
-npm run check        # typecheck, lint, format, unit and Rust tests
-```
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/review-light.webp" />
+  <img src="docs/screenshots/review-dark.webp" alt="The Preview SQL window with two UPDATE statements in one transaction" width="690" />
+</picture>
 
-The UI is React + TypeScript; the backend is Rust (`tokio-postgres`). Rust commands and types are exported to TypeScript with [tauri-specta](https://github.com/specta-rs/tauri-specta), so the two sides can't drift apart.
+## What it does
 
-To release, set the same version in `tauri.conf.json`, `Cargo.toml` and `package.json`, then push a tag like `v0.2.0`. The [Release workflow](.github/workflows/release.yml) builds a universal DMG as a draft release.
+**Every day**
 
-## Contributing
+- **Many connections at once.** Each keeps its own tabs. <kbd>⇧⌘N</kbd> opens another window.
+- **Data grid.** Sort, filter, edit, follow foreign keys. Status values get a color.
+- **SQL editor.** Autocomplete, several results, history, saved queries, optional Vim keys.
+- **Explain.** The plan as a tree, with the most expensive step marked.
+- **ER diagrams.** See the schema, draw a foreign key, export as PNG or SVG.
 
-Bug reports and ideas are welcome as GitHub issues. For a code change, open an issue first, and run `npm run check` before a pull request.
+**When you need it**
 
-## License
+- **Structure and admin.** Columns, indexes, constraints, DDL, roles and live activity.
+- **Search everywhere.** Find a value in every column of a schema.
+- **Data compare.** Diff a table in two databases, then sync it.
+- **Test data and notebooks.** Fill a table with valid rows. Keep notes, queries and results in one file.
+- **Import, export, backup.** CSV and JSON in. CSV, JSON, SQL and Markdown out. `pg_dump` for backups.
 
-[MIT](LICENSE)
+**To stay safe**
+
+- **Safe mode.** Per connection: confirm writes, ask for Touch ID, or read-only.
+- **One transaction.** Your grid edits are all saved, or none are.
+- **SSH tunnels.** Password, key or `ssh-agent`, with a jump host.
+- **SSL** up to Verify Full.
+- **Passwords** stay in the macOS Keychain.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/diagram-light.webp" />
+  <img src="docs/screenshots/diagram-dark.webp" alt="An ER diagram of eight tables joined by their foreign keys" />
+</picture>
+
+<sub>The screenshots show the browser demo, with made-up data.</sub>
+
+## Run it from source
+
+You need Node.js 20 or newer, stable Rust and the Xcode Command Line Tools.
+
+1. Get the code:
+
+   ```bash
+   git clone https://github.com/putheka/AngkorDB.git && cd AngkorDB
+   ```
+
+2. Install the packages:
+
+   ```bash
+   npm install
+   ```
+
+3. Start the app, with hot reload:
+
+   ```bash
+   npm run tauri dev
+   ```
+
+Only changing the UI? `npm run dev` runs it at `localhost:1420` with sample data. You don't need Rust or a database.
+
+| Command              | What it does                                            |
+| -------------------- | ------------------------------------------------------- |
+| `npm run check`      | Types, lint, format, unit and Rust tests                |
+| `npm run db:up`      | Starts a test Postgres 16 in Docker, for the Rust tests |
+| `npm run bindings`   | Exports the Rust commands and types to TypeScript       |
+| `npm run build:demo` | Builds the browser demo that the website shows          |
+
+<details>
+<summary><b>Make a release</b></summary>
+
+1. Set the same version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
+2. Push a tag like `v0.4.0`. The [Release workflow](.github/workflows/release.yml) builds a universal DMG as a draft.
+3. Test the draft, then publish it. Publishing offers the update to every installed app.
+
+</details>
+
+## Contribute
+
+1. [Open an issue](https://github.com/putheka/AngkorDB/issues/new) that says what is wrong or missing.
+2. For a code change, wait for a reply there first.
+3. Run `npm run check` before you open the pull request.
+
+The UI is React and TypeScript, the backend is Rust with `tokio-postgres`, and [Tauri 2](https://tauri.app) joins them. [MIT license](LICENSE).
