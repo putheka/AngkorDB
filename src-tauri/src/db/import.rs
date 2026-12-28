@@ -228,7 +228,7 @@ fn read_csv(
         at,
         cells: indexes
             .iter()
-            .map(|i| i.and_then(|i| fields.get(i).copied()).and_then(&cell))
+            .map(|i| i.and_then(|i| fields.get(i).copied()).and_then(cell))
             .collect(),
     };
 

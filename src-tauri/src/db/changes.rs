@@ -355,7 +355,7 @@ async fn run_all(
                     .ok_or_else(|| fail(AppError::Internal("INSERT returned no row".into())))?;
                 result
                     .inserted
-                    .push(cells(row, desc.columns.len()).map_err(&fail)?);
+                    .push(cells(row, desc.columns.len()).map_err(fail)?);
             }
             Kind::Update | Kind::Delete => {
                 match rows.len() {
