@@ -257,6 +257,7 @@ function Found({
         </Fact>
         <Fact name="Database">{found.database}</Fact>
         <Fact name="User">{found.user}</Fact>
+        <Fact name="SSL">{found.sslMode}</Fact>
         {!askPassword && (
           <>
             <dt className="text-muted-foreground">Password</dt>

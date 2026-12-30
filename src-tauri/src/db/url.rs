@@ -42,6 +42,11 @@ pub fn display_name(database: &str, host: &str) -> String {
     }
 }
 
+/// Whether the URL itself says how to use SSL. When it doesn't, `PGSSLMODE` counts, as in libpq.
+pub fn names_ssl_mode(input: &str) -> bool {
+    Url::parse(input.trim()).is_ok_and(|url| url.query_pairs().any(|(key, _)| key == "sslmode"))
+}
+
 pub fn parse_connection_url(input: &str) -> AppResult<ParsedConnectionUrl> {
     let url = Url::parse(input.trim())
         .map_err(|e| invalid(format!("This is not a valid connection URL ({e})")))?;

@@ -258,6 +258,12 @@ fn parse_psql(text: &str, os_user: &str) -> AppResult<Option<ParsedConnectionUrl
                 parsed.name = url::display_name(&parsed.database, &parsed.host);
             }
             parsed.password = parsed.password.or(target.password);
+            // Never weaker than what was asked for next to the URL.
+            if let Some(mode) = target.ssl_mode
+                && !url::names_ssl_mode(&value)
+            {
+                parsed.ssl_mode = url::parse_ssl_mode(&mode)?;
+            }
             return Ok(Some(parsed));
         }
         Some(value) if value.contains('=') => {
@@ -366,6 +372,18 @@ mod tests {
                 "alice:a b@h:1/shop Require",
             ),
             (
+                "PGSSLMODE=verify-full psql postgres://u@h/d",
+                "u@h:5432/d VerifyFull",
+            ),
+            (
+                "PGSSLMODE=disable psql 'postgres://u@h/d?sslmode=verify-full'",
+                "u@h:5432/d VerifyFull",
+            ),
+            (
+                "PGSSLMODE=verify-full psql 'host=h user=u dbname=d'",
+                "u@h:5432/d VerifyFull",
+            ),
+            (
                 "PGPASSWORD=s3 psql -U bob postgres://h",
                 "bob:s3@h:5432/bob Prefer",
             ),
@@ -386,6 +404,10 @@ mod tests {
             ("postgres://u:hunter2@h:99999/d", "not a valid"),
             ("psql -h h -phunter2", "port"),
             ("psql -h", "no value"),
+            (
+                "PGSSLMODE=banana psql postgres://u@h/d",
+                "Unsupported sslmode",
+            ),
             ("psql 'password=hunter2", "not closed"),
             ("PGPASSWORD=hunter2", "not a connection URL"),
         ] {
