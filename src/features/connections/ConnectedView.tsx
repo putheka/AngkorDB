@@ -1,11 +1,8 @@
-import { TableIcon } from "lucide-react";
-
 import { lazy, Suspense } from "react";
 
-import { cn } from "@/lib/utils";
 import { useSessionStore } from "@/stores/session";
 import { useTabsStore } from "@/stores/tabs";
-import { Shortcut } from "@/features/shortcuts/Shortcut";
+import { HomeView } from "@/features/home/HomeView";
 
 // Each kind of tab is its own chunk, loaded when the first tab of that kind is shown: the SQL editor
 // and the data grid are most of the app's code, and neither is needed to show the welcome screen.
@@ -50,28 +47,15 @@ function FrontTab() {
   const tab = useTabsStore((s) => s.tabs.find((t) => t.id === s.activeId));
   const connectionId = useSessionStore((s) => s.activeConnectionId);
 
+  if (!connectionId) return null;
+
   if (!tab) {
     return (
-      <div
-        className={cn(
-          CARD,
-          "flex flex-col items-center justify-center gap-2 text-center text-muted-foreground",
-        )}
-      >
-        <TableIcon className="size-8 opacity-40" />
-        <p className="text-sm">No tab open</p>
-        <p className="text-xs">
-          Pick a table in the explorer, or press{" "}
-          <kbd className="font-sans">
-            <Shortcut id="tabs.new" />
-          </kbd>{" "}
-          for a new query.
-        </p>
+      <div className={CARD}>
+        <HomeView key={connectionId} connectionId={connectionId} />
       </div>
     );
   }
-
-  if (!connectionId) return null;
 
   if (tab.kind === "query") {
     // Keyed by connection and tab: each query tab has its own editor, and its text is kept while it is hidden.

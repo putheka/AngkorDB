@@ -1421,6 +1421,27 @@ fn preview_and_apply_changes_through_ipc() {
 
 /// The connection is open while its safe mode changes, and has a query tab of its own.
 #[test]
+fn the_home_screen_asks_for_tables_and_health() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let id = dev_connection(&ipc, "off");
+    let tables = ipc
+        .call("database_tables", json!({ "connectionId": id, "limit": 3 }))
+        .unwrap();
+    assert!(tables["count"].as_u64().unwrap() > 3, "{tables}");
+    assert_eq!(tables["largest"].as_array().unwrap().len(), 3);
+    assert!(tables["largest"][0]["bytes"].as_f64().unwrap() > 0.0);
+    assert!(tables["largest"][0]["rowEstimate"].is_number());
+    let health = ipc
+        .call("database_health", json!({ "connectionId": id }))
+        .unwrap();
+    assert!(health["sizeBytes"].as_f64().unwrap() > 0.0);
+    assert!(health["connections"].as_u64().unwrap() >= 1);
+}
+
+#[test]
 fn a_connection_being_opened_says_how_far_it_is_and_can_be_stopped() {
     // A server that takes the call and never says a word.
     let silent = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();

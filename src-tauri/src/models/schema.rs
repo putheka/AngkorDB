@@ -51,6 +51,36 @@ impl ObjectKind {
     }
 }
 
+/// The tables of the open database, for its home screen.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseTables {
+    /// Tables and views outside the system schemas. Zero: a new, empty database.
+    pub count: u32,
+    /// The largest first.
+    pub largest: Vec<TableSize>,
+}
+
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TableSize {
+    pub schema: String,
+    pub name: String,
+    pub kind: ObjectKind,
+    pub row_estimate: Option<f64>,
+    /// With its indexes and TOAST data, as of the last VACUUM or ANALYZE.
+    pub bytes: f64,
+}
+
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseHealth {
+    /// `None` when the server took too long to add it up.
+    pub size_bytes: Option<f64>,
+    /// Open connections to this database, those of this app included.
+    pub connections: u32,
+}
+
 /// One entry of the sidebar tree.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

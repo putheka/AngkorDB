@@ -83,6 +83,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::workspace::set_restore_on_launch,
             commands::workspace::set_last_connection,
             commands::schema::list_databases,
+            commands::schema::database_tables,
+            commands::schema::database_health,
             commands::schema::switch_database,
             commands::schema::list_schemas,
             commands::schema::list_objects,

@@ -2,13 +2,14 @@
 
 use tauri::State;
 
-use crate::db::{diagram, generator, introspect, structure};
+use crate::db::{diagram, generator, introspect, overview, structure};
 use crate::error::{AppError, AppResult};
 use crate::models::connection::{ConnectionInfo, SafeMode};
 use crate::models::diagram::{DiagramApplyResult, SchemaDiagram};
 use crate::models::generator::GeneratorPlan;
 use crate::models::schema::{
-    CompletionSchema, DatabaseInfo, DbObject, IncomingForeignKey, SchemaInfo, TableDescription,
+    CompletionSchema, DatabaseHealth, DatabaseInfo, DatabaseTables, DbObject, IncomingForeignKey,
+    SchemaInfo, TableDescription,
 };
 use crate::models::structure::TableStructure;
 use crate::state::AppState;
@@ -21,6 +22,29 @@ pub async fn list_databases(
 ) -> AppResult<Vec<DatabaseInfo>> {
     let session = state.session(&connection_id).await?;
     introspect::list_databases(&*session.meta().await?).await
+}
+
+/// How many tables the open database has, and the `limit` largest ones.
+#[tauri::command]
+#[specta::specta]
+pub async fn database_tables(
+    state: State<'_, AppState>,
+    connection_id: String,
+    limit: u32,
+) -> AppResult<DatabaseTables> {
+    let session = state.session(&connection_id).await?;
+    overview::tables(&*session.meta().await?, limit.min(50)).await
+}
+
+/// The size of the open database and how many connections it has.
+#[tauri::command]
+#[specta::specta]
+pub async fn database_health(
+    state: State<'_, AppState>,
+    connection_id: String,
+) -> AppResult<DatabaseHealth> {
+    let session = state.session(&connection_id).await?;
+    overview::health(&mut *session.meta().await?).await
 }
 
 /// Switch the open connection to another database on the same server. Returns the new

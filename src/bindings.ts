@@ -133,6 +133,10 @@ export const commands = {
 	/**  Note which connection is open (`None`: none is), for the next launch. */
 	setLastConnection: (connectionId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_last_connection", { connectionId }, options),
 	listDatabases: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<DatabaseInfo[]>("list_databases", { connectionId }, options),
+	/**  How many tables the open database has, and the `limit` largest ones. */
+	databaseTables: (connectionId: string, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<DatabaseTables>("database_tables", { connectionId, limit }, options),
+	/**  The size of the open database and how many connections it has. */
+	databaseHealth: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<DatabaseHealth>("database_health", { connectionId }, options),
 	/**
 	 *  Switch the open connection to another database on the same server. Returns the new
 	 *  session's info. If it fails, the current database stays open.
@@ -898,6 +902,13 @@ export type DataCompareStatus = {
 	error: AppError | null,
 };
 
+export type DatabaseHealth = {
+	/**  `None` when the server took too long to add it up. */
+	sizeBytes: number | null,
+	/**  Open connections to this database, those of this app included. */
+	connections: number,
+};
+
 export type DatabaseInfo = {
 	name: string,
 	/**  The database this session is connected to. */
@@ -912,6 +923,14 @@ export type DatabaseOptions = {
 	encodings: string[],
 	/**  The role that is connected. */
 	currentRole: string,
+};
+
+/**  The tables of the open database, for its home screen. */
+export type DatabaseTables = {
+	/**  Tables and views outside the system schemas. Zero: a new, empty database. */
+	count: number,
+	/**  The largest first. */
+	largest: TableSize[],
 };
 
 /**  One entry of the sidebar tree. */
@@ -2229,6 +2248,15 @@ export type TableProblem = {
 export type TableRef = {
 	schema: string,
 	table: string,
+};
+
+export type TableSize = {
+	schema: string,
+	name: string,
+	kind: ObjectKind,
+	rowEstimate: number | null,
+	/**  With its indexes and TOAST data, as of the last VACUUM or ANALYZE. */
+	bytes: number | null,
 };
 
 export type TableStructure = {

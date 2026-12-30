@@ -3,7 +3,9 @@ import type {
   ColumnInfo,
   ColumnIdentity,
   CompletionSchema,
+  DatabaseHealth,
   DatabaseInfo,
+  DatabaseTables,
   DbObject,
   IncomingForeignKey,
   ObjectKind,
@@ -13,7 +15,7 @@ import type {
   TableDescription,
 } from "@/bindings";
 import { STORE_TABLES } from "@/dev/mockStore";
-import { appError, type Handler } from "@/dev/mockSupport";
+import { appError, sleep, type Handler } from "@/dev/mockSupport";
 
 let nextOid = 16400;
 
@@ -388,6 +390,31 @@ export function createSchemaHandlers(requireOpen: (id: string) => void): Record<
         isSystem: true,
       }));
       return args["includeSystem"] === true ? [...user, ...system] : user;
+    },
+
+    database_tables: async (args): Promise<DatabaseTables> => {
+      requireOpen(String(args["connectionId"]));
+      await sleep(400);
+      const all = Object.values(OBJECTS)
+        .flat()
+        .filter((o) => ["table", "partitionedTable", "view", "materializedView"].includes(o.kind));
+      const largest = all
+        .filter((o) => o.kind === "table" && o.rowEstimate)
+        .map((o) => ({
+          schema: o.schema,
+          name: o.name,
+          kind: o.kind,
+          rowEstimate: o.rowEstimate,
+          bytes: 16_384 + (o.rowEstimate ?? 0) * 120,
+        }))
+        .sort((a, b) => b.bytes - a.bytes)
+        .slice(0, Number(args["limit"]));
+      return { count: all.length, largest };
+    },
+    database_health: async (args): Promise<DatabaseHealth> => {
+      requireOpen(String(args["connectionId"]));
+      await sleep(900);
+      return { sizeBytes: 187_000_000, connections: 4 };
     },
 
     list_objects: (args) => {

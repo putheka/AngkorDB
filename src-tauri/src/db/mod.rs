@@ -14,6 +14,7 @@
 //! - `rows`   — page, sort, filter and count the rows of a table
 //! - `script` — split SQL text into statements
 //! - `objects` — create, rename, truncate and drop a table or view
+//! - `overview` — the largest tables, the size and the connections, for the home screen
 //! - `probe` — try a connection stage by stage, and explain what stopped it
 //! - `query`  — run a script on a tab's own connection
 //! - `structure` — columns, indexes, constraints, triggers and the DDL of one table
@@ -40,6 +41,7 @@ pub mod import_sniff;
 pub mod introspect;
 pub mod local_servers;
 pub mod objects;
+pub mod overview;
 pub mod privileges;
 pub mod probe;
 pub mod query;
