@@ -37,6 +37,10 @@ test("a statement run again and again is listed once, and failed ones are left o
     ranAt: 0,
     durationMs: 1,
     ok,
+    times: 1,
+    rows: null,
+    moreRows: false,
+    changes: false,
   });
   const found = recentSql(
     [

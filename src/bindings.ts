@@ -385,7 +385,7 @@ export const commands = {
 	 *  Statements that were run, newest first. Every word of `query` must be in the statement.
 	 *  `connection_id: None` looks across all connections.
 	 */
-	listHistory: (query: string, connectionId: string | null, limit: number, offset: number, options?: InvokeOptions) => __TAURI_INVOKE<HistoryEntry[]>("list_history", { query, connectionId, limit, offset }, options),
+	listHistory: (query: string, connectionId: string | null, filter: HistoryFilter, limit: number, offset: number, options?: InvokeOptions) => __TAURI_INVOKE<HistoryEntry[]>("list_history", { query, connectionId, filter, limit, offset }, options),
 	deleteHistoryEntry: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_history_entry", { id }, options),
 	/**  Forget the history of one connection, or all of it. */
 	clearHistory: (connectionId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_history", { connectionId }, options),
@@ -1256,12 +1256,25 @@ export type HistoryEntry = {
 	id: number,
 	connectionId: string,
 	sql: string,
-	/**  Unix time in milliseconds. */
+	/**  Unix time in milliseconds; of the last time, when it ran more than once in a row. */
 	ranAt: number | null,
 	durationMs: number,
 	/**  The statement succeeded. */
 	ok: boolean,
+	/**  How often it ran in a row, on the same day and with the same result. */
+	times: number,
+	/**  Rows it returned or changed. `None`: it is not about rows, or an older version ran it. */
+	rows: number | null,
+	/**  It returned more rows than were read. */
+	moreRows: boolean,
+	/**  It changes data or the structure. */
+	changes: boolean,
 };
+
+/**  Which statements to list. */
+export type HistoryFilter = "everything" | 
+/**  Those that changed something: it can change data or the structure, and it succeeded. */
+"changes" | "failed";
 
 /**
  *  One connection to import, with the secrets the person typed for it. It carries the settings

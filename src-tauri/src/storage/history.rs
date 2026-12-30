@@ -9,8 +9,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, params, params_from_iter};
 
+use crate::db::classify::{self, Kind};
 use crate::error::{AppError, AppResult};
-use crate::models::history::{HistoryEntry, SavedQuery, SavedQueryInput};
+use crate::models::history::{HistoryEntry, HistoryFilter, SavedQuery, SavedQueryInput};
 
 /// Older entries are deleted as new ones arrive.
 pub const MAX_HISTORY: u32 = 10_000;
@@ -193,6 +194,51 @@ pub fn redact(sql: &str) -> &str {
     if secret { HIDDEN } else { sql }
 }
 
+/// Rows that a statement returned or changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RowCount {
+    pub count: u32,
+    /// It returned more than were read.
+    pub more: bool,
+}
+
+fn changes_something(sql: &str) -> bool {
+    classify::classify(sql).kind != Kind::Read
+}
+
+/// Bring a file of an older version up to date. What it holds is kept.
+fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {
+    let tx = db.transaction()?;
+    let known: Vec<String> = tx
+        .prepare("SELECT name FROM pragma_table_info('history')")?
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    for (name, definition) in [
+        ("times", "INTEGER NOT NULL DEFAULT 1"),
+        ("row_count", "INTEGER"),
+        ("more_rows", "INTEGER NOT NULL DEFAULT 0"),
+        // NULL: not known yet. An older version of the app that opens the file leaves it so too.
+        ("changes", "INTEGER"),
+    ] {
+        if !known.iter().any(|column| column == name) {
+            tx.execute_batch(&format!(
+                "ALTER TABLE history ADD COLUMN {name} {definition}"
+            ))?;
+        }
+    }
+    let unknown: Vec<(i64, String)> = tx
+        .prepare("SELECT id, sql FROM history WHERE changes IS NULL")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    {
+        let mut set = tx.prepare("UPDATE history SET changes = ?1 WHERE id = ?2")?;
+        for (id, sql) in unknown {
+            set.execute(params![changes_something(&sql), id])?;
+        }
+    }
+    tx.commit()
+}
+
 pub struct HistoryStore {
     db: Mutex<Connection>,
 }
@@ -207,7 +253,7 @@ impl HistoryStore {
         Self::init(Connection::open_in_memory().map_err(storage)?)
     }
 
-    fn init(db: Connection) -> AppResult<Self> {
+    fn init(mut db: Connection) -> AppResult<Self> {
         db.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
@@ -230,6 +276,7 @@ impl HistoryStore {
              );",
         )
         .map_err(storage)?;
+        upgrade(&mut db).map_err(storage)?;
         Ok(Self { db: Mutex::new(db) })
     }
 
@@ -239,8 +286,9 @@ impl HistoryStore {
             .map_err(|_| AppError::Internal("the history database lock is poisoned".into()))
     }
 
-    /// Remember a statement that ran. Running the same statement again right after only updates
-    /// the last entry, so a query re-run twenty times is one line, not twenty.
+    /// Remember a statement that ran. Running the same one again right after only updates the
+    /// last entry, so a query re-run twenty times is one line, not twenty. Not when it went
+    /// another way, or on another day: "what did I change on Tuesday" needs its own answer.
     pub fn add(
         &self,
         connection_id: &str,
@@ -248,33 +296,52 @@ impl HistoryStore {
         ran_at: f64,
         duration_ms: u32,
         ok: bool,
+        rows: Option<RowCount>,
     ) -> AppResult<()> {
+        // Looked at before a password is taken out: `ALTER ROLE … PASSWORD` is a change.
+        let changes = changes_something(sql);
         let sql = redact(sql.trim());
+        let (count, more) = (rows.map(|r| r.count), rows.is_some_and(|r| r.more));
         if sql.is_empty() {
             return Ok(());
         }
         let mut db = self.lock()?;
         let tx = db.transaction().map_err(storage)?;
-        let last: Option<(i64, String)> = tx
+        let last: Option<(i64, String, bool)> = tx
             .query_row(
-                "SELECT id, sql FROM history WHERE conn_id = ?1 ORDER BY id DESC LIMIT 1",
-                [connection_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                "SELECT id, sql, ok = ?2 AND date(ran_at / 1000, 'unixepoch', 'localtime')
+                                          = date(?3 / 1000, 'unixepoch', 'localtime')
+                   FROM history WHERE conn_id = ?1 ORDER BY id DESC LIMIT 1",
+                params![connection_id, ok, ran_at as i64],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .ok();
         match last {
-            Some((id, previous)) if previous == sql => {
+            // Two hidden statements look the same, and need not have been.
+            Some((id, previous, true)) if previous == sql && sql != HIDDEN => {
                 tx.execute(
-                    "UPDATE history SET ran_at = ?1, duration_ms = ?2, ok = ?3 WHERE id = ?4",
-                    params![ran_at as i64, duration_ms, ok, id],
+                    "UPDATE history SET ran_at = ?1, duration_ms = ?2, row_count = ?3,
+                            more_rows = ?4, times = times + 1
+                      WHERE id = ?5",
+                    params![ran_at as i64, duration_ms, count, more, id],
                 )
                 .map_err(storage)?;
             }
             _ => {
                 tx.execute(
-                    "INSERT INTO history (conn_id, sql, ran_at, duration_ms, ok)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
-                    params![connection_id, sql, ran_at as i64, duration_ms, ok],
+                    "INSERT INTO history (conn_id, sql, ran_at, duration_ms, ok, row_count,
+                                          more_rows, changes)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        connection_id,
+                        sql,
+                        ran_at as i64,
+                        duration_ms,
+                        ok,
+                        count,
+                        more,
+                        changes
+                    ],
                 )
                 .map_err(storage)?;
                 tx.execute(
@@ -293,6 +360,7 @@ impl HistoryStore {
         &self,
         query: &str,
         connection_id: Option<&str>,
+        filter: HistoryFilter,
         limit: u32,
         offset: u32,
     ) -> AppResult<Vec<HistoryEntry>> {
@@ -302,6 +370,11 @@ impl HistoryStore {
             clauses.push("conn_id = ?".into());
             values.push(id.to_owned());
         }
+        match filter {
+            HistoryFilter::Everything => {}
+            HistoryFilter::Changes => clauses.push("changes AND ok".into()),
+            HistoryFilter::Failed => clauses.push("NOT ok".into()),
+        }
         for word in query.split_whitespace().take(8) {
             clauses.push("sql LIKE ? ESCAPE '\\'".into());
             let escaped = word
@@ -310,14 +383,16 @@ impl HistoryStore {
                 .replace('_', "\\_");
             values.push(format!("%{escaped}%"));
         }
-        let filter = if clauses.is_empty() {
+        let conditions = if clauses.is_empty() {
             String::new()
         } else {
             format!("WHERE {}", clauses.join(" AND "))
         };
         let sql = format!(
-            "SELECT id, conn_id, sql, ran_at, duration_ms, ok FROM history {filter}
-              ORDER BY id DESC LIMIT {} OFFSET {}",
+            "SELECT id, conn_id, sql, ran_at, duration_ms, ok, times, row_count, more_rows,
+                    coalesce(changes, 0)
+               FROM history {conditions}
+              ORDER BY ran_at DESC, id DESC LIMIT {} OFFSET {}",
             limit.clamp(1, 1000),
             offset
         );
@@ -332,6 +407,10 @@ impl HistoryStore {
                     ran_at: row.get::<_, i64>(3)? as f64,
                     duration_ms: row.get(4)?,
                     ok: row.get(5)?,
+                    times: row.get(6)?,
+                    rows: row.get(7)?,
+                    more_rows: row.get(8)?,
+                    changes: row.get(9)?,
                 })
             })
             .map_err(storage)?;

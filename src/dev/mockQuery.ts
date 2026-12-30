@@ -354,6 +354,13 @@ export function createQueryHandlers(requireOpen: (id: string) => void): Record<s
           sql.slice(span.start, span.end),
           Date.now() - t0,
           outcome.kind !== "error",
+          outcome.kind === "rows"
+            ? outcome.rows.length
+            : outcome.kind === "command" &&
+                ["INSERT", "UPDATE", "DELETE", "MERGE", "COPY"].includes(outcome.command)
+              ? outcome.affected
+              : null,
+          classifyStatement(sql, span).kind !== "read",
         );
         statements.push({
           range: { start: span.start, end: span.end },

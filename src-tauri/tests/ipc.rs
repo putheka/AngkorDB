@@ -1775,7 +1775,8 @@ fn history_and_saved_queries_through_ipc() {
     let none = ipc
         .call(
             "list_history",
-            json!({ "query": "", "connectionId": null, "limit": 50, "offset": 0 }),
+            json!({ "query": "", "connectionId": null, "filter": "everything",
+                    "limit": 50, "offset": 0 }),
         )
         .unwrap();
     assert_eq!(none, json!([]));
@@ -1857,7 +1858,8 @@ fn running_queries_is_recorded_in_the_history_through_ipc() {
     let history = ipc
         .call(
             "list_history",
-            json!({ "query": "", "connectionId": id, "limit": 50, "offset": 0 }),
+            json!({ "query": "", "connectionId": id, "filter": "everything",
+                    "limit": 50, "offset": 0 }),
         )
         .unwrap();
     let entries = history.as_array().unwrap();
@@ -1867,6 +1869,10 @@ fn running_queries_is_recorded_in_the_history_through_ipc() {
     assert_eq!(entries[0]["ok"], false);
     assert_eq!(entries[1]["sql"], "SELECT 2 AS second");
     assert_eq!(entries[1]["ok"], true);
+    assert_eq!(entries[1]["rows"], 1);
+    assert_eq!(entries[1]["times"], 1);
+    assert_eq!(entries[1]["changes"], false);
+    assert_eq!(entries[0]["rows"], Value::Null);
     assert_eq!(entries[2]["sql"], "SELECT 'é' AS first");
     assert_eq!(entries[2]["connectionId"], id);
     assert!(entries[2]["durationMs"].is_u64());

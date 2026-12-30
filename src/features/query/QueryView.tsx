@@ -243,6 +243,18 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     [connectionId, tab.id],
   );
 
+  const saveSql = useCallback(
+    (sql: string) =>
+      setSaving({
+        id: null,
+        name: suggestName(sql),
+        folder: "",
+        sql: sql.trim(),
+        forThisConnection: true,
+      }),
+    [],
+  );
+
   // Save what is selected, or else everything in the editor.
   const saveQuery = useCallback(() => {
     const { text, from, to } = editor.current?.snapshot() ?? { text: "", from: 0, to: 0 };
@@ -251,14 +263,8 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
       update({ runError: "There is no SQL to save: write something in the editor first." });
       return;
     }
-    setSaving({
-      id: null,
-      name: suggestName(sql),
-      folder: "",
-      sql: sql.trim(),
-      forThisConnection: true,
-    });
-  }, [update]);
+    saveSql(sql);
+  }, [update, saveSql]);
 
   // Save the query, and stop what is running: wherever the focus is (the editor included). Run,
   // format and explain are also the editor's own keys; here they are for the menu bar (and for
@@ -365,6 +371,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
               connectionId={connectionId}
               connectionName={connectionName}
               onInsert={(sql) => editor.current?.insertText(sql)}
+              onSave={saveSql}
               onClose={() => update({ historyOpen: false })}
             />
           </RightPanel>

@@ -9,7 +9,7 @@ use crate::models::query::{
     QueryRun, StatementOutcome, StatementSpan, TextRange, TransactionStatus,
 };
 use crate::state::AppState;
-use crate::storage::history;
+use crate::storage::history::{self, RowCount};
 
 /// Run the statements of `sql` one after another on the query tab's own connection. A
 /// statement that fails ends the run and is reported as the last result.
@@ -46,9 +46,31 @@ fn remember(state: &AppState, connection_id: &str, sql: &str, run: &QueryRun) {
             ran_at,
             result.duration_ms,
             ok,
+            rows_of(&result.outcome),
         ) {
             eprintln!("could not record query history: {error}");
         }
+    }
+}
+
+/// The rows a statement returned or changed; `None` when it is not about rows (`CREATE TABLE`).
+fn rows_of(outcome: &StatementOutcome) -> Option<RowCount> {
+    match outcome {
+        StatementOutcome::Rows {
+            rows, truncated, ..
+        } => Some(RowCount {
+            count: u32::try_from(rows.len()).unwrap_or(u32::MAX),
+            more: *truncated,
+        }),
+        StatementOutcome::Command { command, affected }
+            if ["INSERT", "UPDATE", "DELETE", "MERGE", "COPY"].contains(&command.as_str()) =>
+        {
+            Some(RowCount {
+                count: *affected,
+                more: false,
+            })
+        }
+        StatementOutcome::Command { .. } | StatementOutcome::Error { .. } => None,
     }
 }
 

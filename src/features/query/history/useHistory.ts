@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { SavedQueryInput } from "@/bindings";
+import type { HistoryFilter, SavedQueryInput } from "@/bindings";
 import { commands } from "@/lib/ipc";
 
 export const HISTORY_PAGE = 200;
@@ -8,11 +8,15 @@ export const HISTORY_PAGE = 200;
 export const historyKey = ["history"] as const;
 export const savedKey = ["saved-queries"] as const;
 
-/** The newest statements that match `search`; for one connection, or all of them. */
-export function useHistory(search: string, connectionId: string | null) {
-  return useQuery({
-    queryKey: [...historyKey, connectionId, search.trim()],
-    queryFn: () => commands.listHistory(search, connectionId, HISTORY_PAGE, 0),
+/** The statements that match `search`, newest first; for one connection, or all of them. */
+export function useHistory(search: string, connectionId: string | null, filter: HistoryFilter) {
+  return useInfiniteQuery({
+    queryKey: [...historyKey, connectionId, filter, search.trim()],
+    queryFn: ({ pageParam }) =>
+      commands.listHistory(search, connectionId, filter, HISTORY_PAGE, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) =>
+      last.length < HISTORY_PAGE ? undefined : pages.length * HISTORY_PAGE,
     placeholderData: (previous) => previous,
   });
 }

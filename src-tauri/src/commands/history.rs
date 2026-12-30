@@ -3,7 +3,7 @@
 use tauri::State;
 
 use crate::error::AppResult;
-use crate::models::history::{HistoryEntry, SavedQuery, SavedQueryInput};
+use crate::models::history::{HistoryEntry, HistoryFilter, SavedQuery, SavedQueryInput};
 use crate::state::AppState;
 
 /// Statements that were run, newest first. Every word of `query` must be in the statement.
@@ -14,12 +14,13 @@ pub fn list_history(
     state: State<'_, AppState>,
     query: String,
     connection_id: Option<String>,
+    filter: HistoryFilter,
     limit: u32,
     offset: u32,
 ) -> AppResult<Vec<HistoryEntry>> {
     state
         .history()
-        .search(&query, connection_id.as_deref(), limit, offset)
+        .search(&query, connection_id.as_deref(), filter, limit, offset)
 }
 
 #[tauri::command]

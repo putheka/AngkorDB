@@ -194,7 +194,7 @@ function Lists({
   const saved = useSavedQueries(connectionId);
   const history = useQuery({
     queryKey: [...historyKey, connectionId, "home"],
-    queryFn: () => commands.listHistory("", connectionId, 50, 0),
+    queryFn: () => commands.listHistory("", connectionId, "everything", 50, 0),
   });
 
   const tables = recents
