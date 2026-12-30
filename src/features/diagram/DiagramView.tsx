@@ -10,6 +10,7 @@ import {
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
+  useViewportStore,
   type Connection,
   type Edge,
 } from "@xyflow/react";
@@ -40,6 +41,7 @@ import {
   type DiagramEdit,
 } from "@/features/diagram/edit/useDiagramEdit";
 import { foreignKeyKey, type Marks } from "@/features/diagram/edit/diagramEdits";
+import { distanceAt } from "@/features/diagram/distance";
 import { exportDiagram, type ImageFormat } from "@/features/diagram/exportImage";
 import { useDiagramFocus } from "@/features/diagram/focus";
 import { diagramKey, movedCards, type Positions } from "@/features/diagram/positions";
@@ -50,6 +52,8 @@ import {
   cardId,
   findCards,
   layoutCards,
+  linkedCards,
+  makeRoom,
   related,
   type Card,
   type Link,
@@ -125,13 +129,13 @@ export function DiagramView({ connectionId, schema }: { connectionId: string; sc
 }
 
 /** A card as a node, with the room it needs when its change buttons are shown. */
-function toNode(card: Card, at: Point, editing: boolean): TableNode {
+function toNode(card: Card, at: Point, editing: boolean, linked: boolean): TableNode {
   const editable = editing && (card.kind === "table" || card.kind === "partitionedTable");
   return {
     id: card.id,
     type: "table",
     position: at,
-    data: { card, editable },
+    data: { card, editable, linked },
     width: card.width,
     height: card.height + (editable ? EDIT_ROW : 0),
   };
@@ -214,7 +218,10 @@ function DiagramOf({ connectionId, schema }: { connectionId: string; schema: str
       placed: edit.placed,
       automatic: places.automatic,
     });
-    return view.cards.map((card) => toNode(card, at.get(card.id) ?? { x: 0, y: 0 }, edit.on));
+    const linked = linkedCards(view.links);
+    return view.cards.map((card) =>
+      toNode(card, at.get(card.id) ?? { x: 0, y: 0 }, edit.on, linked.has(card.id)),
+    );
     // Only a new reading starts the canvas over; edits are applied by the canvas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [places]);
@@ -358,9 +365,16 @@ function Canvas({
       placed: edit.placed,
       automatic,
     });
-    setNodes(cards.map((card) => toNode(card, at.get(card.id) ?? { x: 0, y: 0 }, edit.on)));
+    const linked = linkedCards(links);
+    setNodes(
+      cards.map((card) =>
+        toNode(card, at.get(card.id) ?? { x: 0, y: 0 }, edit.on, linked.has(card.id)),
+      ),
+    );
   }
 
+  // From far away a line of normal width is a hair, so it is drawn wider.
+  const far = useViewportStore((s) => distanceAt(s.transform[2]) === "far");
   const lit = useMemo(() => (chosen ? related(links, chosen) : null), [chosen, links]);
   const shownNodes = useMemo(
     () =>
@@ -378,11 +392,15 @@ function Canvas({
       lit
         ? edges.map((e) =>
             lit.links.has(e.id)
-              ? { ...e, zIndex: 1, style: { stroke: "var(--foreground)", strokeWidth: 2 } }
+              ? {
+                  ...e,
+                  zIndex: 1,
+                  style: { stroke: "var(--foreground)", strokeWidth: far ? 6 : 2 },
+                }
               : { ...e, style: { opacity: 0.15 } },
           )
         : edges,
-    [edges, lit],
+    [edges, lit, far],
   );
 
   /** Select a card and bring it to the middle of the view. */
@@ -478,6 +496,7 @@ function Canvas({
         setChosen(null);
       }}
       className={cn(
+        far && "is-far",
         placing && "[&_.react-flow__pane]:!cursor-crosshair",
         edit.on && "[&_.react-flow__edge]:cursor-pointer",
       )}
@@ -540,7 +559,7 @@ function Canvas({
           placing={placing}
           onPlacing={setPlacing}
         />
-        <ExportButton schema={schema} cards={cards} links={links} />
+        <ExportButton schema={schema} cards={cards} diagram={edit.diagram} />
       </Panel>
       <Panel position="bottom-center" className="max-w-[calc(100%-1rem)]">
         <PendingBar edit={edit} apply={apply} />
@@ -640,17 +659,29 @@ function Centered({ children }: { children: ReactNode }) {
 }
 
 /** Saves the whole diagram, with the cards where they are now, as a PNG or an SVG file. */
-function ExportButton({ schema, cards, links }: { schema: string; cards: Card[]; links: Link[] }) {
+function ExportButton({
+  schema,
+  cards,
+  diagram,
+}: {
+  schema: string;
+  cards: Card[];
+  diagram: DiagramEdit["diagram"];
+}) {
   const flow = useReactFlow<TableNode, Edge>();
   const [state, setState] = useState<
     { kind: "idle" } | { kind: "busy" } | { kind: "failed"; text: string }
   >({ kind: "idle" });
 
   async function save(format: ImageFormat) {
+    if (!diagram) return;
     setState({ kind: "busy" });
     try {
       const at = new Map(flow.getNodes().map((n) => [n.id, n.position]));
-      const file = await exportDiagram(format, schema, cards, links, at);
+      // A picture can't be opened to see the rest: it lists every column.
+      const full = buildDiagram(diagram, Infinity);
+      const places = makeRoom(cards, full.cards, at);
+      const file = await exportDiagram(format, schema, full.cards, full.links, places);
       if (file === null) {
         setState({ kind: "idle" });
         return;

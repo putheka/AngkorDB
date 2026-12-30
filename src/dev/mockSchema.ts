@@ -12,6 +12,7 @@ import type {
   SchemaInfo,
   TableDescription,
 } from "@/bindings";
+import { STORE_TABLES } from "@/dev/mockStore";
 import { appError, type Handler } from "@/dev/mockSupport";
 
 let nextOid = 16400;
@@ -58,6 +59,7 @@ const stress: DbObject[] = [
   ...Array.from({ length: 40 }, (_, i) => object("stress", `report_view_${i + 1}`, "view")),
 ];
 OBJECTS["stress"] = stress;
+OBJECTS["store"] = Object.keys(STORE_TABLES).map((name) => object("store", name, "table", 100));
 
 export interface ColumnSpec {
   type: string;
@@ -172,6 +174,7 @@ const TABLES: Record<string, TableSpec> = {
     },
   },
 };
+for (const [name, spec] of Object.entries(STORE_TABLES)) TABLES[`store.${name}`] = spec;
 
 /** Tables without a hand-written spec still open: an id and a name. */
 const FALLBACK: TableSpec = {
