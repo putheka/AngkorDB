@@ -1,7 +1,15 @@
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon, XIcon } from "lucide-react";
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import { openPlaces, placeKey, rememberPlace } from "@/features/grid/detail/jsonPlaces";
 import {
   addChild,
   childCount,
@@ -15,13 +23,25 @@ import {
   type JsonPath,
   type JsonType,
 } from "@/lib/json";
+import {
+  depthThatFits,
+  namesAlong,
+  postgresPath,
+  sameValueWhere,
+  scalarText,
+  type JsonMatch,
+} from "@/lib/jsonFind";
+import { stringifyJson } from "@/lib/json";
+import { copyAndNotify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 
 const TYPES: JsonType[] = ["string", "number", "boolean", "null", "object", "array"];
-/** Containers deeper than this start collapsed. */
-const OPEN_DEPTH = 2;
 /** Children shown at first; "show more" adds this many. */
 const PAGE = 100;
+/** A longer text is cut: nobody reads a megabyte in a panel, and drawing it takes a while. */
+const LONGEST_TEXT = 2000;
+/** The places of this many matches are opened; the rest when they are stepped to. */
+const MOST_OPENED = 200;
 
 const pathKey = (path: JsonPath) => path.join(".");
 
@@ -30,46 +50,116 @@ interface JsonTreeProps {
   /** Every edit makes a whole new, valid tree. */
   onChange: (node: JsonNode) => void;
   readOnly: boolean;
+  /** The column, for the path of a value, and to open the same places in the next row. */
+  column: string;
+  memory: string;
+  /** How many lines are in view: it opens as deep as fits. */
+  room: number;
+  /** What Find looks for, what it found, and which of them is in front. */
+  query: string;
+  matches: readonly JsonMatch[];
+  current: number;
+  /** Show only the rows for which this is true; not there when the table can't be filtered. */
+  onFilter?: ((where: string) => void) | undefined;
 }
 
 type Editing = { path: JsonPath; part: "key" | "value" } | null;
+/** The children on screen: from, up to and not including. */
+type Range = readonly [number, number];
 
 /**
  * A collapsible tree of the value. Click a value to edit it (type, then the value), click a key
  * to rename it, × removes an entry and + adds one. Numbers keep the text they were written as.
+ * A right-click copies the value or its path.
  */
-export function JsonTree({ node, onChange, readOnly }: JsonTreeProps) {
-  // Containers whose open/closed state differs from the default for their depth.
-  const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
-  const [shown, setShown] = useState<Record<string, number>>({});
+export function JsonTree({
+  node,
+  onChange,
+  readOnly,
+  column,
+  memory,
+  room,
+  query,
+  matches,
+  current,
+  onFilter,
+}: JsonTreeProps) {
+  const [places, setPlaces] = useState(() => openPlaces(memory));
+  const [ranges, setRanges] = useState<Record<string, Range>>({});
   const [editing, setEditing] = useState<Editing>(null);
+  const [target, setTarget] = useState<JsonPath>([]);
+  const box = useRef<HTMLDivElement>(null);
+  const depth = useMemo(
+    () => depthThatFits(node, room, PAGE, readOnly ? 0 : 1),
+    [node, room, readOnly],
+  );
 
-  const isOpen = (path: JsonPath) => path.length < OPEN_DEPTH !== flipped.has(pathKey(path));
-  const toggle = (path: JsonPath) =>
-    setFlipped((current) => {
-      const next = new Set(current);
-      const key = pathKey(path);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
+  const now = matches[current];
+  // Matches open what they are in. Closing one of those by hand lasts until the next step.
+  const search = `${query}\n${current}`;
+  const [closed, setClosed] = useState<{ search: string; keys: ReadonlySet<string> }>({
+    search,
+    keys: new Set(),
+  });
+  const closedNow = closed.search === search ? closed.keys : undefined;
+  const found = useMemo(() => {
+    const open = new Set<string>();
+    const marked = new Set<string>();
+    for (const { path } of [...matches.slice(0, MOST_OPENED), ...(now ? [now] : [])]) {
+      for (let i = 0; i < path.length; i++) open.add(pathKey(path.slice(0, i)));
+    }
+    for (const { path, part } of matches) marked.add(`${part}:${pathKey(path)}`);
+    return { open, marked };
+  }, [matches, now]);
+
+  const isOpen = (path: JsonPath) => {
+    const key = pathKey(path);
+    if (found.open.has(key)) return !closedNow?.has(key);
+    return places.get(placeKey(namesAlong(node, path))) ?? path.length < depth;
+  };
+  const setOpen = (path: JsonPath, open: boolean) => {
+    const key = pathKey(path);
+    if (found.open.has(key)) {
+      const keys = new Set(closedNow);
+      if (open) keys.delete(key);
+      else keys.add(key);
+      setClosed({ search, keys });
+    } else {
+      setPlaces(rememberPlace(memory, placeKey(namesAlong(node, path)), open));
+    }
+  };
+
+  /** The page of children on screen; the match in front brings its own. */
+  const rangeOf = (path: JsonPath, count: number): Range => {
+    const key = pathKey(path);
+    const [from, to] = ranges[`${search}:${key}`] ?? ranges[key] ?? [0, PAGE];
+    const at = now && key === pathKey(now.path.slice(0, path.length)) ? now.path[path.length] : -1;
+    if (at === undefined || at < 0 || (at >= from && at < to)) return [from, Math.min(to, count)];
+    const start = Math.floor(at / PAGE) * PAGE;
+    return [start, Math.min(start + PAGE, count)];
+  };
+
+  useEffect(() => {
+    if (!now) return;
+    box.current?.querySelector("[data-now]")?.scrollIntoView({ block: "nearest" });
+  }, [now]);
 
   const add = (path: JsonPath) => {
     const container = getAt(node, path);
     if (!container) return;
     const index = childCount(container);
     onChange(addChild(node, path, emptyNode("string"), ""));
-    setFlipped((current) => {
-      const next = new Set(current);
-      // Make sure the container is open to show the new row.
-      if (!isOpen(path)) toggleInto(next, path);
-      return next;
-    });
+    setOpen(path, true);
+    setRanges((r) => ({ ...r, [pathKey(path)]: [Math.max(0, index + 1 - PAGE), index + 1] }));
     setEditing({ path: [...path, index], part: container.type === "object" ? "key" : "value" });
   };
-  const toggleInto = (set: Set<string>, path: JsonPath) => {
-    const key = pathKey(path);
-    if (!set.delete(key)) set.add(key);
-  };
+
+  const show = (path: JsonPath, range: Range) =>
+    setRanges((r) => ({
+      ...r,
+      // While a match holds the page, only for as long as it is in front.
+      [now ? `${search}:${pathKey(path)}` : pathKey(path)]: range,
+    }));
 
   // A plain function, not a component: a component defined here would be a new type on every
   // render and lose the focus of the box being typed in.
@@ -85,16 +175,26 @@ export function JsonTree({ node, onChange, readOnly }: JsonTreeProps) {
       editing && pathKey(editing.path) === pathKey(path) && editing.part === "value";
     const editingKey = editing && pathKey(editing.path) === pathKey(path) && editing.part === "key";
     const count = childCount(value);
-    const limit = shown[pathKey(path)] ?? PAGE;
+    const [from, to] = rangeOf(path, count);
+    const isNow = now !== undefined && pathKey(now.path) === pathKey(path);
+    const marks = (part: JsonMatch["part"]) =>
+      found.marked.has(`${part}:${pathKey(path)}`) ? query : "";
 
     return (
       <div key={pathKey(path)}>
-        <div className="group flex items-start gap-1 py-px">
+        <div
+          data-path={pathKey(path)}
+          data-now={isNow ? "" : undefined}
+          className={cn(
+            "group flex items-start gap-1 rounded-sm py-px",
+            isNow && "bg-warning-solid/15",
+          )}
+        >
           {container ? (
             <button
               type="button"
               aria-label={open ? "Collapse" : "Expand"}
-              onClick={() => toggle(path)}
+              onClick={() => setOpen(path, !open)}
               className="mt-0.5 shrink-0 text-muted-foreground"
             >
               {open ? (
@@ -128,7 +228,11 @@ export function JsonTree({ node, onChange, readOnly }: JsonTreeProps) {
                   kind === "key" ? "text-(--sql-type)" : "text-muted-foreground",
                 )}
               >
-                {kind === "key" ? JSON.stringify(label) : label}
+                {kind === "key" ? (
+                  <Marked text={JSON.stringify(label)} query={marks("key")} />
+                ) : (
+                  label
+                )}
                 <span className="text-muted-foreground">:</span>
               </button>
             ))}
@@ -162,7 +266,7 @@ export function JsonTree({ node, onChange, readOnly }: JsonTreeProps) {
               onClick={() => setEditing({ path, part: "value" })}
               className="min-w-0 text-left break-all"
             >
-              <Leaf value={value} />
+              <Leaf value={value} query={marks("value")} />
             </button>
           )}
 
@@ -181,20 +285,29 @@ export function JsonTree({ node, onChange, readOnly }: JsonTreeProps) {
 
         {open && container && (
           <div className="ml-2 border-l pl-2">
-            {value.type === "object"
-              ? value.entries
-                  .slice(0, limit)
-                  .map((entry, i) => rows(entry.value, [...path, i], entry.key, "key"))
-              : value.items
-                  .slice(0, limit)
-                  .map((item, i) => rows(item, [...path, i], String(i), "index"))}
-            {count > limit && (
+            {from > 0 && (
               <button
                 type="button"
-                onClick={() => setShown((s) => ({ ...s, [pathKey(path)]: limit + PAGE }))}
-                className="py-0.5 pl-4 text-muted-foreground hover:text-foreground"
+                onClick={() => show(path, [Math.max(0, from - PAGE), to])}
+                className="block py-0.5 pl-4 text-muted-foreground hover:text-foreground"
               >
-                … {count - limit} more
+                … {number.format(from)} before
+              </button>
+            )}
+            {value.type === "object"
+              ? value.entries
+                  .slice(from, to)
+                  .map((entry, i) => rows(entry.value, [...path, from + i], entry.key, "key"))
+              : value.items
+                  .slice(from, to)
+                  .map((item, i) => rows(item, [...path, from + i], String(from + i), "index"))}
+            {count > to && (
+              <button
+                type="button"
+                onClick={() => show(path, [from, to + PAGE])}
+                className="block py-0.5 pl-4 text-muted-foreground hover:text-foreground"
+              >
+                … {number.format(count - to)} more
               </button>
             )}
             {!readOnly && (
@@ -213,26 +326,122 @@ export function JsonTree({ node, onChange, readOnly }: JsonTreeProps) {
     );
   };
 
+  const pointed = getAt(node, target) ?? node;
+  const where = onFilter ? sameValueWhere(column, node, target) : null;
+
   return (
-    <div role="tree" aria-label="JSON tree" className="font-mono text-xs leading-5">
-      {rows(node, [], null, "index")}
-    </div>
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          ref={box}
+          role="tree"
+          aria-label="JSON tree"
+          className="font-mono text-xs leading-5"
+          onContextMenu={(e) => {
+            const row = e.target instanceof Element ? e.target.closest("[data-path]") : null;
+            const key = row?.getAttribute("data-path") ?? "";
+            setTarget(key === "" ? [] : key.split(".").map(Number));
+          }}
+          onKeyDown={(e) => {
+            // Return and Escape in a box belong to that box, not to the field around the tree.
+            if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) {
+              if (e.key === "Enter" || e.key === "Escape") e.stopPropagation();
+            }
+          }}
+        >
+          {rows(node, [], null, "index")}
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent onKeyDown={(e) => e.stopPropagation()}>
+        <ContextMenuItem
+          onSelect={() =>
+            copyAndNotify(scalarText(pointed) ?? stringifyJson(pointed, 2), "the value")
+          }
+        >
+          Copy value
+        </ContextMenuItem>
+        <ContextMenuItem
+          onSelect={() => copyAndNotify(postgresPath(column, node, target), "the path")}
+        >
+          Copy path
+        </ContextMenuItem>
+        {onFilter && where !== null && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem onSelect={() => onFilter(where)}>
+              Show rows with this value
+            </ContextMenuItem>
+          </>
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
-function Leaf({ value }: { value: JsonNode }) {
+const number = new Intl.NumberFormat("en-US");
+
+function Leaf({ value, query }: { value: JsonNode; query: string }) {
   switch (value.type) {
     case "string":
-      return <span className="text-(--sql-string)">{JSON.stringify(value.value)}</span>;
+      return <LongText text={value.value} query={query} />;
     case "number":
-      return <span className="text-(--sql-number)">{value.raw}</span>;
+      return (
+        <span className="text-(--sql-number)">
+          <Marked text={value.raw} query={query} />
+        </span>
+      );
     case "boolean":
-      return <span className="text-(--sql-number)">{String(value.value)}</span>;
+      return (
+        <span className="text-(--sql-number)">
+          <Marked text={String(value.value)} query={query} />
+        </span>
+      );
     case "null":
-      return <span className="text-(--sql-number) italic">null</span>;
+      return (
+        <span className="text-(--sql-number) italic">
+          <Marked text="null" query={query} />
+        </span>
+      );
     default:
       return null;
   }
+}
+
+/** A string in quotes. Of a very long one only the part with the match, or its start. */
+function LongText({ text, query }: { text: string; query: string }) {
+  const long = text.length > LONGEST_TEXT;
+  const at = long && query !== "" ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
+  const from = at > LONGEST_TEXT / 2 ? at - 100 : 0;
+  const part = long ? text.slice(from, from + LONGEST_TEXT) : text;
+  return (
+    <span className="text-(--sql-string)">
+      {from > 0 && "…"}
+      <Marked text={JSON.stringify(part)} query={query} />
+      {long && (
+        <span className="text-muted-foreground"> … {number.format(text.length)} characters</span>
+      )}
+    </span>
+  );
+}
+
+/** `text` with every place `query` stands in it marked. */
+function Marked({ text, query }: { text: string; query: string }): ReactNode {
+  const low = text.toLowerCase();
+  const needle = query.toLowerCase();
+  // A letter that gets longer in lower case would move every mark behind it.
+  if (needle === "" || low.length !== text.length) return text;
+  const parts: ReactNode[] = [];
+  let from = 0;
+  for (let at = low.indexOf(needle); at !== -1; at = low.indexOf(needle, from)) {
+    parts.push(
+      text.slice(from, at),
+      <mark key={at} className="rounded-sm bg-warning-solid/40 text-foreground">
+        {text.slice(at, at + needle.length)}
+      </mark>,
+    );
+    from = at + needle.length;
+  }
+  return [...parts, text.slice(from)];
 }
 
 /** A one-line text box that saves on Enter or when focus leaves, and cancels on Esc. */

@@ -15,6 +15,7 @@ import {
   replaceCondition,
   settle,
   toText,
+  withAlsoWhere,
   withCondition,
   withRawWhere,
   withValueFilter,
@@ -124,4 +125,16 @@ test("every way to loosen a filter by one", () => {
     ],
   );
   assert.deepEqual(ways.at(-1)?.id, null);
+});
+
+test("one more thing that has to be true keeps the raw WHERE there was", () => {
+  const one = withAlsoWhere(EMPTY_FILTER, "p->>'a' = '1'");
+  assert.equal(one.applied.rawWhere, "p->>'a' = '1'");
+  assert.equal(one.open, true);
+  assert.equal(withAlsoWhere(one, "p->>'a' = '1'").applied.rawWhere, "p->>'a' = '1'");
+  // The parentheses keep an OR together, the line break ends a comment.
+  const either = withRawWhere(EMPTY_FILTER, "a OR b");
+  assert.equal(withAlsoWhere(either, "c").applied.rawWhere, "(a OR b) AND c");
+  const comment = withRawWhere(EMPTY_FILTER, "a -- why");
+  assert.equal(withAlsoWhere(comment, "c").applied.rawWhere, "(a -- why\n) AND c");
 });

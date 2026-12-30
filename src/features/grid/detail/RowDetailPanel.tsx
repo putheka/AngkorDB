@@ -12,7 +12,7 @@ import { rowTitle } from "@/features/grid/detail/rowTitle";
 import { ReferencedBy } from "@/features/grid/detail/ReferencedBy";
 import { groupOf, type ForeignKeyGroup } from "@/features/grid/foreignKeys";
 import type { CellValue } from "@/features/grid/editing/changes";
-import { isEditableColumn } from "@/features/grid/editing/editorKind";
+import { editorKindOf, isEditableColumn } from "@/features/grid/editing/editorKind";
 
 /** The row shown in the panel. */
 export interface DetailRow {
@@ -43,6 +43,9 @@ interface RowDetailPanelProps {
   onFollow: (group: ForeignKeyGroup) => void;
   /** Open the rows of another table that point at this row. */
   onOpenReferencing: (fk: IncomingForeignKey, values: string[]) => void;
+  table: string;
+  /** Show only the rows for which this SQL is true, on top of the filter there is. */
+  onFilterWhere: (where: string) => void;
 }
 
 /**
@@ -64,6 +67,8 @@ export function RowDetailPanel({
   incoming,
   onFollow,
   onOpenReferencing,
+  table,
+  onFilterWhere,
 }: RowDetailPanelProps) {
   const writable = editable && row !== null && row.status !== "deleted";
   // Kept while moving between rows, so one column can be watched down the table.
@@ -71,7 +76,13 @@ export function RowDetailPanel({
   const searching = query.trim() !== "";
   const shown = useMemo(() => matchColumns(columns, query), [columns, query]);
   const [editing, setEditing] = useState<{ row: string; column: string } | null>(null);
-  const editingColumn = editing?.row === rowKey ? editing.column : null;
+  /** JSON is read as much as it is edited: it stays open while moving through the rows. */
+  const staysOpen = (name: string) => {
+    const column = columns.find((c) => c.name === name);
+    return column !== undefined && editorKindOf(column) === "json";
+  };
+  const editingColumn =
+    editing && (editing.row === rowKey || staysOpen(editing.column)) ? editing.column : null;
   const [showEmpty, setShowEmpty] = useState(false);
   const list = useRef<HTMLDivElement>(null);
 
@@ -121,6 +132,7 @@ export function RowDetailPanel({
   };
 
   const onEditorBlur = (e: FocusEvent<HTMLDivElement>) => {
+    if (editingColumn !== null && staysOpen(editingColumn)) return;
     const box = e.currentTarget;
     const to = e.relatedTarget;
     // Still inside, or in a list the editor opened elsewhere on the page.
@@ -237,6 +249,9 @@ export function RowDetailPanel({
                   editable={writable && isEditableColumn(column)}
                   onChange={(value) => onEdit(column.name, value)}
                   onRevert={() => onRevert(column.name)}
+                  table={`${connectionId}:${schema}.${table}`}
+                  onFilter={onFilterWhere}
+                  onDone={staysOpen(column.name) ? () => close(column.name) : undefined}
                   {...(group
                     ? {
                         foreignKey: {
@@ -259,6 +274,7 @@ export function RowDetailPanel({
               return (
                 <EditorBox
                   key={`${rowKey}:${column.name}`}
+                  quiet={editing?.row !== rowKey}
                   onKeyDown={(e) => onEditorKeyDown(e, column.name)}
                   onBlur={onEditorBlur}
                 >

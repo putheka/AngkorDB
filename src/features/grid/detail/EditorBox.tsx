@@ -3,14 +3,23 @@ import { useEffect, useRef, type ComponentProps } from "react";
 
 const CONTROLS = "input, textarea, [role=combobox], [contenteditable=true]";
 
-export function EditorBox(props: ComponentProps<"div">) {
+export function EditorBox({
+  quiet = false,
+  ...props
+}: ComponentProps<"div"> & {
+  /** It is there because the row changed: the focus stays in the table. */
+  quiet?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const box = ref.current;
-    if (!box) return;
+    if (!box || quiet) return;
     const focus = () => {
       if (box.contains(document.activeElement)) return;
+      // A dialog opened from the field has the focus now.
+      const dialog = document.activeElement?.closest("[role=dialog]");
+      if (dialog && !dialog.contains(box)) return;
       (box.querySelector<HTMLElement>(CONTROLS) ?? box.querySelector("button"))?.focus();
     };
     focus();
@@ -22,7 +31,7 @@ export function EditorBox(props: ComponentProps<"div">) {
       watcher.disconnect();
       clearTimeout(done);
     };
-  }, []);
+  }, [quiet]);
 
   return (
     <div

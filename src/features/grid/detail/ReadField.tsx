@@ -9,8 +9,13 @@ import { cn } from "@/lib/utils";
 /** `bytea` is shown by its size, not its hex. */
 const BYTEA_OID = 17;
 
+/** Three lines are shown; a long text is not put into the page whole. */
+const LONGEST = 1000;
+
 function shownText(column: ColumnInfo, text: string): string {
-  if (column.typeOid !== BYTEA_OID) return text;
+  if (column.typeOid !== BYTEA_OID) {
+    return text.length > LONGEST ? `${text.slice(0, LONGEST)}…` : text;
+  }
   const bytes = Math.max(0, Math.floor((text.length - 2) / 2));
   return `${bytes.toLocaleString("en-US")} ${bytes === 1 ? "byte" : "bytes"}`;
 }

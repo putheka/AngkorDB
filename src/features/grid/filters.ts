@@ -169,6 +169,16 @@ export const withRawWhere = (state: FilterState, text: string): FilterState => (
   applied: { ...state.applied, rawWhere: text.trim() === "" ? null : text.trim() },
 });
 
+/** One more thing that has to be true, on top of the raw `WHERE` there is. */
+export function withAlsoWhere(state: FilterState, where: string): FilterState {
+  const { rawWhere } = state.applied;
+  if (rawWhere === null) return { ...withRawWhere(state, where), open: true };
+  if (rawWhere === where) return { ...state, open: true };
+  // The line break ends a comment that may stand at the end.
+  const old = rawWhere.includes("--") ? `(${rawWhere}\n)` : `(${rawWhere})`;
+  return { ...withRawWhere(state, `${old} AND ${where}`), open: true };
+}
+
 /** Nothing in force. The bar stays, to add the next one. */
 export const clearAll = (state: FilterState): FilterState => ({
   ...EMPTY_FILTER,

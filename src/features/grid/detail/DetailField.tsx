@@ -37,6 +37,12 @@ interface DetailFieldProps {
   editable: boolean;
   onChange: (value: CellValue) => void;
   onRevert: () => void;
+  /** Which table this is, so a JSON column opens the same places in every row. */
+  table: string;
+  /** Show only the rows for which this is true. */
+  onFilter: (where: string) => void;
+  /** For a field that stays open while moving through the rows: close it. */
+  onDone?: (() => void) | undefined;
   /** The column is part of a foreign key: link to the row it points at, and pick another. */
   foreignKey?: {
     group: ForeignKeyGroup;
@@ -125,6 +131,11 @@ export function DetailField(props: DetailFieldProps) {
               onClick={() => onChange({ kind: "default" })}
             >
               DEFAULT
+            </Button>
+          )}
+          {props.onDone && (
+            <Button size="xs" variant="ghost" className="h-5 px-1.5" onClick={props.onDone}>
+              Done
             </Button>
           )}
         </span>
@@ -343,7 +354,7 @@ function EnumOrText(props: DetailFieldProps) {
   );
 }
 
-function JsonField({ value, editable, onChange }: DetailFieldProps) {
+function JsonField({ value, editable, onChange, column, table, onFilter }: DetailFieldProps) {
   if (value.kind !== "value") {
     return (
       <div className="flex items-center gap-2">
@@ -367,6 +378,9 @@ function JsonField({ value, editable, onChange }: DetailFieldProps) {
       value={value.text}
       readOnly={!editable}
       onChange={(text) => onChange({ kind: "value", text })}
+      column={column.name}
+      memory={`${table}.${column.name}`}
+      onFilter={onFilter}
     />
   );
 }

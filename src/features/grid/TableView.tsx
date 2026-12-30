@@ -55,7 +55,13 @@ import { useImportDialog } from "@/stores/importDialog";
 import { typeKind } from "@/features/grid/columnHeader";
 import { FilterBar } from "@/features/grid/FilterBar";
 import { NoMatches } from "@/features/grid/NoMatches";
-import { appliedCount, clearAll, withCondition, type FilterState } from "@/features/grid/filters";
+import {
+  appliedCount,
+  clearAll,
+  withAlsoWhere,
+  withCondition,
+  type FilterState,
+} from "@/features/grid/filters";
 import { GridFooter } from "@/features/grid/GridFooter";
 import { layoutKey, useColumnLayouts } from "@/features/grid/columnLayouts";
 import { useRowFocus } from "@/features/grid/rowFocus";
@@ -766,6 +772,8 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
             onRevert={(column) => detail.target && editing?.onRevert(detail.target, column)}
             onClose={toggleDetail}
             schema={tab.schema}
+            table={tab.name}
+            onFilterWhere={(where) => applyFilter(withAlsoWhere(filter, where))}
             foreignKeys={fkGroups}
             incoming={incoming.data ?? []}
             onFollow={(group) => {
