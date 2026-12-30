@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { GIVE } from "@/lib/splitter";
+import { MAIN_WINDOW, windowLabel } from "@/lib/windowEvents";
+
 export const SIDEBAR_MIN = 220;
 export const SIDEBAR_MAX = 480;
 export const SIDEBAR_DEFAULT = 272;
@@ -13,6 +16,22 @@ const clampWidth = (width: number) =>
 
 const clampDetail = (width: number) =>
   Math.min(Math.max(Math.round(width), DETAIL_MIN), DETAIL_MAX);
+
+/** While its edge is dragged a panel may be a little past its limits. */
+const loose = (width: number, min: number, max: number) =>
+  Math.min(Math.max(Math.round(width), min - GIVE), max + GIVE);
+
+/** Every window keeps its own sizes. One without any starts like the first window. */
+function storageOfThisWindow() {
+  const all = localStorage;
+  const label = windowLabel();
+  const own = (name: string) => (label === MAIN_WINDOW ? name : `${name}:${label}`);
+  return {
+    getItem: (name: string) => all.getItem(own(name)) ?? all.getItem(name),
+    setItem: (name: string, value: string) => all.setItem(own(name), value),
+    removeItem: (name: string) => all.removeItem(own(name)),
+  };
+}
 
 interface LayoutState {
   sidebarWidth: number;
@@ -29,7 +48,6 @@ interface LayoutState {
   setDetailWidth: (width: number) => void;
   toggleDetail: () => void;
   setSidebarWidth: (width: number) => void;
-  resetSidebarWidth: () => void;
   toggleSidebar: () => void;
 }
 
@@ -67,10 +85,9 @@ export const useLayoutStore = create<LayoutState>()(
       setNarrow: (narrow) =>
         set({ narrow, drawerOpen: false, ...(narrow ? { detailOpen: false } : {}) }),
       closeDrawer: () => set({ drawerOpen: false }),
-      setDetailWidth: (width) => set({ detailWidth: clampDetail(width) }),
+      setDetailWidth: (width) => set({ detailWidth: loose(width, DETAIL_MIN, DETAIL_MAX) }),
       toggleDetail: () => set((s) => ({ detailOpen: !s.detailOpen })),
-      setSidebarWidth: (width) => set({ sidebarWidth: clampWidth(width) }),
-      resetSidebarWidth: () => set({ sidebarWidth: SIDEBAR_DEFAULT }),
+      setSidebarWidth: (width) => set({ sidebarWidth: loose(width, SIDEBAR_MIN, SIDEBAR_MAX) }),
       toggleSidebar: () =>
         set((s) =>
           s.narrow ? { drawerOpen: !s.drawerOpen } : { sidebarCollapsed: !s.sidebarCollapsed },
@@ -80,7 +97,7 @@ export const useLayoutStore = create<LayoutState>()(
       name: "angkordb.layout",
       version: 1,
       // If storage is blocked (private window, cleared site data) the layout just isn't remembered.
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(storageOfThisWindow),
       partialize: ({ sidebarWidth, sidebarCollapsed, detailOpen, detailWidth }) => ({
         sidebarWidth,
         sidebarCollapsed,

@@ -1,8 +1,9 @@
 import type { AppError } from "@/bindings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Suspense, useCallback, useMemo, useRef, useState, type PointerEvent } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 
 import { RightPanel } from "@/components/layout/RightSlot";
+import { Splitter } from "@/components/Splitter";
 import { Button } from "@/components/ui/button";
 import { useWriteApproval } from "@/features/safety/approval";
 import { buildIndex } from "@/features/query/completion/suggest";
@@ -33,6 +34,7 @@ import { commands } from "@/lib/ipc";
 import type { QueryTab } from "@/stores/tabs";
 
 const MIN_EDITOR = 96;
+const MIN_EDITOR_WIDTH = 240;
 const MIN_RESULTS = 120;
 const MIN_RESULTS_WIDTH = 240;
 
@@ -43,7 +45,6 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
   const { view, update } = useQueryView(tab.id);
   const editor = useRef<SqlEditorHandle>(null);
   const body = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ start: number; size: number } | null>(null);
 
   const { mode: safeMode, name: connectionName, approve } = useWriteApproval(connectionId);
   const queryClient = useQueryClient();
@@ -292,25 +293,12 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
 
   // Drag the bar between the editor and the results: up and down, or left and right.
   const horizontal = view.layout === "right";
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = horizontal
-      ? { start: e.clientX, size: view.editorWidth }
-      : { start: e.clientY, size: view.editorHeight };
-  };
-  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
-    const delta = (horizontal ? e.clientX : e.clientY) - drag.current.start;
-    const total = horizontal ? (body.current?.clientWidth ?? 0) : (body.current?.clientHeight ?? 0);
-    const room = total - (horizontal ? MIN_RESULTS_WIDTH : MIN_RESULTS);
-    const next = Math.round(
-      Math.min(Math.max(drag.current.size + delta, MIN_EDITOR), Math.max(room, MIN_EDITOR)),
-    );
-    update(horizontal ? { editorWidth: next } : { editorHeight: next });
-  };
-  const endDrag = () => {
-    drag.current = null;
+  /** The results always keep a fair share. The same limits as the editor's classes below. */
+  const mostEditor = () => {
+    const { clientWidth = 0, clientHeight = 0 } = body.current ?? {};
+    return horizontal
+      ? Math.min(clientWidth - MIN_RESULTS_WIDTH, clientWidth * 0.6)
+      : Math.min(clientHeight - MIN_RESULTS, clientHeight * 0.7);
   };
 
   const pin = (index: number) => {
@@ -383,7 +371,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
           ref={body}
           // Side by side the two share one card, so the tab strip above still has something under it.
           className={cn(
-            "flex min-h-0 min-w-0 flex-1",
+            "group/split flex min-h-0 min-w-0 flex-1",
             horizontal ? "flex-row panel rounded-t-none border-t-0" : "flex-col",
           )}
         >
@@ -392,7 +380,9 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
             className={cn(
               "shrink-0 overflow-hidden",
               // The results always keep a fair share, however small the window gets.
-              horizontal ? "max-w-[60%]" : "max-h-[70%] panel rounded-t-none border-t-0",
+              horizontal
+                ? "max-w-[60%] group-has-[[data-dragged]]/split:max-w-none"
+                : "max-h-[70%] panel rounded-t-none border-t-0 group-has-[[data-dragged]]/split:max-h-none",
             )}
           >
             <SqlEditor
@@ -417,22 +407,16 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
             />
           </div>
 
-          <div
-            role="separator"
-            aria-orientation={horizontal ? "vertical" : "horizontal"}
-            aria-label="Resize editor"
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={endDrag}
-            onPointerCancel={endDrag}
-            onDoubleClick={() => update(horizontal ? { editorWidth: 560 } : { editorHeight: 240 })}
-            className={cn(
-              "group relative shrink-0 touch-none",
-              horizontal
-                ? "w-1.5 cursor-col-resize border-l hover:bg-ring/30"
-                : // The canvas between the two cards is the handle; a grip shows where to hold it.
-                  "flex h-2 cursor-row-resize items-center justify-center after:h-[3px] after:w-9 after:rounded-full after:bg-transparent after:transition-colors hover:after:bg-ring",
-            )}
+          <Splitter
+            label="Resize editor"
+            size={horizontal ? view.editorWidth : view.editorHeight}
+            usual={horizontal ? 560 : 240}
+            min={horizontal ? MIN_EDITOR_WIDTH : MIN_EDITOR}
+            max={mostEditor}
+            grows={horizontal ? "right" : "down"}
+            onSize={(size) => update(horizontal ? { editorWidth: size } : { editorHeight: size })}
+            // Side by side a line parts the two; else the canvas between the cards is the handle.
+            className={cn("relative shrink-0", horizontal && "border-l")}
           />
 
           <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !horizontal && "panel")}>
