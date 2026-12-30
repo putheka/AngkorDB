@@ -31,10 +31,7 @@ import { OfflineBar } from "@/features/connections/link/OfflineBar";
 import { useWatchLink } from "@/features/connections/link/useWatchLink";
 import { ConnectionDialogs } from "@/features/connections/ConnectionDialogs";
 import { WelcomeScreen } from "@/features/connections/WelcomeScreen";
-import { NotebookGuardDialog } from "@/features/notebook/NotebookGuardDialog";
-import { DiagramChangesDialog } from "@/features/diagram/edit/DiagramChangesDialog";
-import { UnsavedChangesDialog } from "@/features/grid/editing/UnsavedChangesDialog";
-import { TransactionDialog } from "@/features/query/TransactionDialog";
+import { ClosingSheet } from "@/features/closing/ClosingSheet";
 import { useUnsavedSync } from "@/features/grid/editing/useUnsavedSync";
 import { WriteApprovalDialog } from "@/features/safety/WriteApprovalDialog";
 import { cn } from "@/lib/utils";
@@ -220,10 +217,7 @@ export function AppShell() {
           <CommandPalette connectionId={activeId} />
         </Suspense>
       )}
-      <UnsavedChangesDialog />
-      <DiagramChangesDialog />
-      <NotebookGuardDialog />
-      <TransactionDialog />
+      <ClosingSheet />
       <WriteApprovalDialog />
       <Suspense fallback={null}>
         <ShortcutsDialog />

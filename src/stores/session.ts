@@ -4,7 +4,7 @@ import type { ConnectionConfig } from "@/bindings";
 import { frontAfterClose } from "@/features/connections/rail";
 import { hostKeyStop, type HostKeyStop } from "@/features/connections/hostKey";
 import { errorMessage } from "@/lib/errors";
-import { guardUnsaved } from "@/features/grid/editing/unsavedGuard";
+import { guardUnsaved } from "@/features/closing/guard";
 import { commands } from "@/lib/ipc";
 import { queryClient } from "@/lib/queryClient";
 import { MAIN_WINDOW, windowLabel } from "@/lib/windowEvents";

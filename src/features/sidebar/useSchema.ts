@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import type { SchemaInfo } from "@/bindings";
-import { guardUnsaved } from "@/features/grid/editing/unsavedGuard";
+import { guardUnsaved } from "@/features/closing/guard";
 import { dataKey } from "@/features/grid/useTableData";
 import { useDatabaseRecents } from "@/features/palette/databaseRecents";
 import { commands } from "@/lib/ipc";

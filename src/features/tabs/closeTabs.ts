@@ -1,4 +1,4 @@
-import { guardUnsaved } from "@/features/grid/editing/unsavedGuard";
+import { guardUnsaved } from "@/features/closing/guard";
 import { useSessionStore } from "@/stores/session";
 import { useTabsStore } from "@/stores/tabs";
 

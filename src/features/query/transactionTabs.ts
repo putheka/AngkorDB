@@ -1,6 +1,6 @@
 /**
  * Which query tabs have a transaction that something (closing the tab, disconnecting, quitting)
- * would throw away, and what to ask about them. Pure; no alias imports (unit-tested in Node).
+ * would throw away. Pure; no alias imports (unit-tested in Node).
  */
 import type { TransactionState } from "./transaction.ts";
 
@@ -26,20 +26,4 @@ export function openTransactions(
     if (!state || state === "idle" || (only && !only.includes(tab.id))) return [];
     return [{ tabId: tab.id, title: tab.title, state }];
   });
-}
-
-/** A failed transaction can only be rolled back, so one failed tab takes `COMMIT` off the table. */
-export const canCommitAll = (open: readonly OpenTransaction[]): boolean =>
-  open.every((t) => t.state === "open");
-
-/** What the dialog says about the tabs. */
-export function describeOpenTransactions(open: readonly OpenTransaction[]): string {
-  const failed = open.filter((t) => t.state === "failed").length;
-  const base =
-    open.length === 1
-      ? "This tab has a transaction open. Nothing it did is saved yet."
-      : `${open.length} tabs have a transaction open. Nothing they did is saved yet.`;
-  return failed > 0
-    ? `${base} ${failed === 1 ? "One has" : `${failed} have`} failed, and can only be rolled back.`
-    : `${base} Rolling back throws away what ${open.length === 1 ? "it" : "they"} did.`;
 }

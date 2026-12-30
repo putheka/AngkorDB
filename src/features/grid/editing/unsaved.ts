@@ -1,10 +1,6 @@
 import { useChangesStore } from "@/features/grid/editing/changeStore";
 import { summarize, type PendingSummary } from "@/features/grid/editing/changes";
-import {
-  describeEdits,
-  editCount,
-  type StructureEdits,
-} from "@/features/structure/edit/structureEdits";
+import { editCount, type StructureEdits } from "@/features/structure/edit/structureEdits";
 import { useStructureEditStore } from "@/features/structure/edit/structureEditStore";
 import { useTabsStore, type TableTab } from "@/stores/tabs";
 
@@ -15,18 +11,6 @@ export interface DirtyTab {
   summary: PendingSummary;
   /** Staged changes to the structure of the table, if any. */
   structure: StructureEdits | null;
-}
-
-/** "2 edits in 1 row · 1 column added": everything waiting in a tab. */
-export function describeDirty(
-  dirty: DirtyTab,
-  describeRows: (s: PendingSummary) => string,
-): string {
-  const parts = [
-    dirty.summary.total > 0 ? describeRows(dirty.summary) : "",
-    dirty.structure ? describeEdits(dirty.structure) : "",
-  ];
-  return parts.filter((p) => p !== "").join(" · ");
 }
 
 /** The tabs with staged edits, in tab order; `only` limits it to some tabs. */

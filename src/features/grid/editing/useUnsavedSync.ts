@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 
+import { lossesOf } from "@/features/closing/collect";
+import { guardUnsaved } from "@/features/closing/guard";
 import { usePendingDiagrams } from "@/features/diagram/edit/pendingStore";
-import { dirtyTabs, useUnsavedTabCount } from "@/features/grid/editing/unsaved";
-import { guardUnsaved } from "@/features/grid/editing/unsavedGuard";
-import { dirtyNotebooks, useDirtyNotebookCount } from "@/features/notebook/notebookDocs";
-import { transactionTabs, useOpenTransactionCount } from "@/features/query/transactionGuard";
+import { useUnsavedTabCount } from "@/features/grid/editing/unsaved";
+import { useDirtyNotebookCount } from "@/features/notebook/notebookDocs";
+import { useOpenTransactionCount } from "@/features/query/openTransactions";
 import { useQuitConfirm } from "@/stores/quitConfirm";
 import { commands } from "@/lib/ipc";
 import { listenInWindow, windowLabel } from "@/lib/windowEvents";
@@ -21,7 +22,7 @@ const CLOSE_REQUESTED = "window-close-requested";
  *
  * - Tells Rust how many tabs of this window have staged edits or an open transaction. Rust shows the window's "edited" dot, and holds
  *   back ⌘Q and the close button while there are any.
- * - Answers when Rust holds one back: the same Commit / Discard / Cancel dialog, then quits.
+ * - Answers when Rust holds one back: the same question as for closing a tab, then quits.
  * - In a browser (dev mode), the browser's own "leave this page?" question on reload.
  */
 export function useUnsavedSync() {
@@ -42,14 +43,7 @@ export function useUnsavedSync() {
 
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      const diagrams = Object.keys(usePendingDiagrams.getState().byTab).length;
-      if (
-        dirtyTabs().length === 0 &&
-        transactionTabs().length === 0 &&
-        diagrams === 0 &&
-        dirtyNotebooks().length === 0
-      )
-        return;
+      if (lossesOf().length === 0) return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -69,11 +63,7 @@ export function useUnsavedSync() {
       const connectionId = useSessionStore.getState().activeConnectionId;
       // With edits the dialog above asked already; "Confirm on quit" asks the plain question
       // only when there was nothing to save.
-      const hadEdits =
-        dirtyTabs().length > 0 ||
-        transactionTabs().length > 0 ||
-        Object.keys(usePendingDiagrams.getState().byTab).length > 0 ||
-        dirtyNotebooks().length > 0;
+      const hadEdits = lossesOf().length > 0;
       if (!(await guardUnsaved(connectionId, "quit"))) return;
       if (
         hadEdits ||
