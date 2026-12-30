@@ -5,14 +5,8 @@ import { useMemo, useState } from "react";
 
 import type { GenerateStatus, GeneratorPlan, PlanColumn } from "@/bindings";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet } from "@/components/ui/sheet";
 import { Label } from "@/components/ui/label";
 import {
   DEFAULT_ROWS,
@@ -67,34 +61,32 @@ export function GenerateDialog({ connectionId, seed, onClose }: Props) {
   });
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-5xl">
-        <DialogHeader>
-          <DialogTitle>Generate rows for {seed.table}</DialogTitle>
-          <DialogDescription>
-            Test data made from the table&apos;s columns and constraints. The same seed gives the
-            same rows.
-          </DialogDescription>
-        </DialogHeader>
+    <Sheet onClose={onClose} wide>
+      <DialogHeader>
+        <DialogTitle>Generate rows for {seed.table}</DialogTitle>
+        <DialogDescription>
+          Test data made from the table&apos;s columns and constraints. The same seed gives the same
+          rows.
+        </DialogDescription>
+      </DialogHeader>
 
-        {plan.isPending && (
-          <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2Icon className="size-3.5 animate-spin" /> Reading the table…
-          </p>
-        )}
-        {plan.isError && (
-          <div role="alert" className="text-xs">
-            <p className="font-medium text-destructive">{errorMessage(plan.error)}</p>
-            {errorDetails(plan.error).map((line) => (
-              <p key={line} className="text-muted-foreground">
-                {line}
-              </p>
-            ))}
-          </div>
-        )}
-        {plan.data && <Editor connectionId={connectionId} plan={plan.data} onClose={onClose} />}
-      </DialogContent>
-    </Dialog>
+      {plan.isPending && (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2Icon className="size-3.5 animate-spin" /> Reading the table…
+        </p>
+      )}
+      {plan.isError && (
+        <div role="alert" className="text-xs">
+          <p className="font-medium text-destructive">{errorMessage(plan.error)}</p>
+          {errorDetails(plan.error).map((line) => (
+            <p key={line} className="text-muted-foreground">
+              {line}
+            </p>
+          ))}
+        </div>
+      )}
+      {plan.data && <Editor connectionId={connectionId} plan={plan.data} onClose={onClose} />}
+    </Sheet>
   );
 }
 
@@ -468,7 +460,7 @@ function WriteProgress({
           </p>
         )}
       </div>
-      <DialogFooter>
+      <DialogFooter data-settled>
         {running ? (
           <>
             <Button type="button" variant="outline" onClick={onStop}>

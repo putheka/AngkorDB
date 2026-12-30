@@ -5,14 +5,8 @@ import { useState } from "react";
 
 import type { ExportSource, Filter, SortSpec } from "@/bindings";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -181,292 +175,285 @@ export function ExportDialog({ connectionId, seed, onClose }: Props) {
         : "Export tables";
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            {seed.kind === "table" &&
-              (filtered
-                ? "The rows that match the filter, in the order of the grid: all of them, not just this page."
-                : "Every row of the table, not just this page.")}
-            {seed.kind === "query" &&
-              "The query is run again for the export: every row, not just the ones shown."}
-            {seed.kind === "tables" && "One file per table."}
-          </DialogDescription>
-        </DialogHeader>
+    <Sheet onClose={onClose}>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>
+          {seed.kind === "table" &&
+            (filtered
+              ? "The rows that match the filter, in the order of the grid: all of them, not just this page."
+              : "Every row of the table, not just this page.")}
+          {seed.kind === "query" &&
+            "The query is run again for the export: every row, not just the ones shown."}
+          {seed.kind === "tables" && "One file per table."}
+        </DialogDescription>
+      </DialogHeader>
 
-        {exportId === null ? (
-          <div className="flex flex-col gap-4">
-            {seed.kind === "tables" && (
-              <fieldset className="flex flex-col gap-1.5">
-                <legend className="mb-1 text-sm font-medium">Tables of {seed.schema}</legend>
-                <div className="grid max-h-36 gap-x-4 gap-y-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
-                  {tables.map((t) => (
-                    <label key={t.oid} className="flex items-center gap-2 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={ticked.includes(t.name)}
-                        onChange={(e) => {
-                          setPath(null);
-                          setTicked((now) =>
-                            e.target.checked ? [...now, t.name] : now.filter((n) => n !== t.name),
-                          );
-                        }}
-                      />
-                      <span className="truncate">{t.name}</span>
-                    </label>
+      {exportId === null ? (
+        <div className="flex flex-col gap-4">
+          {seed.kind === "tables" && (
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="mb-1 text-sm font-medium">Tables of {seed.schema}</legend>
+              <div className="grid max-h-36 gap-x-4 gap-y-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+                {tables.map((t) => (
+                  <label key={t.oid} className="flex items-center gap-2 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={ticked.includes(t.name)}
+                      onChange={(e) => {
+                        setPath(null);
+                        setTicked((now) =>
+                          e.target.checked ? [...now, t.name] : now.filter((n) => n !== t.name),
+                        );
+                      }}
+                    />
+                    <span className="truncate">{t.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="export-format">Format</Label>
+            <select
+              id="export-format"
+              className={SELECT}
+              value={form.format}
+              onChange={(e) => {
+                setPath(null);
+                set({ format: e.target.value as FormatKind });
+              }}
+            >
+              {FORMATS.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {form.format === "csv" && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="export-delimiter">Delimiter</Label>
+                <select
+                  id="export-delimiter"
+                  className={SELECT}
+                  value={form.delimiter}
+                  onChange={(e) => {
+                    setPath(null);
+                    set({ delimiter: e.target.value });
+                  }}
+                >
+                  {DELIMITERS.map((d) => (
+                    <option key={d.value} value={d.value}>
+                      {d.label}
+                    </option>
                   ))}
-                </div>
-              </fieldset>
-            )}
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="export-format">Format</Label>
-              <select
-                id="export-format"
-                className={SELECT}
-                value={form.format}
+                </select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="export-quote">Quote</Label>
+                <select
+                  id="export-quote"
+                  className={SELECT}
+                  value={form.quote}
+                  onChange={(e) => set({ quote: e.target.value })}
+                >
+                  {QUOTES.map((q) => (
+                    <option key={q.value} value={q.value}>
+                      {q.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.header}
+                  onChange={(e) => set({ header: e.target.checked })}
+                />
+                First row has the column names
+              </label>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="export-null">NULL is written as</Label>
+                <Input
+                  id="export-null"
+                  value={form.nullText}
+                  onChange={(e) => set({ nullText: e.target.value })}
+                  placeholder="Nothing"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </div>
+            </div>
+          )}
+          {form.format === "json" && (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={form.ndjson}
                 onChange={(e) => {
                   setPath(null);
-                  set({ format: e.target.value as FormatKind });
+                  set({ ndjson: e.target.checked });
                 }}
-              >
-                {FORMATS.map((f) => (
-                  <option key={f.value} value={f.value}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {form.format === "csv" && (
-              <div className="grid grid-cols-2 gap-3">
+              />
+              <span>
+                One object per line (NDJSON)
+                <span className="block text-xs text-muted-foreground">
+                  Easy to stream and to load by line. Without it the file is one array.
+                </span>
+              </span>
+            </label>
+          )}
+          {form.format === "sql" && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="export-batch">Rows per INSERT</Label>
+                <Input
+                  id="export-batch"
+                  value={form.batchSize}
+                  onChange={(e) => set({ batchSize: e.target.value })}
+                  inputMode="numeric"
+                  autoComplete="off"
+                />
+              </div>
+              {seed.kind === "query" && (
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="export-delimiter">Delimiter</Label>
-                  <select
-                    id="export-delimiter"
-                    className={SELECT}
-                    value={form.delimiter}
-                    onChange={(e) => {
-                      setPath(null);
-                      set({ delimiter: e.target.value });
-                    }}
-                  >
-                    {DELIMITERS.map((d) => (
-                      <option key={d.value} value={d.value}>
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="export-quote">Quote</Label>
-                  <select
-                    id="export-quote"
-                    className={SELECT}
-                    value={form.quote}
-                    onChange={(e) => set({ quote: e.target.value })}
-                  >
-                    {QUOTES.map((q) => (
-                      <option key={q.value} value={q.value}>
-                        {q.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={form.header}
-                    onChange={(e) => set({ header: e.target.checked })}
-                  />
-                  First row has the column names
-                </label>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="export-null">NULL is written as</Label>
+                  <Label htmlFor="export-table">Table name</Label>
                   <Input
-                    id="export-null"
-                    value={form.nullText}
-                    onChange={(e) => set({ nullText: e.target.value })}
-                    placeholder="Nothing"
+                    id="export-table"
+                    value={form.tableName}
+                    onChange={(e) => set({ tableName: e.target.value })}
+                    placeholder="query_result"
                     autoComplete="off"
                     spellCheck={false}
                   />
                 </div>
-              </div>
-            )}
-            {form.format === "json" && (
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={form.ndjson}
-                  onChange={(e) => {
-                    setPath(null);
-                    set({ ndjson: e.target.checked });
-                  }}
-                />
-                <span>
-                  One object per line (NDJSON)
-                  <span className="block text-xs text-muted-foreground">
-                    Easy to stream and to load by line. Without it the file is one array.
-                  </span>
-                </span>
-              </label>
-            )}
-            {form.format === "sql" && (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="export-batch">Rows per INSERT</Label>
-                  <Input
-                    id="export-batch"
-                    value={form.batchSize}
-                    onChange={(e) => set({ batchSize: e.target.value })}
-                    inputMode="numeric"
-                    autoComplete="off"
-                  />
-                </div>
-                {seed.kind === "query" && (
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="export-table">Table name</Label>
-                    <Input
-                      id="export-table"
-                      value={form.tableName}
-                      onChange={(e) => set({ tableName: e.target.value })}
-                      placeholder="query_result"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="flex flex-col gap-1.5">
-              <Label>{folderMode ? "Folder" : "File"}</Label>
-              <div className="flex items-center gap-2">
-                <Button type="button" variant="outline" onClick={() => void choose()}>
-                  {folderMode ? "Choose folder…" : "Save as…"}
-                </Button>
-                <span
-                  className={cn(
-                    "min-w-0 flex-1 truncate text-xs",
-                    !path && "text-muted-foreground",
-                  )}
-                  title={path ?? undefined}
-                >
-                  {path ?? "Nothing chosen yet"}
-                </span>
-              </div>
+              )}
             </div>
-
-            {problem && (
-              <p role="alert" className="text-xs font-medium text-destructive">
-                {problem}
-              </p>
-            )}
-            {startError !== null && <Failure error={startError} />}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3" aria-live="polite">
-            <div
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              {...(progress?.fraction != null
-                ? { "aria-valuenow": Math.round(progress.fraction * 100) }
-                : {})}
-              className="h-2 overflow-hidden rounded-full bg-muted"
-            >
-              <div
-                className={cn(
-                  "h-full rounded-full bg-primary transition-[width]",
-                  progress?.fraction == null && running && "w-1/3 animate-pulse",
-                )}
-                style={
-                  progress?.fraction != null ? { width: `${progress.fraction * 100}%` } : undefined
-                }
-              />
-            </div>
-            <p className="flex items-center gap-2 text-sm">
-              {running && <Loader2Icon className="size-4 animate-spin" />}
-              {finished?.state === "done" && <CheckIcon className="size-4 text-success" />}
-              <span>
-                {finished?.state === "done" && "Done · "}
-                {finished?.state === "cancelled" && "Stopped · "}
-                {finished?.state === "failed" && "Failed · "}
-                {progress?.text ?? "Starting…"}
-              </span>
-            </p>
-            {status.data?.current && running && (
-              <p className="truncate text-xs text-muted-foreground">
-                Writing {status.data.current}
-              </p>
-            )}
-            {finished?.state === "done" && (
-              <ul className="flex flex-col gap-1 text-xs">
-                {finished.files.map((file) => (
-                  <li key={file} className="flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate font-mono select-text" title={file}>
-                      {file}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void revealFile(file)}
-                      className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                    >
-                      Show in Finder
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {finished?.state === "cancelled" && (
-              <p className="text-xs text-muted-foreground">The partly written file was removed.</p>
-            )}
-            {finished?.state === "failed" && finished.error && <Failure error={finished.error} />}
-            {status.isError && <Failure error={status.error} />}
-          </div>
-        )}
-
-        <DialogFooter>
-          {exportId === null ? (
-            <>
-              <Button type="button" variant="ghost" onClick={onClose}>
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                disabled={
-                  !path || !!problem || starting || (seed.kind === "tables" && ticked.length === 0)
-                }
-                onClick={() => void start()}
-              >
-                <BusyLabel busy={starting} working="Starting…">
-                  Export
-                </BusyLabel>
-              </Button>
-            </>
-          ) : running ? (
-            <>
-              <Button type="button" variant="outline" onClick={() => void stop()}>
-                Stop
-              </Button>
-              <Button type="button" onClick={onClose}>
-                Run in background
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button type="button" onClick={onClose}>
-                Close
-              </Button>
-            </>
           )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+
+          <div className="flex flex-col gap-1.5">
+            <Label>{folderMode ? "Folder" : "File"}</Label>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" onClick={() => void choose()}>
+                {folderMode ? "Choose folder…" : "Save as…"}
+              </Button>
+              <span
+                className={cn("min-w-0 flex-1 truncate text-xs", !path && "text-muted-foreground")}
+                title={path ?? undefined}
+              >
+                {path ?? "Nothing chosen yet"}
+              </span>
+            </div>
+          </div>
+
+          {problem && (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {problem}
+            </p>
+          )}
+          {startError !== null && <Failure error={startError} />}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3" aria-live="polite">
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            {...(progress?.fraction != null
+              ? { "aria-valuenow": Math.round(progress.fraction * 100) }
+              : {})}
+            className="h-2 overflow-hidden rounded-full bg-muted"
+          >
+            <div
+              className={cn(
+                "h-full rounded-full bg-primary transition-[width]",
+                progress?.fraction == null && running && "w-1/3 animate-pulse",
+              )}
+              style={
+                progress?.fraction != null ? { width: `${progress.fraction * 100}%` } : undefined
+              }
+            />
+          </div>
+          <p className="flex items-center gap-2 text-sm">
+            {running && <Loader2Icon className="size-4 animate-spin" />}
+            {finished?.state === "done" && <CheckIcon className="size-4 text-success" />}
+            <span>
+              {finished?.state === "done" && "Done · "}
+              {finished?.state === "cancelled" && "Stopped · "}
+              {finished?.state === "failed" && "Failed · "}
+              {progress?.text ?? "Starting…"}
+            </span>
+          </p>
+          {status.data?.current && running && (
+            <p className="truncate text-xs text-muted-foreground">Writing {status.data.current}</p>
+          )}
+          {finished?.state === "done" && (
+            <ul className="flex flex-col gap-1 text-xs">
+              {finished.files.map((file) => (
+                <li key={file} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate font-mono select-text" title={file}>
+                    {file}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void revealFile(file)}
+                    className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                  >
+                    Show in Finder
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {finished?.state === "cancelled" && (
+            <p className="text-xs text-muted-foreground">The partly written file was removed.</p>
+          )}
+          {finished?.state === "failed" && finished.error && <Failure error={finished.error} />}
+          {status.isError && <Failure error={status.error} />}
+        </div>
+      )}
+
+      <DialogFooter data-settled={exportId !== null || undefined}>
+        {exportId === null ? (
+          <>
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={
+                !path || !!problem || starting || (seed.kind === "tables" && ticked.length === 0)
+              }
+              onClick={() => void start()}
+            >
+              <BusyLabel busy={starting} working="Starting…">
+                Export
+              </BusyLabel>
+            </Button>
+          </>
+        ) : running ? (
+          <>
+            <Button type="button" variant="outline" onClick={() => void stop()}>
+              Stop
+            </Button>
+            <Button type="button" onClick={onClose}>
+              Run in background
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button type="button" onClick={onClose}>
+              Close
+            </Button>
+          </>
+        )}
+      </DialogFooter>
+    </Sheet>
   );
 }
 

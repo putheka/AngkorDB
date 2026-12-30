@@ -5,14 +5,8 @@ import { useRef, useState, type ClipboardEvent, type FormEvent } from "react";
 
 import type { ConnectionConfig, ParsedConnectionUrl } from "@/bindings";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet } from "@/components/ui/sheet";
 import { BasicFields } from "@/features/connections/dialog/BasicFields";
 import type { FormPatch } from "@/features/connections/dialog/fields";
 import { Fold } from "@/features/connections/dialog/Fold";
@@ -62,21 +56,9 @@ interface ConnectionDialogProps {
 /** Mount this only while it should be visible: the form state resets each time it opens. */
 export function ConnectionDialog({ connection, start, groups, onClose }: ConnectionDialogProps) {
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-xl">
-        <ConnectionFormBody
-          connection={connection}
-          start={start}
-          groups={groups}
-          onClose={onClose}
-        />
-      </DialogContent>
-    </Dialog>
+    <Sheet onClose={onClose}>
+      <ConnectionFormBody connection={connection} start={start} groups={groups} onClose={onClose} />
+    </Sheet>
   );
 }
 
@@ -233,7 +215,7 @@ function ConnectionFormBody({ connection, start, groups, onClose }: ConnectionDi
       onPaste={handlePaste}
       className="flex flex-col gap-4"
     >
-      <DialogHeader className="items-center text-center">
+      <DialogHeader>
         <DialogTitle>{connection ? "Edit connection" : "New connection"}</DialogTitle>
         <DialogDescription>
           PostgreSQL. Passwords are stored in the macOS Keychain, never in a file.
@@ -270,7 +252,7 @@ function ConnectionFormBody({ connection, start, groups, onClose }: ConnectionDi
       </div>
 
       {/* Stays in view while the fields scroll, with the answer to Test and Save. */}
-      <DialogFooter className="sticky -bottom-4 bg-muted sm:flex-col">
+      <DialogFooter className="sm:flex-col">
         <div aria-live="polite" className="max-h-56 overflow-y-auto text-sm empty:hidden">
           {test.isPending && (
             <p className="flex items-center gap-2 text-muted-foreground">

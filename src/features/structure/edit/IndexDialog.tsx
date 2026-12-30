@@ -2,14 +2,8 @@ import { useState } from "react";
 
 import type { IndexMethod } from "@/bindings";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -54,133 +48,131 @@ export function IndexDialog({ columnNames, onAdd, onClose }: Props) {
     );
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (parsed.length === 0) return;
-            onAdd({
-              id: nextEditId(),
-              name,
-              method,
-              columns: parsed,
-              unique,
-              whereClause,
-              concurrently,
-            });
-            onClose();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>New index</DialogTitle>
-            <DialogDescription>
-              It is added to the staged changes; the SQL is shown before anything runs.
-            </DialogDescription>
-          </DialogHeader>
+    <Sheet onClose={onClose}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (parsed.length === 0) return;
+          onAdd({
+            id: nextEditId(),
+            name,
+            method,
+            columns: parsed,
+            unique,
+            whereClause,
+            concurrently,
+          });
+          onClose();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>New index</DialogTitle>
+          <DialogDescription>
+            It is added to the staged changes; the SQL is shown before anything runs.
+          </DialogDescription>
+        </DialogHeader>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="index-name">Name</Label>
-            <Input
-              id="index-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="let PostgreSQL choose"
-              autoFocus
-            />
-          </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="index-name">Name</Label>
+          <Input
+            id="index-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="let PostgreSQL choose"
+            autoFocus
+          />
+        </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="index-method">Method</Label>
-            <Select value={method} onValueChange={(v) => setMethod(v as IndexMethod)}>
-              <SelectTrigger id="index-method" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {METHODS.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="index-columns">Columns or expressions</Label>
-            <Input
-              id="index-columns"
-              value={columns}
-              onChange={(e) => setColumns(e.target.value)}
-              placeholder="user_id, lower(email) DESC"
-              className="font-mono"
-            />
-            <div className="flex flex-wrap gap-1.5">
-              {columnNames.map((column) => (
-                <button
-                  key={column}
-                  type="button"
-                  onClick={() => addColumn(column)}
-                  className="rounded-md border px-2 py-0.5 font-mono text-xs text-muted-foreground hover:bg-accent/50"
-                >
-                  {column}
-                </button>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="index-method">Method</Label>
+          <Select value={method} onValueChange={(v) => setMethod(v as IndexMethod)}>
+            <SelectTrigger id="index-method" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {METHODS.map((m) => (
+                <SelectItem key={m.id} value={m.id}>
+                  {m.label}
+                </SelectItem>
               ))}
-            </div>
-            {parsed.length > 0 && (
-              <p className="text-xs text-muted-foreground">
-                {parsed
-                  .map(
-                    (c) =>
-                      `${c.isExpression ? "expression" : "column"} ${c.text}${c.descending ? " (descending)" : ""}`,
-                  )
-                  .join(" · ")}
-              </p>
-            )}
-          </div>
+            </SelectContent>
+          </Select>
+        </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="index-where">Only rows where (a partial index)</Label>
-            <Input
-              id="index-where"
-              value={whereClause}
-              onChange={(e) => setWhereClause(e.target.value)}
-              placeholder="status <> 'cancelled'"
-              className="font-mono"
-            />
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="index-columns">Columns or expressions</Label>
+          <Input
+            id="index-columns"
+            value={columns}
+            onChange={(e) => setColumns(e.target.value)}
+            placeholder="user_id, lower(email) DESC"
+            className="font-mono"
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {columnNames.map((column) => (
+              <button
+                key={column}
+                type="button"
+                onClick={() => addColumn(column)}
+                className="rounded-md border px-2 py-0.5 font-mono text-xs text-muted-foreground hover:bg-accent/50"
+              >
+                {column}
+              </button>
+            ))}
           </div>
+          {parsed.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {parsed
+                .map(
+                  (c) =>
+                    `${c.isExpression ? "expression" : "column"} ${c.text}${c.descending ? " (descending)" : ""}`,
+                )
+                .join(" · ")}
+            </p>
+          )}
+        </div>
 
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={unique} onChange={(e) => setUnique(e.target.checked)} />
-            Unique
-          </label>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={concurrently}
-              onChange={(e) => setConcurrently(e.target.checked)}
-            />
-            <span>
-              Build it without blocking writes (CONCURRENTLY)
-              <span className="block text-xs text-muted-foreground">
-                It can't run inside the transaction, so it is built on its own after the other
-                changes are saved. If it fails, those stay saved and a half-built index may be left.
-              </span>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="index-where">Only rows where (a partial index)</Label>
+          <Input
+            id="index-where"
+            value={whereClause}
+            onChange={(e) => setWhereClause(e.target.value)}
+            placeholder="status <> 'cancelled'"
+            className="font-mono"
+          />
+        </div>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={unique} onChange={(e) => setUnique(e.target.checked)} />
+          Unique
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={concurrently}
+            onChange={(e) => setConcurrently(e.target.checked)}
+          />
+          <span>
+            Build it without blocking writes (CONCURRENTLY)
+            <span className="block text-xs text-muted-foreground">
+              It can't run inside the transaction, so it is built on its own after the other changes
+              are saved. If it fails, those stay saved and a half-built index may be left.
             </span>
-          </label>
+          </span>
+        </label>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={parsed.length === 0}>
-              Add index
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={parsed.length === 0}>
+            Add index
+          </Button>
+        </DialogFooter>
+      </form>
+    </Sheet>
   );
 }

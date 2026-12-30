@@ -4,14 +4,8 @@ import { useState } from "react";
 
 import type { Role, RoleAttributes } from "@/bindings";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -102,164 +96,162 @@ export function RoleDialog({ connectionId, role, roles, onClose }: Props) {
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{role ? `Edit ${role.name}` : "New role"}</DialogTitle>
-            <DialogDescription>
-              A user or a group. The password is turned into a hash here: the server never gets it.
-            </DialogDescription>
-          </DialogHeader>
+    <Sheet onClose={onClose}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{role ? `Edit ${role.name}` : "New role"}</DialogTitle>
+          <DialogDescription>
+            A user or a group. The password is turned into a hash here: the server never gets it.
+          </DialogDescription>
+        </DialogHeader>
 
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="role-name">Name</Label>
+          <Input
+            id="role-name"
+            autoFocus={!role}
+            value={form.name}
+            onChange={(e) => set({ name: e.target.value })}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {renamed && (
+            <p className="text-xs text-muted-foreground">
+              Renaming clears an MD5 password; a SCRAM password is kept.
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="role-password">Password</Label>
+          <Input
+            id="role-password"
+            type="password"
+            value={form.password}
+            onChange={(e) => set({ password: e.target.value, clearPassword: false })}
+            placeholder={role ? "Leave empty to keep the password" : "None"}
+            autoComplete="new-password"
+            spellCheck={false}
+          />
+          {role && (
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={form.clearPassword}
+                disabled={form.password !== ""}
+                onChange={(e) => set({ clearPassword: e.target.checked })}
+              />
+              Remove the password (it can't log in with one)
+            </label>
+          )}
+        </div>
+
+        <fieldset className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+          <legend className="mb-1 text-sm font-medium">Attributes</legend>
+          {FLAGS.map(({ key, label, hint }) => (
+            <label key={key} className="flex items-start gap-2 text-sm" title={hint}>
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={form.attributes[key] as boolean}
+                onChange={(e) => setAttribute({ [key]: e.target.checked })}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </fieldset>
+
+        <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="role-name">Name</Label>
+            <Label htmlFor="role-limit">Connection limit</Label>
             <Input
-              id="role-name"
-              autoFocus={!role}
-              value={form.name}
-              onChange={(e) => set({ name: e.target.value })}
+              id="role-limit"
+              inputMode="numeric"
+              value={form.attributes.connectionLimit ?? ""}
+              placeholder="No limit"
+              onChange={(e) => {
+                const text = e.target.value.trim();
+                setAttribute({ connectionLimit: text === "" ? null : Number(text) });
+              }}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="role-until">Password valid until</Label>
+            <Input
+              id="role-until"
+              value={form.attributes.validUntil ?? ""}
+              placeholder="Never (2031-02-03)"
+              onChange={(e) => setAttribute({ validUntil: e.target.value })}
               autoComplete="off"
-              spellCheck={false}
             />
-            {renamed && (
-              <p className="text-xs text-muted-foreground">
-                Renaming clears an MD5 password; a SCRAM password is kept.
-              </p>
-            )}
           </div>
+        </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="role-password">Password</Label>
-            <Input
-              id="role-password"
-              type="password"
-              value={form.password}
-              onChange={(e) => set({ password: e.target.value, clearPassword: false })}
-              placeholder={role ? "Leave empty to keep the password" : "None"}
-              autoComplete="new-password"
-              spellCheck={false}
-            />
-            {role && (
-              <label className="flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  checked={form.clearPassword}
-                  disabled={form.password !== ""}
-                  onChange={(e) => set({ clearPassword: e.target.checked })}
-                />
-                Remove the password (it can't log in with one)
-              </label>
-            )}
-          </div>
-
-          <fieldset className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
-            <legend className="mb-1 text-sm font-medium">Attributes</legend>
-            {FLAGS.map(({ key, label, hint }) => (
-              <label key={key} className="flex items-start gap-2 text-sm" title={hint}>
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={form.attributes[key] as boolean}
-                  onChange={(e) => setAttribute({ [key]: e.target.checked })}
-                />
-                <span>{label}</span>
-              </label>
-            ))}
-          </fieldset>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="role-limit">Connection limit</Label>
-              <Input
-                id="role-limit"
-                inputMode="numeric"
-                value={form.attributes.connectionLimit ?? ""}
-                placeholder="No limit"
-                onChange={(e) => {
-                  const text = e.target.value.trim();
-                  setAttribute({ connectionLimit: text === "" ? null : Number(text) });
-                }}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="role-until">Password valid until</Label>
-              <Input
-                id="role-until"
-                value={form.attributes.validUntil ?? ""}
-                placeholder="Never (2031-02-03)"
-                onChange={(e) => setAttribute({ validUntil: e.target.value })}
-                autoComplete="off"
-              />
-            </div>
-          </div>
-
-          {groups.length > 0 && (
-            <fieldset className="flex flex-col gap-1.5">
-              <legend className="mb-1 text-sm font-medium">Member of</legend>
-              <div className="grid max-h-36 gap-x-4 gap-y-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
-                {groups.map((g) => (
-                  <label key={g.name} className="flex items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
-                      checked={form.memberOf.includes(g.name)}
-                      onChange={(e) => toggleGroup(g.name, e.target.checked)}
-                    />
-                    <span className="truncate">{g.name}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-
-          {problem && (
-            <p role="alert" className="text-xs font-medium text-destructive">
-              {problem}
-            </p>
-          )}
-          {!problem && preview.isError && (
-            <p role="alert" className="text-xs font-medium text-destructive">
-              {errorMessage(preview.error)}
-            </p>
-          )}
-          {!problem && preview.data && (
-            <pre
-              aria-label="SQL"
-              className="max-h-40 overflow-auto rounded-md border bg-muted/30 p-3 text-xs leading-relaxed whitespace-pre-wrap select-text"
-            >
-              <SqlText code={preview.data.sql} />
-            </pre>
-          )}
-
-          {error !== null && (
-            <div role="alert" className="text-xs">
-              <p className="font-medium text-destructive">{errorMessage(error)}</p>
-              {errorDetails(error).map((line) => (
-                <p key={line} className="text-muted-foreground">
-                  {line}
-                </p>
+        {groups.length > 0 && (
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="mb-1 text-sm font-medium">Member of</legend>
+            <div className="grid max-h-36 gap-x-4 gap-y-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+              {groups.map((g) => (
+                <label key={g.name} className="flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={form.memberOf.includes(g.name)}
+                    onChange={(e) => toggleGroup(g.name, e.target.checked)}
+                  />
+                  <span className="truncate">{g.name}</span>
+                </label>
               ))}
             </div>
-          )}
+          </fieldset>
+        )}
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!ready}>
-              <BusyLabel busy={running} working="Working…">
-                {role ? "Save" : "Create role"}
-              </BusyLabel>
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        {problem && (
+          <p role="alert" className="text-xs font-medium text-destructive">
+            {problem}
+          </p>
+        )}
+        {!problem && preview.isError && (
+          <p role="alert" className="text-xs font-medium text-destructive">
+            {errorMessage(preview.error)}
+          </p>
+        )}
+        {!problem && preview.data && (
+          <pre
+            aria-label="SQL"
+            className="max-h-40 overflow-auto rounded-md border bg-muted/30 p-3 text-xs leading-relaxed whitespace-pre-wrap select-text"
+          >
+            <SqlText code={preview.data.sql} />
+          </pre>
+        )}
+
+        {error !== null && (
+          <div role="alert" className="text-xs">
+            <p className="font-medium text-destructive">{errorMessage(error)}</p>
+            {errorDetails(error).map((line) => (
+              <p key={line} className="text-muted-foreground">
+                {line}
+              </p>
+            ))}
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!ready}>
+            <BusyLabel busy={running} working="Working…">
+              {role ? "Save" : "Create role"}
+            </BusyLabel>
+          </Button>
+        </DialogFooter>
+      </form>
+    </Sheet>
   );
 }
