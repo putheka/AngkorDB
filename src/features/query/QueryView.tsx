@@ -17,7 +17,8 @@ import {
   useQueryViews,
   type PinnedResult,
 } from "@/features/query/queryViews";
-import { pickTab } from "@/features/query/resultTabs";
+import { tellApart } from "@/features/query/resultNames";
+import { pickTab, resultsOf, resultTitles } from "@/features/query/resultTabs";
 import { ResultsPane } from "@/features/query/ResultsPane";
 import { SqlEditor, type RunMode, type SqlEditorHandle } from "@/features/query/SqlEditor";
 import { dropRun, finishMarks, NO_MARKS, startMarks } from "@/features/query/statementMarks";
@@ -316,11 +317,12 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     const run = view.lastRun;
     const statement = run?.result.statements[index];
     if (!run || statement?.outcome.kind !== "rows") return;
-    const number =
-      Math.max(0, ...view.pinned.map((p) => Number(p.title.replace(/\D/g, "")) || 0)) + 1;
+    const { statements } = run.result;
+    const at = resultsOf(statements).findIndex((r) => r.index === index);
+    const title = resultTitles(run.sql, statements)[at] ?? "Result";
     const kept: PinnedResult = {
       id: nextRunId(),
-      title: `Pinned ${number}`,
+      title: tellApart([...view.pinned.map((p) => p.title), title]).at(-1) ?? title,
       outcome: statement.outcome,
       durationMs: statement.durationMs,
       sql: run.sql.slice(statement.range.start, statement.range.end),
@@ -332,6 +334,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     const gone = view.resultTab.kind === "pinned" && view.resultTab.id === id;
     update({
       pinned,
+      ...(view.beside === id ? { beside: null } : {}),
       ...(gone ? { resultTab: pickTab(view.lastRun?.result.statements ?? []) } : {}),
     });
   };
@@ -459,6 +462,20 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
                 onTab={(resultTab) => update({ resultTab })}
                 onPin={pin}
                 onUnpin={unpin}
+                beside={view.beside}
+                onBeside={(beside) => {
+                  // Beside itself there is nothing to compare: the last result comes to the front.
+                  const { resultTab } = view;
+                  const same = resultTab.kind === "pinned" && resultTab.id === beside;
+                  const front =
+                    resultTab.kind === "result" || (resultTab.kind === "pinned" && !same);
+                  update({
+                    beside,
+                    ...(beside === null || front
+                      ? {}
+                      : { resultTab: pickTab(view.lastRun?.result.statements ?? []) }),
+                  });
+                }}
                 onExport={setExportSql}
                 onClosePlan={() =>
                   update({

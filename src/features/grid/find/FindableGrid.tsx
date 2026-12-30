@@ -137,6 +137,9 @@ export function FindableGrid({
   );
 
   const show = () => {
+    // Two can stand side by side: the one with the focus looks, else the last one opened.
+    const focused = document.activeElement?.closest("[data-findable]");
+    if (focused && focused !== box.current) return false;
     setOpen(true);
     input.current?.focus();
     input.current?.select();
@@ -155,7 +158,7 @@ export function FindableGrid({
   const filterName = matched && !matched.written ? columns[matched.column]?.name : undefined;
 
   return (
-    <div ref={box} className="flex h-full min-h-0 flex-col">
+    <div ref={box} data-findable className="flex h-full min-h-0 flex-col">
       {open && (
         <FindBar
           input={input}

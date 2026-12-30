@@ -1,4 +1,4 @@
-import { DownloadIcon, PinIcon, XIcon } from "lucide-react";
+import { Columns2Icon, DownloadIcon, PinIcon, XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { Notice, SortSpec, StatementOutcome, StatementResult } from "@/bindings";
@@ -7,7 +7,13 @@ import { EMPTY_LAYOUT } from "@/features/grid/columns";
 import { FindableGrid } from "@/features/grid/find/FindableGrid";
 import { PlanView } from "@/features/query/plan/PlanView";
 import type { LastRun, PinnedResult, PlanRun } from "@/features/query/queryViews";
-import { messageCount, resultsOf, sameTab, type ResultTab } from "@/features/query/resultTabs";
+import {
+  messageCount,
+  resultsOf,
+  resultTitles,
+  sameTab,
+  type ResultTab,
+} from "@/features/query/resultTabs";
 import { sortRows } from "@/features/query/sortRows";
 import { summarize } from "@/features/query/summarize";
 import { formatDuration } from "@/lib/format";
@@ -31,6 +37,9 @@ interface ResultsPaneProps {
   /** Keep the rows of statement `index` of the last run. */
   onPin: (index: number) => void;
   onUnpin: (id: number) => void;
+  /** The pinned result that stands beside the one in front, to compare them. */
+  beside: number | null;
+  onBeside: (id: number | null) => void;
   /** Export what a statement returned: the text of that statement. */
   onExport?: (sql: string) => void;
   onClosePlan: () => void;
@@ -41,7 +50,8 @@ interface ResultsPaneProps {
 }
 
 /**
- * What the last run returned. One tab per statement that returned rows (`Result 1`, `Result 2`),
+ * What the last run returned. One tab per statement that returned rows, named by what
+ * it reads (`users`, `orders by month`),
  * a `Messages` tab with every statement's outcome, timing and notices, and the results that were
  * pinned from earlier runs.
  */
@@ -56,6 +66,8 @@ export function ResultsPane(props: ResultsPaneProps) {
     onTab,
     onPin,
     onUnpin,
+    beside,
+    onBeside,
     onExport,
     onClosePlan,
     onGoToError,
@@ -91,6 +103,7 @@ export function ResultsPane(props: ResultsPaneProps) {
 
   const statements = run?.result.statements ?? [];
   const results = resultsOf(statements);
+  const titles = run ? resultTitles(run.sql, statements) : [];
   const messages = messageCount(statements);
 
   let body;
@@ -125,6 +138,10 @@ export function ResultsPane(props: ResultsPaneProps) {
     body = run ? <Messages run={run} onGoToError={onGoToError} /> : null;
   }
 
+  // Only rows are compared with rows, and not with themselves.
+  const rowsInFront = tab.kind === "result" || (tab.kind === "pinned" && tab.id !== beside);
+  const compared = rowsInFront ? pinned.find((p) => p.id === beside) : undefined;
+
   return (
     <div className={cn("flex h-full min-h-0 flex-col", running && "opacity-60")}>
       <div
@@ -132,15 +149,17 @@ export function ResultsPane(props: ResultsPaneProps) {
         aria-label="Results"
         className="flex h-11 shrink-0 [scrollbar-width:none] items-center gap-1 overflow-x-auto border-b px-1.5"
       >
-        {results.map((result) => (
+        {results.map((result, i) => (
           <TabButton
             key={`result:${result.index}`}
             selected={sameTab(tab, { kind: "result", index: result.index })}
             onClick={() => onTab({ kind: "result", index: result.index })}
+            title={sqlOf(run, result.index)}
           >
-            Result {result.number}
+            <span className="max-w-52 truncate">{titles[i]}</span>
             <Pill>
-              {number.format(result.rows)} {result.rows === 1 ? "row" : "rows"}
+              {number.format(result.rows)} {result.rows === 1 ? "row" : "rows"},{" "}
+              {formatDuration(statements[result.index]?.durationMs ?? 0)}
             </Pill>
           </TabButton>
         ))}
@@ -172,16 +191,44 @@ export function ResultsPane(props: ResultsPaneProps) {
             onClick={() => onTab({ kind: "pinned", id: kept.id })}
             onClose={() => onUnpin(kept.id)}
             title={kept.sql}
+            extra={{
+              label: beside === kept.id ? "Close the comparison" : "Show beside the result",
+              pressed: beside === kept.id,
+              onClick: () => onBeside(beside === kept.id ? null : kept.id),
+            }}
           >
             <PinIcon className="mr-1 size-3 shrink-0" />
-            {kept.title}
+            <span className="max-w-52 truncate">{kept.title}</span>
           </TabButton>
         ))}
       </div>
-      {body}
+      {compared ? (
+        <div className="flex min-h-0 flex-1 divide-x">
+          <div className="flex min-w-0 flex-1 flex-col">{body}</div>
+          <section
+            aria-label={`Pinned: ${compared.title}`}
+            className="flex min-w-0 flex-1 flex-col"
+          >
+            <RowsResult
+              key={`beside:${compared.id}`}
+              name={compared.title}
+              outcome={compared.outcome}
+              time={formatDuration(compared.durationMs)}
+            />
+          </section>
+        </div>
+      ) : (
+        body
+      )}
     </div>
   );
 }
+
+/** The text of statement `index` of a run, for the tooltip of its tab. */
+const sqlOf = (run: LastRun | null, index: number): string => {
+  const range = run?.result.statements[index]?.range;
+  return run && range ? run.sql.slice(range.start, range.end).trim() : "";
+};
 
 function Pill({ children }: { children: React.ReactNode }) {
   return (
@@ -198,6 +245,7 @@ function TabButton({
   onClose,
   closeLabel = "Unpin result",
   title,
+  extra,
   children,
 }: {
   selected: boolean;
@@ -206,6 +254,8 @@ function TabButton({
   onClose?: () => void;
   closeLabel?: string;
   title?: string;
+  /** One more button in the tab. */
+  extra?: { label: string; pressed: boolean; onClick: () => void };
   children: React.ReactNode;
 }) {
   return (
@@ -228,6 +278,21 @@ function TabButton({
       >
         {children}
       </button>
+      {extra && (
+        <button
+          type="button"
+          aria-label={extra.label}
+          title={extra.label}
+          aria-pressed={extra.pressed}
+          onClick={extra.onClick}
+          className={cn(
+            "mr-0.5 rounded p-0.5 hover:bg-accent hover:opacity-100",
+            extra.pressed ? "bg-accent" : "opacity-60",
+          )}
+        >
+          <Columns2Icon className="size-3" />
+        </button>
+      )}
       {onClose && (
         <button
           type="button"
@@ -345,11 +410,14 @@ function NoticeLine({ notice }: { notice: Notice }) {
 }
 
 function RowsResult({
+  name,
   outcome,
   time,
   onPin,
   onExport,
 }: {
+  /** Said in the foot line, where two results stand side by side. */
+  name?: string;
   outcome: RowsOutcome;
   time: string;
   onPin?: () => void;
@@ -383,7 +451,14 @@ function RowsResult({
       </div>
       <footer className="flex h-9 shrink-0 items-center gap-3 border-t pr-2 pl-3.5 text-xs text-muted-foreground tabular-nums">
         <span className="flex shrink-0 items-center gap-2">
-          <span aria-hidden className="size-1.5 rounded-full bg-success-solid" />
+          {name === undefined ? (
+            <span aria-hidden className="size-1.5 rounded-full bg-success-solid" />
+          ) : (
+            <>
+              <PinIcon aria-hidden className="size-3" />
+              <span className="max-w-40 truncate text-foreground">{name}</span>
+            </>
+          )}
           {number.format(outcome.rows.length)} {outcome.rows.length === 1 ? "row" : "rows"} · {time}
         </span>
         {outcome.truncated && (

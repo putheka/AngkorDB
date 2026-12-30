@@ -1,4 +1,5 @@
 import type { StatementResult } from "../../bindings.ts";
+import { resultName, tellApart } from "./resultNames.ts";
 
 /** Which result is shown under the editor. */
 export type ResultTab =
@@ -17,18 +18,25 @@ export const sameTab = (a: ResultTab, b: ResultTab): boolean =>
     (a.kind === "result" && b.kind === "result" && a.index === b.index) ||
     (a.kind === "pinned" && b.kind === "pinned" && a.id === b.id));
 
-/** The statements of a run that returned rows, with the number their tab shows ("Result 2"). */
+/** The statements of a run that returned rows. */
 export function resultsOf(
   statements: readonly StatementResult[],
-): { index: number; number: number; rows: number }[] {
-  const found: { index: number; number: number; rows: number }[] = [];
+): { index: number; rows: number }[] {
+  const found: { index: number; rows: number }[] = [];
   statements.forEach((s, index) => {
-    if (s.outcome.kind === "rows") {
-      found.push({ index, number: found.length + 1, rows: s.outcome.rows.length });
-    }
+    if (s.outcome.kind === "rows") found.push({ index, rows: s.outcome.rows.length });
   });
   return found;
 }
+
+/** What the tabs of a run's results are called, in the order of `resultsOf`. */
+export const resultTitles = (sql: string, statements: readonly StatementResult[]): string[] =>
+  tellApart(
+    resultsOf(statements).map(({ index }) => {
+      const range = statements[index]?.range ?? { start: 0, end: 0 };
+      return resultName(sql, range, statements[index - 1]?.range.end);
+    }),
+  );
 
 /**
  * What to show after a run: the failure (in Messages) if the script stopped on one, else the last

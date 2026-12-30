@@ -22,7 +22,7 @@ export interface LastRun {
 /** The rows of a result that were kept from an earlier run. */
 export interface PinnedResult {
   id: number;
-  /** "Pinned 1": the tab's name. */
+  /** The name its tab had, told apart from the other pinned ones. */
   title: string;
   outcome: Extract<StatementOutcome, { kind: "rows" }>;
   durationMs: number;
@@ -58,6 +58,8 @@ export interface QueryView {
   plan: PlanRun | null;
   /** Results kept across runs. */
   pinned: PinnedResult[];
+  /** The pinned result that stands beside the one in front. */
+  beside: number | null;
   /** Results below the editor, or to its right. */
   layout: "below" | "right";
   /** Width of the editor in pixels when the results are to its right. */
@@ -83,6 +85,7 @@ export const DEFAULT_QUERY_VIEW: QueryView = {
   resultTab: pickTab([]),
   plan: null,
   pinned: [],
+  beside: null,
   layout: "below",
   editorWidth: 560,
   historyOpen: false,

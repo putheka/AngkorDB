@@ -45,7 +45,7 @@ export type CompletionContext =
     }
   | { kind: "none" };
 
-interface Token {
+export interface Token {
   type: "word" | "quoted" | "dot" | "comma" | "open" | "close" | "semi" | "other";
   /** A word lower-cased, a quoted name without its quotes and doubled quotes. */
   value: string;
