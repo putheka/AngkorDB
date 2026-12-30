@@ -404,6 +404,54 @@ html.translucent-sidebar [data-canvas] {
   animation: loading-still 0s 300ms forwards;
 }
 
+/*
+ * Menus and popovers (ANG-230) grow a little from what opened them: Radix says where that is.
+ * What a key opens or closes does so at once (`data-input`, see inputMode.ts).
+ *
+ * Opening is a transition: as an animation it would play again, on a menu that is already open,
+ * when the pointer is used after a key. Closing has to be an animation, as Radix waits for one.
+ */
+@utility grows-from-opener {
+  --closes-to: 0.97;
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  &[data-state="closed"] {
+    animation: closes 100ms var(--ease-out) forwards;
+  }
+  /* The next tooltip while one is open. */
+  &[data-state="instant-open"] {
+    transition-duration: 0s;
+  }
+  [data-input="keys"] & {
+    transition-duration: 0s;
+    animation-duration: 0s;
+  }
+  [data-motion="less"] & {
+    --closes-to: 1;
+  }
+}
+/* Right-click menus are there at once, like the ones of macOS, and only fade out. */
+@utility only-fades-out {
+  --closes-to: 1;
+  &[data-state="closed"] {
+    animation: closes 100ms var(--ease-out) forwards;
+  }
+  [data-input="keys"] & {
+    animation-duration: 0s;
+  }
+}
+@keyframes closes {
+  to {
+    opacity: 0;
+    transform: scale(var(--closes-to));
+  }
+}
+
 /* Messages (ANG-228): quicker than Sonner's own 400 ms, and with less motion they only fade. */
 [data-sonner-toaster] {
   font-family: inherit;

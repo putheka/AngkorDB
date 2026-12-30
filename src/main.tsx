@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "@/app/App";
 import { SettingsEntry } from "@/app/SettingsEntry";
 import { followConnectionsAcrossWindows } from "@/features/connections/useConnections";
+import { startInputMode } from "@/lib/inputMode";
 import { syncSettingsAcrossWindows } from "@/lib/syncSettings";
 import { startAppearance } from "@/lib/theme";
 import "@/styles/globals.css";
@@ -16,6 +17,7 @@ async function start() {
   }
 
   startAppearance();
+  startInputMode();
   // A change made in the settings window (or the app) reaches the other window at once.
   syncSettingsAcrossWindows();
   followConnectionsAcrossWindows();
