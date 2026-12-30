@@ -4,6 +4,7 @@ import * as React from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { slides } from "@/components/ui/sheetSlide";
 import { cn } from "@/lib/utils";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
@@ -93,9 +94,10 @@ function Sheet({
           }}
         />
         <DialogPrimitive.Content
+          ref={slides}
           data-slot="sheet-content"
           className={cn(
-            "fixed top-11 right-2 bottom-8 z-50 flex w-[calc(100%-1rem)] flex-col overflow-hidden rounded-xl border bg-popover text-sm text-popover-foreground shadow-2xl duration-200 ease-out outline-none data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-right-8",
+            "fixed top-11 right-2 bottom-8 z-50 flex w-[calc(100%-1rem)] flex-col overflow-hidden rounded-xl border bg-popover text-sm text-popover-foreground shadow-2xl outline-none",
             wide ? "max-w-[45rem]" : "max-w-[30rem]",
           )}
           onCloseAutoFocus={(e) => {
