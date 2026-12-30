@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import type { DbObject } from "@/bindings";
 import {
   Command,
-  CommandDialog,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -21,6 +20,7 @@ import {
   resolveRecents,
   type Match,
 } from "@/features/palette/items";
+import { PaletteFrame } from "@/features/palette/PaletteFrame";
 import { openObject } from "@/features/palette/openObject";
 import {
   mergeHits,
@@ -76,26 +76,15 @@ const SIGNS: { sign: string; scope: Scope; label: string }[] = [
  */
 export function CommandPalette({ connectionId }: { connectionId: string }) {
   const scope = usePaletteStore((s) => s.scope);
-  const close = usePaletteStore((s) => s.close);
-
-  return (
-    <CommandDialog
-      open={scope !== null}
-      onOpenChange={(open) => !open && close()}
-      title="Search"
-      description="Search tables, open tabs, saved queries, notebooks, commands, databases and connections."
-      className="sm:max-w-xl"
-    >
-      {/* Mounted only while open, so each opening starts with an empty search. */}
-      {scope && <PaletteBody scope={scope} connectionId={connectionId} />}
-    </CommandDialog>
-  );
+  // Mounted only while open: each opening starts with an empty search, and closing is at once.
+  return scope && <PaletteBody scope={scope} connectionId={connectionId} />;
 }
 
 function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: string }) {
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const setScope = usePaletteStore((s) => s.open);
+  const close = usePaletteStore((s) => s.close);
 
   const type = (text: string) => {
     const next = readScope(scope, text);
@@ -107,71 +96,81 @@ function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: stri
   const results = { connectionId, query, onError: setError };
 
   return (
-    // Made anew for another scope: the first result is the chosen one again.
-    <Command key={scope} shouldFilter={false} loop>
-      <CommandInput
-        value={query}
-        onValueChange={type}
-        onKeyDown={(e) => {
-          if (e.key !== "Backspace" || query !== "" || scope === "all") return;
-          e.preventDefault();
-          setScope("all");
-        }}
-        placeholder={placeholder}
-        autoFocus
-        before={
-          chip && (
-            <button
-              type="button"
-              aria-label={`Search everything, not only ${chip.toLowerCase()}`}
-              onClick={() => setScope("all")}
-              className="flex h-5 items-center gap-1 rounded bg-primary/20 pr-1 pl-1.5 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {chip}
-              <XIcon aria-hidden className="size-3" />
-            </button>
-          )
-        }
-      />
-      <CommandList className="max-h-96">
-        {(scope === "all" || scope === "tables") && <RowJumpResults {...results} />}
-        {scope === "tables" ? (
-          <ObjectResults connectionId={connectionId} query={query} />
-        ) : scope === "databases" ? (
-          <DatabaseResults {...results} />
-        ) : scope === "columns" ? (
-          <ColumnResults connectionId={connectionId} query={query} />
-        ) : (
-          <EverythingResults {...results} only={scope === "commands" ? "command" : null} />
-        )}
-      </CommandList>
-      {error && (
-        <p role="alert" className="border-t px-3 py-2 text-xs text-destructive">
-          {error}
-        </p>
-      )}
-      <div className="flex items-center gap-3 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
-        <span>↑↓ move</span>
-        <span>↵ open</span>
-        <span>esc close</span>
-        {scope === "all" ? (
-          <span className="ml-auto flex items-center gap-1">
-            {SIGNS.map(({ sign, scope: narrower, label }) => (
+    <PaletteFrame
+      onClose={close}
+      // The first Escape empties the box, the next one closes.
+      onEscape={() => {
+        if (query === "") return false;
+        type("");
+        return true;
+      }}
+    >
+      {/* Made anew for another scope: the first result is the chosen one again. */}
+      <Command key={scope} shouldFilter={false} loop>
+        <CommandInput
+          value={query}
+          onValueChange={type}
+          onKeyDown={(e) => {
+            if (e.key !== "Backspace" || query !== "" || scope === "all") return;
+            e.preventDefault();
+            setScope("all");
+          }}
+          placeholder={placeholder}
+          autoFocus
+          before={
+            chip && (
               <button
-                key={sign}
                 type="button"
-                onClick={() => setScope(narrower)}
-                className="rounded px-1 outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={`Search everything, not only ${chip.toLowerCase()}`}
+                onClick={() => setScope("all")}
+                className="flex h-5 items-center gap-1 rounded bg-primary/20 pr-1 pl-1.5 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className="font-mono text-foreground">{sign}</span> {label}
+                {chip}
+                <XIcon aria-hidden className="size-3" />
               </button>
-            ))}
-          </span>
-        ) : (
-          query === "" && <span className="ml-auto">⌫ search everything</span>
+            )
+          }
+        />
+        <CommandList className="max-h-[min(24rem,calc(100vh-8rem))]">
+          {(scope === "all" || scope === "tables") && <RowJumpResults {...results} />}
+          {scope === "tables" ? (
+            <ObjectResults connectionId={connectionId} query={query} />
+          ) : scope === "databases" ? (
+            <DatabaseResults {...results} />
+          ) : scope === "columns" ? (
+            <ColumnResults connectionId={connectionId} query={query} />
+          ) : (
+            <EverythingResults {...results} only={scope === "commands" ? "command" : null} />
+          )}
+        </CommandList>
+        {error && (
+          <p role="alert" className="border-t px-3 py-2 text-xs text-destructive">
+            {error}
+          </p>
         )}
-      </div>
-    </Command>
+        <div className="flex items-center gap-3 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+          <span>↑↓ move</span>
+          <span>↵ open</span>
+          <span>esc {query === "" ? "close" : "clear"}</span>
+          {scope === "all" ? (
+            <span className="ml-auto flex items-center gap-1">
+              {SIGNS.map(({ sign, scope: narrower, label }) => (
+                <button
+                  key={sign}
+                  type="button"
+                  onClick={() => setScope(narrower)}
+                  className="rounded px-1 outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="font-mono text-foreground">{sign}</span> {label}
+                </button>
+              ))}
+            </span>
+          ) : (
+            query === "" && <span className="ml-auto">⌫ search everything</span>
+          )}
+        </div>
+      </Command>
+    </PaletteFrame>
   );
 }
 

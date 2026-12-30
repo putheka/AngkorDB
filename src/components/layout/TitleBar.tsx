@@ -60,6 +60,8 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
           <HistoryArrows />
           <button
             type="button"
+            // The search opens on top of this field (PaletteFrame).
+            data-search-field
             onClick={() => usePaletteStore.getState().open("all")}
             className="flex h-7 w-full items-center gap-2 rounded-lg border bg-background px-2.5 text-left text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
           >
