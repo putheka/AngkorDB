@@ -48,6 +48,7 @@ export function PendingChip({
   return (
     <div
       role="status"
+      data-area="bar"
       className="flex min-w-0 items-center gap-1 rounded-md bg-warning-solid/15 py-0.5 pr-0.5 pl-2"
     >
       <PencilIcon className="size-3 shrink-0 text-warning" />

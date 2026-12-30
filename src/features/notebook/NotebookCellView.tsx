@@ -192,7 +192,7 @@ export function NotebookCellView({
           onBlur={() => actions.activate(null)}
           onKeyDown={(e) => e.key === "Escape" && actions.activate(null)}
           aria-label="Text of the cell, in Markdown"
-          className="w-full resize-y rounded-md border bg-background p-2 font-mono text-[13px] outline-none"
+          className="w-full resize-y rounded-md border bg-background p-2 font-mono text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
       ) : (
         <button

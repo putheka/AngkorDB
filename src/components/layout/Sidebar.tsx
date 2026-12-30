@@ -28,6 +28,7 @@ export function Sidebar() {
     >
       <aside
         aria-label="Explorer"
+        data-area="sidebar"
         className="flex min-w-0 flex-1 flex-col panel text-sidebar-foreground"
       >
         <Explorer />

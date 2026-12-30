@@ -73,6 +73,7 @@ export function PendingBar({ edit, apply }: { edit: DiagramEdit; apply: DiagramA
   if (count === 0 && edit.notice === null) return null;
   return (
     <div
+      data-area="bar"
       className={cn(
         "flex w-max max-w-[min(34rem,100%)] flex-wrap items-center gap-2 rounded-md border bg-background px-2.5 py-1.5 text-xs shadow-md",
       )}

@@ -1,5 +1,12 @@
 import { PlusIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState, type PointerEvent, type WheelEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type WheelEvent,
+  type KeyboardEvent,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -99,11 +106,30 @@ export function TabBar() {
     }
   };
 
+  // One stop for the Tab key; from there the arrows change tabs and Delete closes one.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const { tabs: current, activeId: front, activate } = useTabsStore.getState();
+    const at = current.findIndex((t) => t.id === front);
+    const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: current.length - 1 }[e.key];
+    if (next !== undefined) {
+      const tab = current[next];
+      if (tab) activate(tab.id);
+    } else if ((e.key === "Delete" || e.key === "Backspace") && front) void closeTab(front);
+    else return;
+    e.preventDefault();
+    requestAnimationFrame(() =>
+      barRef.current?.querySelector<HTMLElement>("[aria-selected=true]")?.focus(),
+    );
+  };
+
   return (
     <nav className="flex h-11 shrink-0 items-center gap-1 border-b px-1.5 text-[13px]">
       <div
         ref={barRef}
         role="tablist"
+        aria-label="Open tabs"
+        onKeyDown={onKeyDown}
         onWheel={onWheel}
         className="flex min-w-0 [scrollbar-width:none] items-center gap-1 overflow-x-auto"
       >
@@ -177,6 +203,7 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
           role="tab"
           data-tab-id={tab.id}
           aria-selected={active}
+          tabIndex={active ? 0 : -1}
           title={
             tab.kind === "table"
               ? `${tab.schema}.${tab.name}`
@@ -193,7 +220,7 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
             if (e.button === 1) void closeTab(tab.id); // middle click
           }}
           className={cn(
-            "group flex h-8 max-w-56 shrink-0 cursor-default items-center gap-2 rounded-lg border pr-1.5 pl-2.5 select-none",
+            "group flex h-8 max-w-56 shrink-0 cursor-default items-center gap-2 rounded-lg border pr-1.5 pl-2.5 select-none focus-visible:-outline-offset-2",
             active
               ? "bg-card font-medium text-foreground"
               : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground active:bg-muted",
@@ -216,6 +243,8 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
           <span className={cn("truncate", tab.preview && "italic")}>{title}</span>
           <button
             type="button"
+            // The strip is one stop: Delete or ⌘W closes the tab in front.
+            tabIndex={-1}
             aria-label={`Close ${title}`}
             onClick={() => void closeTab(tab.id)}
             className="relative rounded p-0.5 opacity-60 hover:bg-accent hover:opacity-100"

@@ -15,7 +15,8 @@ export const rowClass = ({
     front
       ? "bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-full before:bg-primary"
       : "hover:bg-muted/70 active:bg-muted",
-    cursor && "in-focus-within:ring-1 in-focus-within:ring-ring/70 in-focus-within:ring-inset",
+    cursor &&
+      "group-focus-within/explorer:ring-2 group-focus-within/explorer:ring-ring group-focus-within/explorer:ring-inset",
     className,
   );
 

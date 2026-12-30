@@ -18,6 +18,7 @@ import { useBrowserStore } from "@/stores/browser";
 import { useImportDialog } from "@/stores/importDialog";
 import { useUpdates } from "@/stores/updates";
 import { useWelcome } from "@/stores/welcome";
+import { useFocusAreas } from "@/features/focus/useFocusAreas";
 import { useNativeMenu } from "@/features/shortcuts/nativeMenu";
 import { FileDropZone } from "@/features/import/FileDropZone";
 import { useDockOpen } from "@/features/workspace/useDockOpen";
@@ -90,6 +91,7 @@ export function AppShell() {
   useWorkspacePersistence();
 
   useShortcutDispatcher();
+  useFocusAreas();
   useShortcut("app.find", () => usePaletteStore.getState().toggle("tables"), {
     enabled: connected,
   });
@@ -182,20 +184,24 @@ export function AppShell() {
         )}
         {connected ? (
           <RightSlotContext value={rightSlot}>
-            <main className="flex min-w-0 flex-1 flex-col">
+            <main data-area="content" className="flex min-w-0 flex-1 flex-col">
               {/* The top of the first card; the front tab's view draws the rest of it. */}
               <div className="shrink-0 overflow-hidden rounded-t-xl border border-b-0 bg-background">
                 <TabBar />
                 <TabToolbar />
               </div>
-              <Suspense
-                fallback={<div className="min-h-0 flex-1 panel rounded-t-none border-t-0" />}
-              >
-                <ConnectedView />
-              </Suspense>
+              {/* Outside of the loading state, so it is there while a view loads. */}
+              <div data-area-main className="contents">
+                <Suspense
+                  fallback={<div className="min-h-0 flex-1 panel rounded-t-none border-t-0" />}
+                >
+                  <ConnectedView />
+                </Suspense>
+              </div>
             </main>
             <div
               ref={setRightSlot}
+              data-area="details"
               className={cn(
                 "flex min-h-0 shrink-0 empty:hidden",
                 narrow && "absolute inset-y-0 right-2 z-10 max-w-[85vw] shadow-2xl",
@@ -203,7 +209,7 @@ export function AppShell() {
             />
           </RightSlotContext>
         ) : (
-          <main className="min-w-0 flex-1 panel">
+          <main data-area="content" className="min-w-0 flex-1 panel">
             <WelcomeScreen />
           </main>
         )}

@@ -39,6 +39,7 @@ import {
   GroupLine,
   SchemaLine,
 } from "@/features/explorer/rows";
+import { lineStartingWith } from "@/features/focus/order";
 import { useTableViews } from "@/features/grid/tableViews";
 import { openSavedQuery } from "@/features/query/history/openSavedQuery";
 import { openSearch } from "@/features/search/searchTabs";
@@ -91,6 +92,17 @@ function openState(row: ExplorerRow): boolean | undefined {
   if (row.type === "connection" || row.type === "schema") return row.expanded;
   return undefined;
 }
+
+/** The name a line starts with, for the letters typed to jump to it. */
+function nameOf(row: ExplorerRow): string | null {
+  if (row.type === "environment" || row.type === "group") return row.label;
+  if (row.type === "connection") return row.connection.name;
+  if (row.type === "object") return row.object.name;
+  return row.type === "note" ? null : row.name;
+}
+
+/** Letters typed within this time make one word. */
+const WORD_MS = 700;
 
 /**
  * One tree for everything: every saved connection by environment and, under the one in front, its
@@ -294,6 +306,43 @@ export function Explorer() {
     scrollRef.current?.scrollTo({ top: 0 });
   };
 
+  const goToLine = (index: number) => {
+    const row = rows[index];
+    if (!row) return;
+    setCursorKey(row.key);
+    virtualizer.scrollToIndex(index);
+  };
+
+  /** The menu of a line, for people without a right button to press. */
+  const openMenu = () => {
+    const line = document.getElementById(`explorer-${cursorIndex}`)?.firstElementChild;
+    if (!line) return;
+    const { left, bottom } = line.getBoundingClientRect();
+    line.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: left + 24,
+        clientY: bottom,
+      }),
+    );
+  };
+
+  const typed = useRef({ text: "", at: 0 });
+  /** Keys that only the tree takes: in the filter they are text. */
+  const onTreeKey = (e: KeyboardEvent): boolean => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    if (e.key === "Home") goToLine(0);
+    else if (e.key === "End") goToLine(rows.length - 1);
+    else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) openMenu();
+    else if (e.key.length === 1 && e.key !== " ") {
+      const late = e.timeStamp - typed.current.at > WORD_MS;
+      typed.current = { text: (late ? "" : typed.current.text) + e.key, at: e.timeStamp };
+      goToLine(lineStartingWith(rows.map(nameOf), cursorIndex, typed.current.text));
+    } else return false;
+    return true;
+  };
+
   const onNavKey = (e: KeyboardEvent) => {
     const row = rows[cursorIndex];
     const inField = e.target === inputRef.current;
@@ -305,7 +354,7 @@ export function Explorer() {
       changeQuery("");
     } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && row && !inField) {
       stepSideways(row, e.key === "ArrowRight");
-    } else return;
+    } else if (inField || !onTreeKey(e)) return;
     e.preventDefault();
   };
 
@@ -498,7 +547,7 @@ export function Explorer() {
   };
 
   return (
-    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col">
+    <div ref={rootRef} className="group/explorer flex min-h-0 flex-1 flex-col">
       <div className="flex h-11 shrink-0 items-center gap-0.5 pr-2 pl-3.5">
         <h2 className="text-sm font-semibold">Explorer</h2>
         <span className="ml-2 rounded-full border bg-muted/50 px-1.5 text-[10.5px] leading-4 text-muted-foreground tabular-nums">
@@ -643,8 +692,15 @@ export function Explorer() {
         role="tree"
         aria-label="Connections and database objects"
         aria-activedescendant={cursorIndex === -1 ? undefined : `explorer-${cursorIndex}`}
+        data-area-start
         tabIndex={0}
         onKeyDown={onNavKey}
+        // There is always a line to see: the table in front, or the first one.
+        onFocus={(e) => {
+          if (cursorIndex !== -1 || e.target !== e.currentTarget) return;
+          const front = rows.findIndex(isFrontTab);
+          goToLine(front === -1 ? 0 : front);
+        }}
         className="min-h-0 flex-1 overflow-y-auto pb-2 outline-none"
       >
         <div style={{ height: virtualizer.getTotalSize() }} className="relative w-full">

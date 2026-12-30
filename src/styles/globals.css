@@ -233,6 +233,11 @@ html.translucent-sidebar [data-canvas] {
   html {
     @apply font-sans;
   }
+  /* Whatever has the keyboard shows it, also the plain buttons without a style of their own. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
   /* Plain buttons answer the press too; `<Button>` has its own. */
   button:not([data-slot]):active:not(:disabled) {
     opacity: 0.7;

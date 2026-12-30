@@ -83,6 +83,22 @@ export const COMMANDS: readonly CommandDef[] = [
     keys: ["Cmd+Digit0"],
   },
   {
+    id: "app.nextArea",
+    title: "Go to the next area: explorer, content, unsaved changes, details",
+    group: "General",
+    scope: "app",
+    keys: ["F6"],
+    hidden: true,
+  },
+  {
+    id: "app.previousArea",
+    title: "Go to the previous area",
+    group: "General",
+    scope: "app",
+    keys: ["Shift+F6"],
+    hidden: true,
+  },
+  {
     id: "app.settings",
     title: "Settings",
     group: "General",
