@@ -47,6 +47,7 @@ import { ColorDot } from "@/features/connections/ColorDot";
 import { ENVIRONMENTS, suggestEnvironment } from "@/features/connections/environment";
 import { HostKeyDetails } from "@/features/connections/HostKeyDialog";
 import { hostKeyStop, type HostKeyStop } from "@/features/connections/hostKey";
+import { TestResult } from "@/features/connections/TestResult";
 import { useGeneral } from "@/stores/general";
 import { useSaveConnection } from "@/features/connections/useConnections";
 import { errorDetails, errorMessage } from "@/lib/errors";
@@ -797,68 +798,74 @@ function ConnectionFormBody({ connection, groups, onClose }: ConnectionDialogPro
         )}
       </div>
 
-      <div aria-live="polite" className="min-h-5 text-sm">
-        {test.isPending && (
-          <p className="flex items-center gap-2 text-muted-foreground">
-            <Loader2Icon className="size-4 animate-spin" /> Testing…
-          </p>
-        )}
-        {test.isSuccess && (
-          <p className="flex items-center gap-2 text-success">
-            <CheckIcon className="size-4" />
-            Connected · PostgreSQL {test.data.serverVersion} · {test.data.latencyMs} ms
-          </p>
-        )}
-        {sshTest.isPending && (
-          <p className="flex items-center gap-2 text-muted-foreground">
-            <Loader2Icon className="size-4 animate-spin" /> Testing SSH…
-          </p>
-        )}
-        {sshTest.isSuccess && (
-          <div className="flex flex-col gap-1">
-            <p className="flex items-center gap-2 text-success">
-              <CheckIcon className="size-4" />
-              SSH login works · host key {sshTest.data.fingerprint || "known"}
+      {/* Stays in view while the fields scroll, with the answer to Test and Save. */}
+      <DialogFooter className="sticky -bottom-4 bg-muted sm:flex-col">
+        <div aria-live="polite" className="max-h-56 overflow-y-auto text-sm empty:hidden">
+          {test.isPending && (
+            <p className="flex items-center gap-2 text-muted-foreground">
+              <Loader2Icon className="size-4 animate-spin" /> Testing…
             </p>
-            {sshTest.data.reachesDatabase ? (
-              <p className="pl-6 text-xs text-muted-foreground">
-                The SSH server can reach {form.host}:{form.port}.
-              </p>
+          )}
+          {test.isSuccess &&
+            // A new SSH host key is not a failure yet: it asks to be trusted.
+            (hostKeyStop(test.data.failure?.error)?.kind === "unknown" ? (
+              <TestFailure
+                error={test.data.failure?.error}
+                busy={trusting}
+                onTrust={(stop) => void trustAndRetry(stop, "connection")}
+              />
             ) : (
-              <p className="flex items-start gap-2 pl-0.5 text-xs text-warning">
-                <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
-                {sshTest.data.databaseProblem ?? "The SSH server can't reach the database."}
+              <TestResult test={test.data} />
+            ))}
+          {sshTest.isPending && (
+            <p className="flex items-center gap-2 text-muted-foreground">
+              <Loader2Icon className="size-4 animate-spin" /> Testing SSH…
+            </p>
+          )}
+          {sshTest.isSuccess && (
+            <div className="flex flex-col gap-1">
+              <p className="flex items-center gap-2 text-success">
+                <CheckIcon className="size-4" />
+                SSH login works · host key {sshTest.data.fingerprint || "known"}
               </p>
-            )}
-          </div>
-        )}
-        <TestFailure
-          error={test.error}
-          busy={trusting}
-          onTrust={(stop) => void trustAndRetry(stop, "connection")}
-        />
-        <TestFailure
-          error={sshTest.error}
-          busy={trusting}
-          onTrust={(stop) => void trustAndRetry(stop, "ssh")}
-        />
-        {trustError !== null && <ErrorNote error={trustError} />}
-        {save.isError && <ErrorNote error={save.error} />}
-      </div>
-
-      {/* Stays in view while the fields scroll. */}
-      <DialogFooter className="sticky -bottom-4 bg-muted sm:justify-end">
-        <Button type="button" variant="ghost" onClick={onClose} disabled={save.isPending}>
-          Cancel
-        </Button>
-        <Button type="button" variant="outline" onClick={handleTest} disabled={busy}>
-          Test
-        </Button>
-        <Button type="submit" disabled={busy}>
-          <BusyLabel busy={save.isPending} working="Saving…">
-            Save
-          </BusyLabel>
-        </Button>
+              {sshTest.data.reachesDatabase ? (
+                <p className="pl-6 text-xs text-muted-foreground">
+                  The SSH server can reach {form.host}:{form.port}.
+                </p>
+              ) : (
+                <p className="flex items-start gap-2 pl-0.5 text-xs text-warning">
+                  <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+                  {sshTest.data.databaseProblem ?? "The SSH server can't reach the database."}
+                </p>
+              )}
+            </div>
+          )}
+          <TestFailure
+            error={test.error}
+            busy={trusting}
+            onTrust={(stop) => void trustAndRetry(stop, "connection")}
+          />
+          <TestFailure
+            error={sshTest.error}
+            busy={trusting}
+            onTrust={(stop) => void trustAndRetry(stop, "ssh")}
+          />
+          {trustError !== null && <ErrorNote error={trustError} />}
+          {save.isError && <ErrorNote error={save.error} />}
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose} disabled={save.isPending}>
+            Cancel
+          </Button>
+          <Button type="button" variant="outline" onClick={handleTest} disabled={busy}>
+            Test
+          </Button>
+          <Button type="submit" disabled={busy}>
+            <BusyLabel busy={save.isPending} working="Saving…">
+              Save
+            </BusyLabel>
+          </Button>
+        </div>
       </DialogFooter>
     </form>
   );

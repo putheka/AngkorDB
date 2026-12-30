@@ -11,6 +11,7 @@ use tokio::sync::Mutex;
 use tokio_postgres::{AsyncMessage, Client, Config};
 use tokio_postgres_rustls::MakeRustlsConnect;
 
+use crate::db::probe::probe;
 use crate::db::ssh::{SshSetup, SshTunnel};
 use crate::db::tls::TlsOptions;
 use crate::db::{config, tls};
@@ -533,7 +534,7 @@ pub struct Extras {
 }
 
 /// Open the SSH tunnel of a connection that has one.
-async fn open_tunnel(
+pub(crate) async fn open_tunnel(
     config: &ConnectionConfig,
     setup: Option<SshSetup>,
 ) -> AppResult<Option<Arc<SshTunnel>>> {
@@ -545,20 +546,16 @@ async fn open_tunnel(
     Ok(Some(Arc::new(tunnel)))
 }
 
-async fn server_version(client: &Client) -> AppResult<String> {
+pub(crate) async fn server_version(client: &Client) -> AppResult<String> {
     let row = client
         .query_one("SELECT current_setting('server_version')", &[])
         .await?;
     Ok(row.get(0))
 }
 
-fn elapsed_ms(since: Instant) -> u32 {
+pub(crate) fn elapsed_ms(since: Instant) -> u32 {
     u32::try_from(since.elapsed().as_millis()).unwrap_or(u32::MAX)
 }
-
-/// Hard limit for a connection test. The driver's own connect timeout only covers the TCP
-/// connect, not TLS or authentication, so a half-open server could otherwise hang the form.
-const TEST_TIMEOUT: Duration = Duration::from_secs(6);
 
 /// Connect once with the given (possibly unsaved) settings and report the server version.
 /// Uses no pool and keeps nothing open afterwards.
@@ -593,34 +590,8 @@ pub async fn test_connection_with(
     password: Option<&str>,
     extras: Extras,
 ) -> AppResult<ConnectionInfo> {
-    let started = Instant::now();
-    let tls = tls::make_tls(&TlsOptions::of(config, extras.ssl_key_passphrase))?;
-    let tunnel = open_tunnel(config, extras.ssh).await?;
-    let pg_config =
-        config::pg_config_via(config, password, tunnel.as_ref().map(|t| t.local_port()));
-
-    let attempt = async {
-        let (client, connection) = pg_config.connect(tls).await?;
-        let driver = tokio::spawn(connection);
-        let version = server_version(&client).await;
-        drop(client);
-        driver.abort();
-        version
-    };
-
-    let server_version = tokio::time::timeout(TEST_TIMEOUT, attempt)
+    probe(config, password, extras)
         .await
-        .map_err(|_| {
-            AppError::Timeout(format!(
-                "no response from {}:{} after {} seconds",
-                config.host,
-                config.port,
-                TEST_TIMEOUT.as_secs()
-            ))
-        })??;
-
-    Ok(ConnectionInfo {
-        server_version,
-        latency_ms: elapsed_ms(started),
-    })
+        .outcome
+        .map_err(|stop| stop.error)
 }

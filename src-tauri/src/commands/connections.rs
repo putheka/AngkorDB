@@ -2,14 +2,16 @@
 
 use tauri::State;
 
+use crate::db::probe::{Probe, explain, probe};
 use crate::db::session::Extras;
 use crate::db::ssh::{self, SshSetup};
 use crate::db::{session, url};
-use crate::error::{AppError, AppResult};
+use crate::error::{AppError, AppErrorPayload, AppResult};
 use crate::models::connection::{
     ConnectionConfig, ConnectionHealth, ConnectionInfo, ParsedConnectionUrl, PasswordChange,
     SshAlias, SshAuth, SshTestResult,
 };
+use crate::models::connection_test::{ConnectionTest, TestFailure};
 use crate::state::AppState;
 
 /// If the SSH tunnel stopped at a host key that can be trusted, remember it for `trust_ssh_host`.
@@ -69,7 +71,8 @@ pub async fn duplicate_connection(
     state.connections().duplicate(&id).await
 }
 
-/// Try to connect with the form values, without saving. Fails after 6 seconds at the latest.
+/// Try to connect with the form values, without saving, one stage at a time. A stage that fails
+/// is part of the answer, with what to do about it; an error means the test could not start.
 #[tauri::command]
 #[specta::specta]
 pub async fn test_connection(
@@ -79,7 +82,7 @@ pub async fn test_connection(
     ssh_secret: Option<PasswordChange>,
     ssl_key_secret: Option<PasswordChange>,
     ssh_jump_secret: Option<PasswordChange>,
-) -> AppResult<ConnectionInfo> {
+) -> AppResult<ConnectionTest> {
     let (config, secrets) = state
         .connections()
         .resolve_for_test_full(
@@ -98,9 +101,26 @@ pub async fn test_connection(
         }),
         ssl_key_passphrase: secrets.ssl_key,
     };
-    session::test_connection_with(&config, secrets.password.as_deref(), extras)
-        .await
-        .map_err(|e| note_host_key(&state, e))
+    let Probe { steps, outcome } = probe(&config, secrets.password.as_deref(), extras).await;
+    let (info, failure) = match outcome {
+        Ok(info) => (Some(info), None),
+        Err(stop) => {
+            let (cause, advice, field) = explain(&stop, &config);
+            let error = AppErrorPayload::from(&note_host_key(&state, stop.error));
+            let failure = TestFailure {
+                cause,
+                advice,
+                field,
+                error,
+            };
+            (None, Some(failure))
+        }
+    };
+    Ok(ConnectionTest {
+        steps,
+        info,
+        failure,
+    })
 }
 
 /// Try the SSH leg of the form alone: log in to the SSH server (checking its host key) and ask it

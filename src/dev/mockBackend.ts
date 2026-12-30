@@ -19,6 +19,7 @@ import type {
   PrivilegeTarget,
   RoleOperation,
   ConnectionInfo,
+  ConnectionTest,
   ParsedConnectionUrl,
   PasswordChange,
   ObjectOperation,
@@ -27,6 +28,8 @@ import type {
   ValueSearchRequest,
   DataCompareRequest,
 } from "@/bindings";
+import { isAppError } from "@/lib/ipc";
+import { mockConnectionTest } from "@/dev/mockConnectionTest";
 
 import { mockCancelBackend, mockListActivity, mockTerminateBackend } from "@/dev/mockActivity";
 import {
@@ -432,7 +435,7 @@ const handlers: Record<string, Handler> = {
     return copy;
   },
 
-  test_connection: async (args): Promise<ConnectionInfo> => {
+  test_connection: async (args): Promise<ConnectionTest> => {
     const { config, password, sshSecret } = args as {
       config: ConnectionConfig;
       password: PasswordChange;
@@ -440,17 +443,20 @@ const handlers: Record<string, Handler> = {
     };
     await sleep(600);
     noteSshSecret(sshSecret);
-    checkSsh(config);
-    checkTls(config);
-    if (config.host.includes("bad")) {
-      throw appError("CONNECTION", "error connecting to server: Connection refused (os error 61)");
+    let thrown: Parameters<typeof mockConnectionTest>[2] = null;
+    for (const [stage, check] of [
+      ["ssh", checkSsh],
+      ["ssl", checkTls],
+    ] as const) {
+      try {
+        check(config);
+      } catch (error) {
+        if (!isAppError(error)) throw error;
+        thrown = { stage, error };
+        break;
+      }
     }
-    if (password.kind === "set" && password.value === "wrong") {
-      throw appError("POSTGRES", `password authentication failed for user "${config.user}"`, {
-        pgCode: "28P01",
-      });
-    }
-    return { serverVersion: "16.4", latencyMs: 12 };
+    return mockConnectionTest(config, password.kind === "set" ? password.value : null, thrown);
   },
 
   test_ssh: async (args): Promise<SshTestResult> => {

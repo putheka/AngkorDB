@@ -224,18 +224,171 @@ fn parse_connection_url_fills_the_form_fields() {
 #[test]
 fn test_connection_reports_an_unreachable_server_without_saving() {
     let ipc = setup();
-    let err = ipc
+    let test = ipc
         .call(
             "test_connection",
             json!({ "config": config("T", "127.0.0.1", 1), "password": { "kind": "keep" } }),
         )
-        .unwrap_err();
-    assert_eq!(err["code"], "CONNECTION");
+        .unwrap();
+    assert_eq!(test["info"], Value::Null);
+    let error = &test["failure"]["error"];
+    assert_eq!(error["code"], "CONNECTION");
     assert!(
-        err["message"].as_str().unwrap().contains("refused"),
-        "{err}"
+        error["message"].as_str().unwrap().contains("refused"),
+        "{test}"
     );
     assert_eq!(ipc.call("list_connections", json!({})).unwrap(), json!([]));
+}
+
+/// What a test says: every stage with how it went, the field to look at, and the advice.
+fn outcome(test: &Value) -> (Vec<(String, String)>, String, String) {
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let steps = test["steps"].as_array().unwrap();
+    (
+        steps
+            .iter()
+            .map(|s| (text(&s["stage"]), text(&s["status"])))
+            .collect(),
+        text(&test["failure"]["field"]),
+        format!(
+            "{} {}",
+            text(&test["failure"]["cause"]),
+            text(&test["failure"]["advice"])
+        ),
+    )
+}
+
+fn stages(steps: &[(&str, &str)]) -> Vec<(String, String)> {
+    steps
+        .iter()
+        .map(|(stage, status)| ((*stage).to_owned(), (*status).to_owned()))
+        .collect()
+}
+
+#[test]
+fn a_test_names_a_host_that_does_not_exist_and_a_closed_port() {
+    let ipc = setup();
+    let test = |form: Value| {
+        ipc.call(
+            "test_connection",
+            json!({ "config": form, "password": { "kind": "set", "value": "s3cret-pass" } }),
+        )
+        .unwrap()
+    };
+
+    // `.invalid` is reserved: no name server ever knows it.
+    let nowhere = test(config("T", "db.invalid", 5432));
+    let (steps, field, said) = outcome(&nowhere);
+    assert_eq!(
+        steps[..2],
+        stages(&[("host", "failed"), ("port", "notRun")])[..],
+        "{nowhere}"
+    );
+    assert_eq!(field, "host");
+    assert!(said.contains("no server called db.invalid"), "{said}");
+
+    // An address has no name to look up, so that stage is not there.
+    let closed = test(config("T", "127.0.0.1", 1));
+    let (steps, field, said) = outcome(&closed);
+    assert_eq!(steps[0], stages(&[("port", "failed")])[0], "{closed}");
+    assert_eq!(field, "port");
+    assert!(said.contains("nothing listens on port 1"), "{said}");
+    assert!(!format!("{nowhere}{closed}").contains("s3cret-pass"));
+}
+
+#[test]
+fn a_test_says_what_does_not_answer_like_postgres() {
+    // Says something else as soon as someone connects.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            use std::io::Write;
+            let _ = (&stream).write_all(b"220 mail.example.com ESMTP\r\n");
+        }
+    });
+    let ipc = setup();
+    let test = ipc
+        .call(
+            "test_connection",
+            json!({ "config": config("T", "127.0.0.1", port), "password": { "kind": "keep" } }),
+        )
+        .unwrap();
+    let (steps, field, said) = outcome(&test);
+    assert_eq!(steps[0], stages(&[("port", "ok")])[0], "{test}");
+    assert_eq!(field, "port");
+    assert!(said.contains("does not answer like PostgreSQL"), "{said}");
+}
+
+#[test]
+fn a_test_tells_a_wrong_password_a_missing_database_and_ssl_apart() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let mut form = config("Dev", "localhost", 54329);
+    form["user"] = json!("angkor");
+    form["database"] = json!("angkordb_dev");
+    form["sslMode"] = json!("disable");
+    let test = |form: &Value, password: &str| {
+        let found = ipc
+            .call(
+                "test_connection",
+                json!({ "config": form, "password": { "kind": "set", "value": password } }),
+            )
+            .unwrap();
+        assert!(!found.to_string().contains("s3cret-pass"), "{found}");
+        found
+    };
+
+    // SSL is off, so it is not a stage.
+    let password = test(&form, "s3cret-pass");
+    assert_eq!(
+        outcome(&password).0,
+        stages(&[
+            ("host", "ok"),
+            ("port", "ok"),
+            ("signIn", "failed"),
+            ("database", "notRun")
+        ])
+    );
+    assert_eq!(outcome(&password).1, "password");
+    assert_eq!(password["failure"]["error"]["pgCode"], "28P01");
+
+    let mut elsewhere = form.clone();
+    elsewhere["database"] = json!("nope");
+    let database = test(&elsewhere, "angkor");
+    let (steps, field, said) = outcome(&database);
+    assert_eq!(
+        steps[2..],
+        stages(&[("signIn", "ok"), ("database", "failed")])[..]
+    );
+    assert_eq!(field, "database");
+    assert!(said.contains("no database called nope"), "{said}");
+
+    // The dev database has no certificate.
+    let mut encrypted = form.clone();
+    encrypted["sslMode"] = json!("require");
+    let ssl = test(&encrypted, "s3cret-pass");
+    let (steps, field, said) = outcome(&ssl);
+    assert_eq!(
+        steps[2..],
+        stages(&[
+            ("ssl", "failed"),
+            ("signIn", "notRun"),
+            ("database", "notRun")
+        ])[..],
+        "{ssl}"
+    );
+    assert_eq!(field, "ssl");
+    assert!(said.contains("does not offer SSL"), "{said}");
+
+    // Prefer goes on without it, and says so.
+    form["sslMode"] = json!("prefer");
+    let plain = test(&form, "angkor");
+    assert_eq!(plain["failure"], Value::Null);
+    assert_eq!(plain["steps"][2]["note"], "not encrypted");
+    assert!(outcome(&plain).0.iter().all(|(_, status)| status == "ok"));
 }
 
 /// The dev database, or `None` (test skipped) when it isn't running and isn't required.
@@ -269,19 +422,20 @@ fn test_connect_and_disconnect_against_the_dev_database() {
             json!({ "config": form, "password": { "kind": "set", "value": "angkor" } }),
         )
         .unwrap();
-    assert!(tested["serverVersion"].as_str().unwrap().starts_with("16"));
-    assert!(tested["latencyMs"].is_u64());
+    let info = &tested["info"];
+    assert!(info["serverVersion"].as_str().unwrap().starts_with("16"));
+    assert!(info["latencyMs"].is_u64());
     assert_eq!(ipc.call("list_connections", json!({})).unwrap(), json!([]));
 
     // Wrong password: a Postgres error with its SQLSTATE.
-    let err = ipc
+    let refused = ipc
         .call(
             "test_connection",
             json!({ "config": form, "password": { "kind": "set", "value": "wrong" } }),
         )
-        .unwrap_err();
-    assert_eq!(err["code"], "POSTGRES");
-    assert_eq!(err["pgCode"], "28P01");
+        .unwrap();
+    assert_eq!(refused["failure"]["error"]["code"], "POSTGRES");
+    assert_eq!(refused["failure"]["error"]["pgCode"], "28P01");
 
     // Save with the password, then open the saved connection: the Keychain-side lookup works.
     let saved = ipc
@@ -307,7 +461,7 @@ fn test_connect_and_disconnect_against_the_dev_database() {
             json!({ "config": saved, "password": { "kind": "keep" } }),
         )
         .unwrap();
-    assert!(again["serverVersion"].is_string());
+    assert!(again["info"]["serverVersion"].is_string());
 }
 
 #[test]
@@ -2558,8 +2712,9 @@ fn an_ssh_tunnel_through_ipc_asks_about_the_host_key_then_connects() {
             "test_connection",
             json!({ "config": saved, "password": { "kind": "keep" }, "sshSecret": null }),
         )
-        .unwrap_err();
-    assert_eq!(test["code"], "SSH_HOST_UNKNOWN");
+        .unwrap();
+    assert_eq!(test["failure"]["error"]["code"], "SSH_HOST_UNKNOWN");
+    assert_eq!(outcome(&test).0[0], stages(&[("ssh", "failed")])[0]);
     let ssh_only = ipc
         .call("test_ssh", json!({ "config": saved, "sshSecret": null }))
         .unwrap_err();
@@ -2585,7 +2740,13 @@ fn an_ssh_tunnel_through_ipc_asks_about_the_host_key_then_connects() {
             json!({ "config": saved, "password": { "kind": "keep" }, "sshSecret": null }),
         )
         .unwrap();
-    assert!(tested["serverVersion"].as_str().unwrap().starts_with("16"));
+    assert!(
+        tested["info"]["serverVersion"]
+            .as_str()
+            .unwrap()
+            .starts_with("16")
+    );
+    assert_eq!(outcome(&tested).0[0], stages(&[("ssh", "ok")])[0]);
 
     ipc.call("connect_connection", json!({ "id": id })).unwrap();
     let schemas = ipc
@@ -2664,7 +2825,19 @@ fn certificate_files_and_the_key_passphrase_through_ipc() {
                     "sslKeySecret": null }),
         )
         .unwrap();
-    assert!(tested["serverVersion"].as_str().unwrap().starts_with("16"));
+    assert!(
+        tested["info"]["serverVersion"]
+            .as_str()
+            .unwrap()
+            .starts_with("16")
+    );
+    assert!(
+        tested["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["note"].as_str().is_some_and(|n| n.starts_with("TLSv1")))
+    );
     // A passphrase typed in the form wins over the saved one.
     let wrong = ipc
         .call(
@@ -2672,7 +2845,9 @@ fn certificate_files_and_the_key_passphrase_through_ipc() {
             json!({ "config": saved, "password": { "kind": "keep" }, "sshSecret": null,
                     "sslKeySecret": { "kind": "set", "value": "nope" } }),
         )
-        .unwrap_err();
+        .unwrap();
+    assert_eq!(outcome(&wrong).1, "ssl");
+    let wrong = &wrong["failure"]["error"];
     assert_eq!(wrong["code"], "VALIDATION");
     assert!(
         wrong["message"]

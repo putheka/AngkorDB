@@ -77,8 +77,11 @@ export const commands = {
 	/**  Delete a connection and its saved password; closes it first if it is open. */
 	deleteConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_connection", { id }, options),
 	duplicateConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionConfig>("duplicate_connection", { id }, options),
-	/**  Try to connect with the form values, without saving. Fails after 6 seconds at the latest. */
-	testConnection: (config: ConnectionConfig, password: PasswordChange, sshSecret: PasswordChange | null, sslKeySecret: PasswordChange | null, sshJumpSecret: PasswordChange | null, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionInfo>("test_connection", { config, password, sshSecret, sslKeySecret, sshJumpSecret }, options),
+	/**
+	 *  Try to connect with the form values, without saving, one stage at a time. A stage that fails
+	 *  is part of the answer, with what to do about it; an error means the test could not start.
+	 */
+	testConnection: (config: ConnectionConfig, password: PasswordChange, sshSecret: PasswordChange | null, sslKeySecret: PasswordChange | null, sshJumpSecret: PasswordChange | null, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionTest>("test_connection", { config, password, sshSecret, sslKeySecret, sshJumpSecret }, options),
 	/**
 	 *  Try the SSH leg of the form alone: log in to the SSH server (checking its host key) and ask it
 	 *  to open the database's host and port. Nothing is saved.
@@ -733,6 +736,13 @@ export type ConnectionInfo = {
 	serverVersion: string,
 	/**  Time to connect and run the first query. */
 	latencyMs: number,
+};
+
+export type ConnectionTest = {
+	steps: TestStep[],
+	/**  When every stage worked. */
+	info: ConnectionInfo | null,
+	failure: TestFailure | null,
 };
 
 export type ConstraintInfo = {
@@ -2011,6 +2021,10 @@ export type StatementResult = {
 	notices: Notice[],
 };
 
+export type StepStatus = "ok" | "failed" | 
+/**  An earlier stage failed first. */
+"notRun";
+
 export type StructureApplyResult = {
 	/**  How many statements ran. */
 	statements: number,
@@ -2173,6 +2187,41 @@ export type TableStructure = {
 	 *  functions that triggers, defaults and checks call. Empty when there is nothing.
 	 */
 	prerequisites: string,
+};
+
+export type TestFailure = {
+	/**  What went wrong, in one sentence. */
+	cause: string,
+	/**  One thing to try. */
+	advice: string,
+	field: TestField | null,
+	/**  The error as it came. It never holds a password or key: none of them is put in a message. */
+	error: AppError,
+};
+
+/**  The field of the form to look at. */
+export type TestField = "host" | "port" | "user" | "password" | "database" | "ssl" | "sshHost" | "sshUser" | "sshSecret" | "sshKey" | "jumpHost";
+
+/**  The stages of connecting, in order. Only those that apply to the settings are listed. */
+export type TestStage = 
+/**  Look up the host's address. Not for an IP address, nor behind an SSH server. */
+"host" | 
+/**  Log in to the SSH server. */
+"ssh" | 
+/**  Open the database's port (as seen from the SSH server, when there is one). */
+"port" | 
+/**  Encrypt the connection. */
+"ssl" | 
+/**  User and password. */
+"signIn" | 
+/**  Open the database. */
+"database";
+
+export type TestStep = {
+	stage: TestStage,
+	status: StepStatus,
+	/**  What was found: `TLSv1.3`, `not encrypted`. */
+	note: string | null,
 };
 
 /**

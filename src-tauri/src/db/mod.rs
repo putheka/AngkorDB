@@ -13,6 +13,7 @@
 //! - `rows`   — page, sort, filter and count the rows of a table
 //! - `script` — split SQL text into statements
 //! - `objects` — create, rename, truncate and drop a table or view
+//! - `probe` — try a connection stage by stage, and explain what stopped it
 //! - `query`  — run a script on a tab's own connection
 //! - `structure` — columns, indexes, constraints, triggers and the DDL of one table
 //! - `session` — one open connection: metadata pool + dedicated client per query tab
@@ -36,6 +37,7 @@ pub mod import_sniff;
 pub mod introspect;
 pub mod objects;
 pub mod privileges;
+pub mod probe;
 pub mod query;
 pub mod roles;
 pub mod rows;

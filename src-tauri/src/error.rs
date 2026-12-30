@@ -21,6 +21,10 @@ pub enum AppError {
     #[error(transparent)]
     Postgres(#[from] tokio_postgres::Error),
 
+    /// The server could not be reached: no such host, port closed, no route.
+    #[error("error connecting to server: {0}")]
+    Unreachable(std::io::Error),
+
     #[error("connection pool error: {0}")]
     Pool(String),
 
@@ -79,7 +83,7 @@ impl AppError {
             Self::NotConnected(_) => "NOT_CONNECTED",
             Self::NotFound(_) => "NOT_FOUND",
             Self::Postgres(e) if e.as_db_error().is_some() => "POSTGRES",
-            Self::Postgres(_) => "CONNECTION",
+            Self::Postgres(_) | Self::Unreachable(_) => "CONNECTION",
             Self::Pool(_) => "POOL",
             Self::Timeout(_) => "TIMEOUT",
             Self::Tls(_) => "TLS",
@@ -213,7 +217,7 @@ pub type AppResult<T> = Result<T, AppError>;
 
 /// What went wrong in a TLS handshake, in words that say what to do. Looks through the causes of
 /// the driver's error for the rustls one (it sits inside an `io::Error`).
-fn tls_explanation(error: &tokio_postgres::Error) -> Option<String> {
+pub(crate) fn tls_explanation(error: &tokio_postgres::Error) -> Option<String> {
     let mut next: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(error);
     while let Some(cause) = next {
         if let Some(tls) = cause.downcast_ref::<rustls::Error>() {

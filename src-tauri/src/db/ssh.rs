@@ -600,6 +600,13 @@ impl SshTunnel {
         self.local_port
     }
 
+    /// Ask the SSH server to open `host:port`, to know that it can. Nothing is sent.
+    pub async fn reach(&self, host: &str, port: u16) -> AppResult<()> {
+        let channel = self.link.channel(host, port).await?;
+        let _ = channel.close().await;
+        Ok(())
+    }
+
     /// Cut the SSH connection, as a network drop would. The next database connection opens it
     /// again. For tests.
     #[doc(hidden)]
