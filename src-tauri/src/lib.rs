@@ -70,6 +70,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::connections::trust_ssh_host,
             commands::connections::resolve_ssh_alias,
             commands::connections::parse_connection_url,
+            commands::connections::find_local_servers,
             commands::connections::connect_connection,
             commands::connections::disconnect_connection,
             commands::connections::connection_health,

@@ -185,6 +185,15 @@ pub struct ConnectionInfo {
     pub latency_ms: u32,
 }
 
+/// A PostgreSQL server found on this computer.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalServer {
+    pub port: u16,
+    /// Who to sign in as, most likely: the person at the computer.
+    pub user: String,
+}
+
 /// Fields extracted from a `postgres://` URL, used to fill the connection form.
 #[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

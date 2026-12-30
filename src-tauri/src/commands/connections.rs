@@ -5,11 +5,11 @@ use tauri::State;
 use crate::db::probe::{Probe, explain, probe};
 use crate::db::session::Extras;
 use crate::db::ssh::{self, SshSetup};
-use crate::db::{session, url};
+use crate::db::{connection_text, local_servers, session};
 use crate::error::{AppError, AppErrorPayload, AppResult};
 use crate::models::connection::{
-    ConnectionConfig, ConnectionHealth, ConnectionInfo, ParsedConnectionUrl, PasswordChange,
-    SshAlias, SshAuth, SshTestResult,
+    ConnectionConfig, ConnectionHealth, ConnectionInfo, LocalServer, ParsedConnectionUrl,
+    PasswordChange, SshAlias, SshAuth, SshTestResult,
 };
 use crate::models::connection_test::{ConnectionTest, TestFailure};
 use crate::state::AppState;
@@ -205,11 +205,31 @@ pub async fn trust_ssh_host(state: State<'_, AppState>, fingerprint: String) -> 
     ssh::trust(&problem, state.known_hosts())
 }
 
-/// Fill the connection form from a `postgres://` URL.
+/// Who is signed in to this computer: the user name `psql` takes when none is given.
+fn os_user() -> String {
+    std::env::var("USER").unwrap_or_default()
+}
+
+/// PostgreSQL servers that answer on the usual ports of this computer.
+#[tauri::command]
+#[specta::specta]
+pub async fn find_local_servers() -> AppResult<Vec<LocalServer>> {
+    let ports = local_servers::find(local_servers::USUAL_PORTS).await;
+    let user = os_user();
+    Ok(ports
+        .into_iter()
+        .map(|port| LocalServer {
+            port,
+            user: user.clone(),
+        })
+        .collect())
+}
+
+/// Fill the connection form from a `postgres://` URL, a `psql` command or a line of an env file.
 #[tauri::command]
 #[specta::specta]
 pub async fn parse_connection_url(url: String) -> AppResult<ParsedConnectionUrl> {
-    url::parse_connection_url(&url)
+    connection_text::parse_connection_text(&url, &os_user())
 }
 
 /// Open a saved connection (replaces an already open session of the same connection).

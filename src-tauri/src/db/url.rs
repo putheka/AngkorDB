@@ -6,7 +6,7 @@ use url::{Host, Url};
 use crate::error::{AppError, AppResult};
 use crate::models::connection::{ParsedConnectionUrl, SslMode};
 
-const DEFAULT_PORT: u16 = 5432;
+pub const DEFAULT_PORT: u16 = 5432;
 
 fn invalid(message: impl Into<String>) -> AppError {
     AppError::Validation(message.into())
@@ -19,7 +19,7 @@ fn decode(raw: &str, what: &str) -> AppResult<String> {
         .map_err(|_| invalid(format!("The {what} in the URL is not valid UTF-8")))
 }
 
-fn parse_ssl_mode(value: &str) -> AppResult<SslMode> {
+pub fn parse_ssl_mode(value: &str) -> AppResult<SslMode> {
     match value {
         "disable" => Ok(SslMode::Disable),
         // libpq's `allow` tries plain first; `prefer` is the closest mode we offer.
@@ -30,6 +30,15 @@ fn parse_ssl_mode(value: &str) -> AppResult<SslMode> {
         other => Err(invalid(format!(
             "Unsupported sslmode '{other}' (use disable, prefer, require, verify-ca or verify-full)"
         ))),
+    }
+}
+
+/// What a connection is called until it gets a name of its own.
+pub fn display_name(database: &str, host: &str) -> String {
+    if database.is_empty() {
+        host.to_owned()
+    } else {
+        format!("{database} @ {host}")
     }
 }
 
@@ -72,14 +81,8 @@ pub fn parse_connection_url(input: &str) -> AppResult<ParsedConnectionUrl> {
         }
     }
 
-    let name = if database.is_empty() {
-        host.clone()
-    } else {
-        format!("{database} @ {host}")
-    };
-
     Ok(ParsedConnectionUrl {
-        name,
+        name: display_name(&database, &host),
         host,
         port: url.port().unwrap_or(DEFAULT_PORT),
         user,

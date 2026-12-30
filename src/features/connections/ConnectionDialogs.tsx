@@ -24,7 +24,7 @@ const ConnectionDialog = lazyNamed(
 /** Create, edit and delete a saved connection, and trust a new SSH host: over any screen. */
 export function ConnectionDialogs() {
   const { data: connections = [] } = useConnections();
-  const { dialog, deleting, done, setProblem } = useWelcome();
+  const { dialog, start, deleting, done, setProblem } = useWelcome();
   const remove = useDeleteConnection();
   const groups = [...new Set(connections.flatMap((c) => (c.group ? [c.group] : [])))].sort();
 
@@ -35,6 +35,7 @@ export function ConnectionDialogs() {
         {dialog !== null && (
           <ConnectionDialog
             connection={dialog === "new" ? null : dialog}
+            start={start}
             groups={groups}
             onClose={done}
           />

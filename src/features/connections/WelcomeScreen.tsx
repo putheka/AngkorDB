@@ -1,4 +1,4 @@
-import { DatabaseIcon, DownloadIcon, PlusIcon, SearchIcon, UploadIcon, XIcon } from "lucide-react";
+import { DownloadIcon, PlusIcon, SearchIcon, UploadIcon, XIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import type { ConnectionConfig } from "@/bindings";
@@ -11,6 +11,7 @@ import {
   sectionsOf,
 } from "@/features/connections/connectionList";
 import { ConnectionRow } from "@/features/connections/ConnectionRow";
+import { FirstLaunch } from "@/features/connections/first/FirstLaunch";
 import { useConnections, useDuplicateConnection } from "@/features/connections/useConnections";
 import { ReopenSetting } from "@/features/workspace/ReopenSetting";
 import { errorMessage } from "@/lib/errors";
@@ -33,6 +34,8 @@ export function WelcomeScreen() {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [fileDialog, setFileDialog] = useState<"import" | "export" | null>(null);
+
+  const [starting, setStarting] = useState(false);
 
   const openedAt = useLastOpened((s) => s.openedAt);
   const sections = useMemo(
@@ -99,6 +102,22 @@ export function WelcomeScreen() {
     });
   }
 
+  // Nothing saved yet: only the ways to get started.
+  if (starting || (!isLoading && loadError === null && connections.length === 0)) {
+    return (
+      <>
+        <FirstLaunch onImport={() => setFileDialog("import")} onBusy={setStarting} />
+        {fileDialog && (
+          <ConnectionFileDialog
+            mode={fileDialog}
+            connections={connections}
+            onClose={() => setFileDialog(null)}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-4 px-6 pt-10 pb-6">
       <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
@@ -153,15 +172,7 @@ export function WelcomeScreen() {
       )}
 
       <div ref={list} className="min-h-0 flex-1 overflow-y-auto p-0.5">
-        {isLoading ? null : connections.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-            <DatabaseIcon className="size-10" />
-            <p className="text-sm">No connections yet.</p>
-            <Button variant="outline" onClick={() => requestNewConnection()}>
-              Add your first connection
-            </Button>
-          </div>
-        ) : sections.length === 0 ? (
+        {isLoading || connections.length === 0 ? null : sections.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
             No connections match “{search.trim()}”.
           </p>

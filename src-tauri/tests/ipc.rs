@@ -215,10 +215,34 @@ fn parse_connection_url_fills_the_form_fields() {
         })
     );
 
+    // A psql command and a line of an env file work as well.
+    for text in [
+        "PGPASSWORD=p@ss psql -h db.example.com -p 6543 -U alice shop",
+        "DATABASE_URL=\"postgres://alice:p%40ss@db.example.com:6543/shop\"",
+    ] {
+        let parsed = ipc
+            .call("parse_connection_url", json!({ "url": text }))
+            .unwrap();
+        assert_eq!(parsed["name"], "shop @ db.example.com");
+        assert_eq!(parsed["password"], "p@ss");
+        assert_eq!(parsed["port"], 6543);
+    }
+
     let err = ipc
         .call("parse_connection_url", json!({ "url": "mysql://x@y/z" }))
         .unwrap_err();
     assert_eq!(err["code"], "VALIDATION");
+}
+
+#[test]
+fn local_servers_are_listed_by_port() {
+    let ipc = setup();
+    let found = ipc.call("find_local_servers", json!({})).unwrap();
+    // Which ones there are depends on the computer.
+    for server in found.as_array().unwrap() {
+        assert!((5432..=5439).contains(&server["port"].as_u64().unwrap()));
+        assert!(server["user"].is_string());
+    }
 }
 
 #[test]

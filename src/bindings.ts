@@ -98,8 +98,10 @@ export const commands = {
 	 *  to fill the SSH section from. `None` when the file doesn't mention it.
 	 */
 	resolveSshAlias: (host: string, options?: InvokeOptions) => __TAURI_INVOKE<SshAlias | null>("resolve_ssh_alias", { host }, options),
-	/**  Fill the connection form from a `postgres://` URL. */
+	/**  Fill the connection form from a `postgres://` URL, a `psql` command or a line of an env file. */
 	parseConnectionUrl: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<ParsedConnectionUrl>("parse_connection_url", { url }, options),
+	/**  PostgreSQL servers that answer on the usual ports of this computer. */
+	findLocalServers: (options?: InvokeOptions) => __TAURI_INVOKE<LocalServer[]>("find_local_servers", undefined, options),
 	/**  Open a saved connection (replaces an already open session of the same connection). */
 	connectConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionInfo>("connect_connection", { id }, options),
 	disconnectConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("disconnect_connection", { id }, options),
@@ -1347,6 +1349,13 @@ export type LimitedCount = {
 	count: number,
 	/**  There are more rows than `count`. */
 	capped: boolean,
+};
+
+/**  A PostgreSQL server found on this computer. */
+export type LocalServer = {
+	port: number,
+	/**  Who to sign in as, most likely: the person at the computer. */
+	user: string,
 };
 
 /**  What the page says about one menu item: its keys and whether it can be chosen now. */

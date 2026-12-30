@@ -152,7 +152,10 @@ export function colorPatch(form: ConnectionForm, color: ColorTag): Partial<Conne
 }
 
 /** Text that looks like a connection URL, e.g. pasted from a dashboard. */
-export const CONNECTION_URL_PATTERN = /^\s*postgres(ql)?:\/\//i;
+/** A URL, a `psql` command or the line of an env file. What is in it is for Rust to say. */
+export const looksLikeConnection = (text: string): boolean =>
+  /^\s*(?:(?:export\s+)?[a-z_]\w*\s*=\s*["'`]?)?postgres(?:ql)?:\/\//i.test(text) ||
+  /^\s*(?:\$\s+)?(?:[a-z_]\w*=\S*\s+)*(?:\/\S*\/)?psql(?:\s|$)/i.test(text);
 
 export function formFromConnection(connection: ConnectionConfig): ConnectionForm {
   return {

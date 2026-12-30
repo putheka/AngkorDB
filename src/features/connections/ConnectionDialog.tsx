@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Loader2Icon } from "lucide-react";
 import { useRef, useState, type ClipboardEvent, type FormEvent } from "react";
 
-import type { ConnectionConfig } from "@/bindings";
+import type { ConnectionConfig, ParsedConnectionUrl } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,7 +31,6 @@ import { SshFields } from "@/features/connections/dialog/SshFields";
 import { SslFields } from "@/features/connections/dialog/SslFields";
 import {
   applyParsedUrl,
-  CONNECTION_URL_PATTERN,
   emptyForm,
   formFromConnection,
   formToConfig,
@@ -39,6 +38,7 @@ import {
   formToPasswordChange,
   formToSshSecretChange,
   formToSslKeySecretChange,
+  looksLikeConnection,
   validateForm,
   type ConnectionForm,
 } from "@/features/connections/form";
@@ -52,13 +52,15 @@ import { useGeneral } from "@/stores/general";
 interface ConnectionDialogProps {
   /** The connection to edit, or null to create one. */
   connection: ConnectionConfig | null;
+  /** What a new connection starts with, when something was read already. */
+  start?: ParsedConnectionUrl | null;
   /** Group names already in use, offered as suggestions. */
   groups: string[];
   onClose: () => void;
 }
 
 /** Mount this only while it should be visible: the form state resets each time it opens. */
-export function ConnectionDialog({ connection, groups, onClose }: ConnectionDialogProps) {
+export function ConnectionDialog({ connection, start, groups, onClose }: ConnectionDialogProps) {
   return (
     <Dialog
       open
@@ -67,18 +69,23 @@ export function ConnectionDialog({ connection, groups, onClose }: ConnectionDial
       }}
     >
       <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-xl">
-        <ConnectionFormBody connection={connection} groups={groups} onClose={onClose} />
+        <ConnectionFormBody
+          connection={connection}
+          start={start}
+          groups={groups}
+          onClose={onClose}
+        />
       </DialogContent>
     </Dialog>
   );
 }
 
-function ConnectionFormBody({ connection, groups, onClose }: ConnectionDialogProps) {
-  const [form, setForm] = useState<ConnectionForm>(() =>
-    connection
-      ? formFromConnection(connection)
-      : { ...emptyForm, safeMode: useGeneral.getState().defaultSafeMode },
-  );
+function ConnectionFormBody({ connection, start, groups, onClose }: ConnectionDialogProps) {
+  const [form, setForm] = useState<ConnectionForm>(() => {
+    if (connection) return formFromConnection(connection);
+    const blank = { ...emptyForm, safeMode: useGeneral.getState().defaultSafeMode };
+    return start ? applyParsedUrl(blank, start) : blank;
+  });
   const [open, setOpen] = useState<Part[]>(() => openAtFirst(form));
   const usualSafeMode = useGeneral((g) => g.defaultSafeMode);
   const element = useRef<HTMLFormElement>(null);
@@ -136,10 +143,10 @@ function ConnectionFormBody({ connection, groups, onClose }: ConnectionDialogPro
     }
   }
 
-  /** Pasting a postgres:// URL anywhere in the form fills the whole form. */
+  /** Pasting a URL, a psql command or a DATABASE_URL line anywhere in the form fills the whole form. */
   function handlePaste(event: ClipboardEvent<HTMLFormElement>) {
     const text = event.clipboardData.getData("text");
-    if (CONNECTION_URL_PATTERN.test(text)) {
+    if (looksLikeConnection(text)) {
       event.preventDefault();
       void importUrl(text);
     }

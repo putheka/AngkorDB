@@ -214,6 +214,17 @@ function noteSshSecret(change: PasswordChange | null | undefined) {
   sshSecretValue = change?.kind === "set" ? change.value : null;
 }
 
+/** Enough of the other two formats to try them: Rust reads all of them (`connection_text.rs`). */
+function urlIn(text: string): string {
+  const env = /=\s*["']?(postgres(?:ql)?:[^\s"']+)/.exec(text)?.[1];
+  if (env) return env;
+  if (!/(^|\s)psql(\s|$)/.test(text)) return text;
+  const option = (letter: string) => new RegExp(`-${letter}\\s*(\\S+)`).exec(text)?.[1];
+  const password = /PGPASSWORD=(\S+)/.exec(text)?.[1];
+  const user = `${option("U") ?? "angkor"}${password ? `:${password}` : ""}`;
+  return `postgres://${user}@${option("h") ?? "localhost"}:${option("p") ?? 5432}/${option("d") ?? ""}`;
+}
+
 function parseUrl(text: string): ParsedConnectionUrl {
   let url: URL;
   try {
@@ -562,7 +573,8 @@ const handlers: Record<string, Handler> = {
     return null;
   },
 
-  parse_connection_url: (args) => parseUrl(String(args["url"])),
+  parse_connection_url: (args) => parseUrl(urlIn(String(args["url"]))),
+  find_local_servers: () => [{ port: 5432, user: "angkor" }],
 
   connect_connection: async (args): Promise<ConnectionInfo> => {
     await sleep(500);
