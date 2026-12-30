@@ -56,6 +56,7 @@ import { MONO_FONT, useChipColors, useGridTheme, type ChipColors } from "@/featu
 import { chipTone, isStatusColumn, type ChipTone } from "@/features/grid/chips";
 import {
   drawBoolean,
+  drawChanged,
   drawDateTime,
   drawFound,
   drawItems,
@@ -64,6 +65,7 @@ import {
 import { CellFilters } from "@/features/grid/CellFilters";
 import { columnFacts, typeKind, usesMono } from "@/features/grid/columnHeader";
 import { arrayPreview, relativeTime, splitDateTime } from "@/features/grid/pretty";
+import { createFader } from "@/features/grid/fader";
 import { temporalKind } from "@/features/grid/temporal";
 import type { LinkedNames } from "@/features/grid/linked/useLinkedNames";
 import { drawColumnHeader } from "@/features/grid/headerDraw";
@@ -219,6 +221,8 @@ export interface DataGridProps {
   onFocused?: () => void;
   /** A cell to select and scroll to; a new object asks again. `keepFocus`: the keys stay where they are. */
   goTo?: { target: RowTarget; column: string; keepFocus?: boolean } | null;
+  /** Cells of the page that just changed, as `row * columns.length + column`; a new object marks again. */
+  changed?: { cells: ReadonlySet<number> } | null;
   /** What Find found: the text in lower case, and its cells as `row * columns.length + column`. */
   marks?: { needle: string; cells: ReadonlySet<number> } | null;
   /** Columns that are (part of) a foreign key get an arrow; following it opens the referenced rows. */
@@ -330,6 +334,7 @@ export function DataGrid({
   onFocused,
   goTo = null,
   marks = null,
+  changed = null,
   foreignKeys,
   columnInfo,
   filteredColumns,
@@ -688,13 +693,40 @@ export function DataGrid({
     },
     [newCount, deleted, total, hovered, hoverFill],
   );
+  // The cells that just changed keep a fill for a moment. Only they are drawn again, frame by
+  // frame, and scrolling ends it: then the eye is somewhere else.
+  const [fader] = useState(createFader);
+  const changedAt = useRef<{ cell: [number, number] }[]>([]);
+  useEffect(() => {
+    changedAt.current = [...(changed?.cells ?? [])].flatMap((at) => {
+      const col = visible.findIndex((v) => v.index === at % columns.length);
+      return col === -1 ? [] : [{ cell: [col, newCount + Math.floor(at / columns.length)] }];
+    });
+  }, [changed, visible, columns.length, newCount]);
+  useEffect(() => {
+    if (!changed) return;
+    fader.start(() => grid.current?.updateCells(changedAt.current));
+    return fader.stop;
+  }, [changed, fader]);
   const fkColumns = foreignKeys?.columns;
   const drawCell = useMemo<DrawCellCallback | undefined>(() => {
-    if (deleted.size === 0 && !fkColumns?.size && rawValues && problems.size === 0 && !marks)
+    if (
+      deleted.size === 0 &&
+      !fkColumns?.size &&
+      rawValues &&
+      problems.size === 0 &&
+      !marks &&
+      !changed
+    )
       return undefined;
     return ({ ctx, cell, theme: cellTheme, rect, row, col }, drawContent) => {
       const column = visible[col]?.column.name;
       const gone = row >= newCount && deleted.has(row - newCount);
+      const strength = fader.strength();
+      const at = (row - newCount) * columns.length + (visible[col]?.index ?? -1);
+      if (strength > 0 && row >= newCount && changed?.cells.has(at)) {
+        drawChanged(ctx, rect, chipColors.success.line, strength);
+      }
       if (problems.size > 0 && column !== undefined && !gone) {
         const created = newRows[row];
         const target: RowTarget = created
@@ -803,6 +835,8 @@ export function DataGrid({
     chipColors,
     rawValues,
     marks,
+    changed,
+    fader,
     names,
     columns.length,
   ]);
@@ -1330,6 +1364,7 @@ export function DataGrid({
             onCellClicked={onCellClicked}
             onKeyDown={onKeyDown}
             onVisibleRegionChanged={(range) => {
+              if (top.current !== range.y) fader.stop();
               top.current = range.y;
               keep();
               hideTip();

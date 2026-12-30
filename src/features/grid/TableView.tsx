@@ -62,6 +62,7 @@ import { useRowFocus } from "@/features/grid/rowFocus";
 import { useTableView } from "@/features/grid/tableViews";
 import { notify } from "@/lib/notify";
 import { useWelcome } from "@/stores/welcome";
+import { useChangedCells } from "@/features/grid/useChangedCells";
 import { useRowCount, useTableColumns, useTableRows } from "@/features/grid/useTableData";
 import { blockingError, errorDetails, errorMessage } from "@/lib/errors";
 import { useShortcut } from "@/features/shortcuts/registry";
@@ -161,6 +162,12 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   const commit = useCommitChanges(connectionId, tab, () => setPreviewOpen(false));
   // No edits while writing: the staged copy is dropped when the write is done.
   const writing = commit.isPending;
+  const viewKey = JSON.stringify([view.sort, view.page, view.pageSize, filter.applied]);
+  const changed = useChangedCells(
+    `${connectionId}:${tab.id}:${viewKey}`,
+    rows.isPlaceholderData ? undefined : page,
+    writing,
+  );
   /** A cell of this page as it is now: the staged edit, else what the server sent. */
   const pageValue = useCallback(
     (row: number, name: string): CellValue => {
@@ -572,6 +579,11 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
       <>
         <div className="relative min-h-0 flex-1">
           {rows.isFetching && <LoadingBar />}
+          {changed && (
+            <p role="status" className="sr-only">
+              {changed.cells.size === 1 ? "1 cell changed" : `${changed.cells.size} cells changed`}
+            </p>
+          )}
           {/* The old rows stay until the new ones are here, dimmed if that takes a moment. */}
           <div
             className={cn(
@@ -611,6 +623,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               focusColumn={focusColumn}
               onFocused={clearRowFocus}
               goTo={goTo}
+              changed={changed}
               {...(foreignKeys ? { foreignKeys } : {})}
               {...(described.data ? { columnInfo: described.data.columns } : {})}
               filteredColumns={filteredColumns}

@@ -147,3 +147,18 @@ export function drawFound(
   }
   ctx.restore();
 }
+
+/** A fill that fades: this value is not what it was a moment ago. */
+export function drawChanged(
+  ctx: CanvasRenderingContext2D,
+  rect: Rectangle,
+  color: string,
+  strength: number,
+) {
+  ctx.save();
+  // Softer than the marks of Find: there can be many side by side.
+  ctx.globalAlpha = strength * 0.65;
+  ctx.fillStyle = color;
+  ctx.fillRect(rect.x, rect.y, rect.width, rect.height - 1);
+  ctx.restore();
+}
