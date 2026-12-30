@@ -15,10 +15,34 @@ export interface TableRef {
 export type CompletionContext =
   /** After `alias.` or `schema.table.`: the names that live inside the qualifier. */
   | { kind: "member"; from: number; prefix: string; qualifier: string[]; scope: TableRef[] }
-  /** Where a table is expected: after FROM, JOIN, INTO, UPDATE. */
-  | { kind: "table"; from: number; prefix: string; scope: TableRef[] }
+  /**
+   * Where a table is expected: after FROM, JOIN, INTO, UPDATE. After a JOIN, `joinTo` has the
+   * tables that came before it.
+   */
+  | { kind: "table"; from: number; prefix: string; scope: TableRef[]; joinTo: TableRef[] }
   /** Anywhere else in a statement: columns, functions, keywords. */
-  | { kind: "expression"; from: number; prefix: string; scope: TableRef[] }
+  | {
+      kind: "expression";
+      from: number;
+      prefix: string;
+      scope: TableRef[];
+      /** Right after `column =` or in `column IN (…)`: the column, `["u", "status"]`. */
+      comparedTo: string[] | null;
+      /** Right after `JOIN table ON`: that table, and the ones before it. */
+      joining: { table: TableRef; to: TableRef[] } | null;
+      /** After a table's name or AS: the person is making up a name. */
+      naming: boolean;
+    }
+  /** Inside the quotes of a string that a column is compared with. */
+  | {
+      kind: "value";
+      from: number;
+      prefix: string;
+      scope: TableRef[];
+      comparedTo: string[];
+      /** The closing quote is there already. */
+      closed: boolean;
+    }
   | { kind: "none" };
 
 interface Token {
@@ -216,12 +240,25 @@ function statementAround(all: readonly Token[], cursor: number): Token[] {
 
 /** What the cursor is doing in `sql`, for choosing what to suggest. */
 export function analyze(sql: string, cursor: number): CompletionContext {
+  // Inside a comment nothing is completed, and in a string only what its column can hold.
+  const open = openAt(sql.slice(0, cursor));
+  if (open?.kind === "comment") return { kind: "none" };
+  if (open?.kind === "string") {
+    const before = statementAround(tokenize(sql.slice(0, open.start)), open.start);
+    const comparedTo = comparedColumn(before, before.length);
+    if (!comparedTo) return { kind: "none" };
+    const from = open.start + 1;
+    return {
+      kind: "value",
+      from,
+      prefix: sql.slice(from, cursor),
+      scope: tablesIn(before),
+      comparedTo,
+      closed: sql.charAt(cursor) === "'",
+    };
+  }
+
   const all = tokenize(sql);
-
-  // Inside a string or a comment nothing is completed.
-  const before = sql.slice(0, cursor);
-  if (insideStringOrComment(before)) return { kind: "none" };
-
   const statement = statementAround(all, cursor);
   const scope = tablesIn(statement);
 
@@ -251,12 +288,66 @@ export function analyze(sql: string, cursor: number): CompletionContext {
   }
 
   if (prev?.type === "word" && TABLE_KEYWORDS.has(prev.value)) {
-    return { kind: "table", from, prefix, scope };
+    const joinTo = prev.value === "join" ? tablesIn(statement.slice(0, index - 1)) : [];
+    return { kind: "table", from, prefix, scope, joinTo };
   }
   if (prev?.type === "comma" && listKeyword(statement, index - 1) === "from") {
-    return { kind: "table", from, prefix, scope };
+    return { kind: "table", from, prefix, scope, joinTo: [] };
   }
-  return { kind: "expression", from, prefix, scope };
+  const known =
+    prev?.type === "word" && prev.value === "on" ? tablesIn(statement.slice(0, index - 1)) : [];
+  const table = known.at(-1);
+  return {
+    kind: "expression",
+    from,
+    prefix,
+    scope,
+    comparedTo: comparedColumn(statement, index),
+    joining: table && known.length > 1 ? { table, to: known.slice(0, -1) } : null,
+    naming: isNaming(statement, index),
+  };
+}
+
+/** Does the word at `index` follow a table's name, or AS? */
+function isNaming(statement: readonly Token[], index: number): boolean {
+  let at = index - 1;
+  const prev = statement[at];
+  if (!isName(prev)) return false;
+  if (prev.type === "word") {
+    if (prev.value === "as") return true;
+    if (NOT_AN_ALIAS.has(prev.value)) return false;
+  }
+  if (statement[at - 1]?.type === "dot") at -= 2;
+  const before = statement[at - 1];
+  if (before?.type === "comma") return listKeyword(statement, at - 1) === "from";
+  return before?.type === "word" && TABLE_KEYWORDS.has(before.value);
+}
+
+/** The column that a value at `index` is compared with: `u.status =`, `status IN ('a',`. */
+function comparedColumn(statement: readonly Token[], index: number): string[] | null {
+  let at = index - 1;
+  const isWord = (t: Token | undefined, value: string) => t?.type === "word" && t.value === value;
+  if (statement[at]?.type === "comma" || statement[at]?.type === "open") {
+    // Strings are not tokens, so the values before this one are only their commas.
+    while (statement[at]?.type === "comma") at--;
+    if (statement[at]?.type !== "open" || !isWord(statement[at - 1], "in")) return null;
+    at -= 2;
+    if (isWord(statement[at], "not")) at--;
+  } else {
+    let operator = "";
+    while (statement[at]?.type === "other" && /^[=<>!]$/.test(statement[at]?.value ?? "")) {
+      operator = `${statement[at]?.value ?? ""}${operator}`;
+      at--;
+    }
+    if (!["=", "<>", "!="].includes(operator)) return null;
+  }
+  const path: string[] = [];
+  while (isName(statement[at])) {
+    path.unshift(statement[at]?.value ?? "");
+    if (statement[at - 1]?.type !== "dot") break;
+    at -= 2;
+  }
+  return path.length > 0 ? path : null;
 }
 
 /** The clause keyword a comma belongs to: `FROM a, b` → "from", `SELECT a, b` → "select". */
@@ -292,15 +383,22 @@ function listKeyword(statement: readonly Token[], at: number): string | null {
   return null;
 }
 
-/** Is the end of `text` inside an open string, quoted name or comment? */
-function insideStringOrComment(text: string): boolean {
+interface Open {
+  kind: "string" | "comment";
+  /** Where it began. */
+  start: number;
+}
+
+/** The string or comment that is still open at the end of `text`. */
+function openAt(text: string): Open | null {
   let i = 0;
   const n = text.length;
   while (i < n) {
     const c = text.charAt(i);
+    const start = i;
     if (c === "-" && text.charAt(i + 1) === "-") {
       const eol = text.indexOf("\n", i);
-      if (eol < 0) return true;
+      if (eol < 0) return { kind: "comment", start };
       i = eol + 1;
     } else if (c === "/" && text.charAt(i + 1) === "*") {
       let depth = 1;
@@ -314,7 +412,7 @@ function insideStringOrComment(text: string): boolean {
           i += 2;
         } else i++;
       }
-      if (depth > 0) return true;
+      if (depth > 0) return { kind: "comment", start };
     } else if (c === "'") {
       i++;
       let closed = false;
@@ -328,7 +426,7 @@ function insideStringOrComment(text: string): boolean {
           }
         } else i++;
       }
-      if (!closed) return true;
+      if (!closed) return { kind: "string", start };
     } else if (c === '"') {
       // A quoted name being typed is still a name: completion works inside it.
       i++;
@@ -337,9 +435,10 @@ function insideStringOrComment(text: string): boolean {
     } else if (c === "$" && /^\$[A-Za-z_]*\$/.test(text.slice(i, i + 40))) {
       const tag = /^\$[A-Za-z_]*\$/.exec(text.slice(i, i + 40))?.[0] ?? "$$";
       const close = text.indexOf(tag, i + tag.length);
-      if (close < 0) return true;
+      // A function's body: nothing in it is completed.
+      if (close < 0) return { kind: "comment", start };
       i = close + tag.length;
     } else i++;
   }
-  return false;
+  return null;
 }

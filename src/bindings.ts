@@ -625,6 +625,26 @@ export type CompletionColumn = {
 	name: string,
 	/**  As Postgres prints it: `numeric(20,6)`. */
 	typeName: string,
+	comment: string | null,
+};
+
+export type CompletionEnum = {
+	/**  As the columns of this type say it (`CompletionColumn::type_name`). */
+	typeName: string,
+	values: string[],
+};
+
+/**
+ *  `schema.table (columns)` points at `target_schema.target_table (target_columns)`, in the order
+ *  of the constraint.
+ */
+export type CompletionForeignKey = {
+	schema: string,
+	table: string,
+	columns: string[],
+	targetSchema: string,
+	targetTable: string,
+	targetColumns: string[],
 };
 
 export type CompletionFunction = {
@@ -643,6 +663,9 @@ export type CompletionSchema = {
 	searchPath: string[],
 	tables: CompletionTable[],
 	functions: CompletionFunction[],
+	/**  For a whole `JOIN … ON …` from the names. */
+	foreignKeys: CompletionForeignKey[],
+	enums: CompletionEnum[],
 };
 
 export type CompletionTable = {

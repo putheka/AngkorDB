@@ -15,7 +15,7 @@ export interface HeaderMarks {
 }
 
 /** Outlines on a 24 × 24 box. */
-const TYPE_PATHS: Record<TypeKind, string> = {
+export const TYPE_PATHS: Record<TypeKind, string> = {
   number: "M5 9h15M4 15h15M10 4 8 20M16 4l-2 16",
   text: "M5 7V5h14v2M9 19h6M12 5v14",
   boolean: "M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7Zm8 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
@@ -29,7 +29,7 @@ const TYPE_PATHS: Record<TypeKind, string> = {
   other: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z",
 };
 const KEY_PATH = "M7 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm4 4h10m-3 0v4m-3-4v3";
-const LINK_PATH =
+export const LINK_PATH =
   "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1";
 const FUNNEL_PATH = "M3 4h18l-7 9v6l-4 2v-8Z";
 

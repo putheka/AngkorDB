@@ -323,14 +323,22 @@ export function createSchemaHandlers(requireOpen: (id: string) => void): Record<
               schema,
               name: o.name,
               kind: o.kind,
-              columns: described.columns.map((c) => ({ name: c.name, typeName: c.typeName })),
+              columns: described.columns.map((c) => ({
+                name: c.name,
+                typeName: c.typeName,
+                comment: c.comment,
+              })),
             });
           } else if (o.kind === "function") {
             functions.push({ schema, name: o.name, signature: o.detail ?? "()" });
           }
         }
       }
-      return { searchPath: ["public"], tables, functions };
+      const foreignKeys = Object.keys(OBJECTS).flatMap(
+        (schema) => mockSchemaDiagram(schema).foreignKeys,
+      );
+      const enums = [{ typeName: "user_status", values: mockEnumValues() }];
+      return { searchPath: ["public"], tables, functions, foreignKeys, enums };
     },
 
     schema_diagram: (args): SchemaDiagram => {

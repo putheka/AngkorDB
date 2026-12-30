@@ -95,6 +95,30 @@ pub struct CompletionSchema {
     pub search_path: Vec<String>,
     pub tables: Vec<CompletionTable>,
     pub functions: Vec<CompletionFunction>,
+    /// For a whole `JOIN … ON …` from the names.
+    pub foreign_keys: Vec<CompletionForeignKey>,
+    pub enums: Vec<CompletionEnum>,
+}
+
+/// `schema.table (columns)` points at `target_schema.target_table (target_columns)`, in the order
+/// of the constraint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CompletionForeignKey {
+    pub schema: String,
+    pub table: String,
+    pub columns: Vec<String>,
+    pub target_schema: String,
+    pub target_table: String,
+    pub target_columns: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CompletionEnum {
+    /// As the columns of this type say it (`CompletionColumn::type_name`).
+    pub type_name: String,
+    pub values: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -112,6 +136,7 @@ pub struct CompletionColumn {
     pub name: String,
     /// As Postgres prints it: `numeric(20,6)`.
     pub type_name: String,
+    pub comment: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]

@@ -787,7 +787,14 @@ fn fetch_and_count_rows_through_ipc() {
     assert_eq!(users["kind"], "table");
     assert_eq!(
         users["columns"][0],
-        json!({ "name": "id", "typeName": "bigint" })
+        json!({ "name": "id", "typeName": "bigint", "comment": null })
+    );
+    assert!(
+        completion["foreignKeys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|k| k["table"] == "orders" && k["targetTable"] == "users")
     );
     assert!(
         completion["functions"]

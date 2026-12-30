@@ -6,7 +6,18 @@ import type { CompletionSchema } from "../../../bindings.ts";
 import { analyze, tablesIn, tokenize } from "./analyze.ts";
 import { buildIndex, quoteIfNeeded, suggest } from "./suggest.ts";
 
-const column = (name: string, typeName: string) => ({ name, typeName });
+const column = (name: string, typeName: string, comment: string | null = null) => ({
+  name,
+  typeName,
+  comment,
+});
+const key = (
+  table: string,
+  columns: string[],
+  targetTable: string,
+  targetColumns: string[],
+  schema = "public",
+) => ({ schema, table, columns, targetSchema: "public", targetTable, targetColumns });
 const schema: CompletionSchema = {
   searchPath: ["public"],
   tables: [
@@ -38,6 +49,11 @@ const schema: CompletionSchema = {
     { schema: "public", name: "greet", signature: "(p_name text) → text" },
     { schema: "billing", name: "next_no", signature: "() → integer" },
   ],
+  foreignKeys: [
+    key("orders", ["user_id"], "users", ["id"]),
+    key("invoices", ["order_id"], "orders", ["id"], "billing"),
+  ],
+  enums: [],
 };
 const index = buildIndex(schema);
 
@@ -59,7 +75,7 @@ test("after an alias and a dot: the columns of that table (the done-when)", () =
     index,
     analyze(...(Object.values(at("SELECT u.| FROM users u")) as [string, number])),
   );
-  assert.equal(sugg[0]?.detail, "bigint · u");
+  assert.deepEqual([sugg[0]?.detail, sugg[0]?.owner], ["bigint", "users"]);
   // A column that needs quotes is written quoted.
   assert.equal(sugg[2]?.insert, '"Full Name"');
 });
@@ -142,10 +158,11 @@ test("functions show their signature and where the cursor goes", () => {
   const { text, cursor } = at("SELECT | FROM users");
   const list = suggest(index, analyze(text, cursor));
   const now = list.find((s) => s.label === "now");
-  assert.equal(now?.detail, "() → timestamptz");
+  assert.deepEqual([now?.detail, now?.note], ["timestamptz", "now()"]);
   assert.equal(now?.call, "none");
   const trunc = list.find((s) => s.label === "date_trunc");
-  assert.equal(trunc?.detail, "(field text, source timestamp) → timestamp");
+  assert.equal(trunc?.detail, "timestamp");
+  assert.equal(trunc?.note, "date_trunc(field text, source timestamp)");
   assert.equal(trunc?.call, "args");
 });
 
@@ -201,18 +218,23 @@ test("names are quoted only when they have to be", () => {
 test("suggestions appear in well under 30 ms on a big schema (the done-when)", () => {
   const big: CompletionSchema = {
     searchPath: ["public"],
-    tables: Array.from({ length: 1200 }, (_, i) => ({
+    tables: Array.from({ length: 2000 }, (_, i) => ({
       schema: "public",
       name: `table_${i}`,
       kind: "table" as const,
       columns: Array.from({ length: 20 }, (_, c) => column(`col_${c}`, "text")),
     })),
     functions: [],
+    foreignKeys: Array.from({ length: 1999 }, (_, i) =>
+      key(`table_${i + 1}`, ["col_1"], `table_${i}`, ["col_0"]),
+    ),
+    enums: [],
   };
   const bigIndex = buildIndex(big);
   const sqls = [
     "SELECT t.| FROM table_700 t",
     "SELECT * FROM |",
+    "SELECT * FROM table_700 t JOIN |",
     "SELECT | FROM table_1 a JOIN table_2 b ON a.col_1 = b.col_1",
   ];
   for (const sql of sqls) {

@@ -801,4 +801,35 @@ async fn completion_schema_has_tables_columns_functions_and_the_search_path() {
         greet.signature
     );
     assert!(greet.signature.ends_with("→ text"), "{}", greet.signature);
+
+    // What a join, a comparison and the side note need.
+    let key = schema
+        .foreign_keys
+        .iter()
+        .find(|k| k.table == "orders" && k.target_table == "users")
+        .expect("orders → users");
+    assert_eq!(
+        (&key.schema[..], &key.target_schema[..]),
+        ("public", "public")
+    );
+    assert_eq!(key.columns, ["user_id"]);
+    assert_eq!(key.target_columns, ["id"]);
+    let status = users.columns.iter().find(|c| c.name == "status").unwrap();
+    let values = schema
+        .enums
+        .iter()
+        .find(|e| e.type_name == status.type_name)
+        .expect("the enum by the name its columns use");
+    assert_eq!(values.values, ["active", "invited", "suspended"]);
+    let counter = users
+        .columns
+        .iter()
+        .find(|c| c.name == "big_counter")
+        .unwrap();
+    assert!(
+        counter.comment.as_deref().unwrap_or("").contains("2^53"),
+        "{:?}",
+        counter.comment
+    );
+    assert_eq!(status.comment, None);
 }

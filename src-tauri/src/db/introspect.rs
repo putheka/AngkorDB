@@ -5,9 +5,9 @@ use tokio_postgres::Client;
 
 use crate::error::{AppError, AppResult};
 use crate::models::schema::{
-    ColumnIdentity, ColumnInfo, CompletionColumn, CompletionFunction, CompletionSchema,
-    CompletionTable, DatabaseInfo, DbObject, ForeignKeyRef, IncomingForeignKey, ObjectKind,
-    RowIdentity, SchemaInfo, TableDescription,
+    ColumnIdentity, ColumnInfo, CompletionColumn, CompletionEnum, CompletionForeignKey,
+    CompletionFunction, CompletionSchema, CompletionTable, DatabaseInfo, DbObject, ForeignKeyRef,
+    IncomingForeignKey, ObjectKind, RowIdentity, SchemaInfo, TableDescription,
 };
 
 /// Databases this user can connect to, without templates.
@@ -127,6 +127,8 @@ pub async fn enum_values(client: &Client, type_oid: u32) -> AppResult<Vec<String
 /// slower to open than the completion is worth.
 const MAX_COMPLETION_COLUMNS: usize = 200_000;
 const MAX_COMPLETION_FUNCTIONS: i64 = 5_000;
+const MAX_COMPLETION_KEYS: i64 = 20_000;
+const MAX_COMPLETION_ENUM_VALUES: i64 = 200;
 
 /// Tables, views and their columns, and user-defined functions, for completion in the SQL editor.
 pub async fn completion_schema(client: &Client) -> AppResult<CompletionSchema> {
@@ -139,10 +141,13 @@ pub async fn completion_schema(client: &Client) -> AppResult<CompletionSchema> {
         .query(
             "SELECT n.nspname::text, c.relname::text, c.relkind::text,
                     array_agg(a.attname::text ORDER BY a.attnum),
-                    array_agg(format_type(a.atttypid, a.atttypmod) ORDER BY a.attnum)
+                    array_agg(format_type(a.atttypid, a.atttypmod) ORDER BY a.attnum),
+                    array_agg(d.description ORDER BY a.attnum)
                FROM pg_class c
                JOIN pg_namespace n ON n.oid = c.relnamespace
                JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+               LEFT JOIN pg_description d ON d.objoid = c.oid AND d.objsubid = a.attnum
+                    AND d.classoid = 'pg_class'::regclass
               WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
                 AND n.nspname NOT IN ('pg_catalog', 'information_schema')
                 AND n.nspname NOT LIKE 'pg\\_toast%' AND n.nspname NOT LIKE 'pg\\_temp\\_%'
@@ -156,6 +161,7 @@ pub async fn completion_schema(client: &Client) -> AppResult<CompletionSchema> {
     for row in &rows {
         let names: Vec<String> = row.get(3);
         let types: Vec<String> = row.get(4);
+        let comments: Vec<Option<String>> = row.get(5);
         columns += names.len();
         if columns > MAX_COMPLETION_COLUMNS {
             break;
@@ -173,7 +179,12 @@ pub async fn completion_schema(client: &Client) -> AppResult<CompletionSchema> {
             columns: names
                 .into_iter()
                 .zip(types)
-                .map(|(name, type_name)| CompletionColumn { name, type_name })
+                .zip(comments)
+                .map(|((name, type_name), comment)| CompletionColumn {
+                    name,
+                    type_name,
+                    comment,
+                })
                 .collect(),
         });
     }
@@ -201,10 +212,62 @@ pub async fn completion_schema(client: &Client) -> AppResult<CompletionSchema> {
         })
         .collect();
 
+    // A partition's copy of its parent's key is left out: the parent's is the one people join on.
+    let foreign_keys = client
+        .query(
+            "SELECT n.nspname::text, c.relname::text, tn.nspname::text, t.relname::text,
+                    (SELECT array_agg(a.attname::text ORDER BY k.place)
+                       FROM unnest(o.conkey) WITH ORDINALITY k(num, place)
+                       JOIN pg_attribute a ON a.attrelid = o.conrelid AND a.attnum = k.num),
+                    (SELECT array_agg(a.attname::text ORDER BY k.place)
+                       FROM unnest(o.confkey) WITH ORDINALITY k(num, place)
+                       JOIN pg_attribute a ON a.attrelid = o.confrelid AND a.attnum = k.num)
+               FROM pg_constraint o
+               JOIN pg_class c ON c.oid = o.conrelid
+               JOIN pg_namespace n ON n.oid = c.relnamespace
+               JOIN pg_class t ON t.oid = o.confrelid
+               JOIN pg_namespace tn ON tn.oid = t.relnamespace
+              WHERE o.contype = 'f' AND o.conparentid = 0
+                AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+              ORDER BY n.nspname, c.relname, o.conname
+              LIMIT $1",
+            &[&MAX_COMPLETION_KEYS],
+        )
+        .await?
+        .iter()
+        .map(|row| CompletionForeignKey {
+            schema: row.get(0),
+            table: row.get(1),
+            target_schema: row.get(2),
+            target_table: row.get(3),
+            columns: row.get(4),
+            target_columns: row.get(5),
+        })
+        .collect();
+
+    // Someone's list of all cities as an enum is not worth offering.
+    let enums = client
+        .query(
+            "SELECT format_type(t.oid, NULL), array_agg(e.enumlabel::text ORDER BY e.enumsortorder)
+               FROM pg_type t JOIN pg_enum e ON e.enumtypid = t.oid
+              GROUP BY t.oid HAVING count(*) <= $1
+              ORDER BY 1",
+            &[&MAX_COMPLETION_ENUM_VALUES],
+        )
+        .await?
+        .iter()
+        .map(|row| CompletionEnum {
+            type_name: row.get(0),
+            values: row.get(1),
+        })
+        .collect();
+
     Ok(CompletionSchema {
         search_path: path,
         tables,
         functions,
+        foreign_keys,
+        enums,
     })
 }
 
