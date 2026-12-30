@@ -3012,7 +3012,8 @@ fn the_connection_health_is_asked_for_through_ipc() {
     let health = ipc
         .call("connection_health", json!({ "connectionId": id }))
         .unwrap();
-    assert_eq!(health["reconnecting"], json!(false));
+    assert_eq!(health["lost"], json!(null));
+    assert_eq!(health["lostTransactions"], json!([]));
     assert_eq!(health["reconnects"], json!(0));
 }
 

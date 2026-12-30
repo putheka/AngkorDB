@@ -55,7 +55,7 @@ import { layoutKey, useColumnLayouts } from "@/features/grid/columnLayouts";
 import { useRowFocus } from "@/features/grid/rowFocus";
 import { useTableView } from "@/features/grid/tableViews";
 import { useRowCount, useTableColumns, useTableRows } from "@/features/grid/useTableData";
-import { errorDetails, errorMessage } from "@/lib/errors";
+import { blockingError, errorDetails, errorMessage } from "@/lib/errors";
 import { useShortcut } from "@/features/shortcuts/registry";
 import { commands } from "@/lib/ipc";
 import { lazyNamed } from "@/lib/lazyNamed";
@@ -426,7 +426,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
         <TableSkeleton columns={(described.data?.columns ?? []).map((c) => c.name)} />
       </div>
     );
-  } else if (rows.isError || !page) {
+  } else if (!page || blockingError(rows) !== null) {
     body = (
       <div role="alert" className="flex flex-col items-center gap-2 p-6 text-center text-sm">
         <p className="font-medium text-destructive">{errorMessage(rows.error)}</p>

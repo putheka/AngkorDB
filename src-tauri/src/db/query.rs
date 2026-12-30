@@ -74,11 +74,11 @@ pub async fn run_script(session: &Session, tab_id: &str, sql: &str) -> AppResult
 /// Is the connection inside a transaction block?
 ///
 /// The client library doesn't hand over the server's "in transaction" flag, so the server is
-/// asked. `now()` is when the transaction began and `statement_timestamp()` when this statement
+/// asked. `None`: the connection is gone, and the transaction with it. `now()` is when the transaction began and `statement_timestamp()` when this statement
 /// did: they are the same for a statement of its own, and apart once a `BEGIN` came before. It
 /// has to be the simple protocol: the extended one starts the statement clock again for each
 /// of its messages, which makes every statement look like it is inside a transaction.
-async fn transaction_state(client: &Client) -> TxState {
+async fn transaction_state(client: &Client) -> Option<TxState> {
     match client
         .simple_query("SELECT now() <> statement_timestamp()")
         .await
@@ -87,12 +87,11 @@ async fn transaction_state(client: &Client) -> TxState {
             let open = messages
                 .iter()
                 .any(|m| matches!(m, SimpleQueryMessage::Row(row) if row.get(0) == Some("t")));
-            if open { TxState::Open } else { TxState::Idle }
+            Some(if open { TxState::Open } else { TxState::Idle })
         }
         // After an error inside the transaction every statement is refused until a rollback.
-        Err(e) if e.code() == Some(&SqlState::IN_FAILED_SQL_TRANSACTION) => TxState::Failed,
-        // The connection is gone, and with it the transaction: the next run says so.
-        Err(_) => TxState::Idle,
+        Err(e) if e.code() == Some(&SqlState::IN_FAILED_SQL_TRANSACTION) => Some(TxState::Failed),
+        Err(_) => None,
     }
 }
 
@@ -100,9 +99,12 @@ async fn transaction_state(client: &Client) -> TxState {
 /// the next time the connection is replaced.
 async fn transaction_status(session: &Session, tab_id: &str, client: &Client) -> TransactionStatus {
     let state = transaction_state(client).await;
-    session.set_transaction(tab_id, state);
+    match state {
+        Some(state) => session.set_transaction(tab_id, state),
+        None => session.transaction_lost(tab_id),
+    }
     TransactionStatus {
-        state,
+        state: state.unwrap_or(TxState::Idle),
         lost: session.take_transaction_lost(tab_id),
     }
 }

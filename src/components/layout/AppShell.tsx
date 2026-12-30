@@ -26,6 +26,9 @@ import { stepZoom } from "@/features/appearance/prefs";
 import { useWorkspacePersistence } from "@/features/workspace/useWorkspacePersistence";
 import { refreshData } from "@/features/grid/useTableData";
 import { refreshSchema } from "@/features/sidebar/useSchema";
+import { useLink } from "@/features/connections/link/linkStore";
+import { OfflineBar } from "@/features/connections/link/OfflineBar";
+import { useWatchLink } from "@/features/connections/link/useWatchLink";
 import { ConnectionDialogs } from "@/features/connections/ConnectionDialogs";
 import { WelcomeScreen } from "@/features/connections/WelcomeScreen";
 import { NotebookGuardDialog } from "@/features/notebook/NotebookGuardDialog";
@@ -153,6 +156,8 @@ export function AppShell() {
   useLaunchUpdateCheck();
   useNativeMenu();
   useDockOpen();
+  useWatchLink(activeId);
+  const offline = useLink((s) => s.link.state === "lost") && connected;
   useShortcut("app.settings", () => void commands.openSettings());
 
   return (
@@ -160,7 +165,11 @@ export function AppShell() {
       <TitleBar explorer={openCount === 0 ? "none" : explorerShown ? "shown" : "hidden"} />
       {activeId && <SearchShortcut connectionId={activeId} />}
 
-      <div className="relative flex min-h-0 flex-1 gap-1.5 px-2">
+      {connected && <OfflineBar />}
+      {/* Without a server there is nothing live here: the color goes until it is back. */}
+      <div
+        className={cn("relative flex min-h-0 flex-1 gap-1.5 px-2", offline && "grayscale-[0.9]")}
+      >
         {explorerShown && (
           <Suspense fallback={null}>
             {narrow && (

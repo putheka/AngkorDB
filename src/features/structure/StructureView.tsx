@@ -45,7 +45,7 @@ import {
   type ObjectsEditing,
 } from "@/features/structure/ObjectTables";
 import { SECTION_LABELS, SECTIONS, type Section } from "@/features/structure/sections";
-import { errorMessage } from "@/lib/errors";
+import { blockingError, errorMessage } from "@/lib/errors";
 import { useShortcut } from "@/features/shortcuts/registry";
 import { commands } from "@/lib/ipc";
 import { useLayoutStore } from "@/stores/layout";
@@ -158,7 +158,7 @@ export function StructureView({ connectionId, tab, section, onSection }: Props) 
   if (structure.isPending) {
     return <p className="p-6 text-center text-sm text-muted-foreground">Loading…</p>;
   }
-  if (structure.isError || !data) {
+  if (!data || blockingError(structure) !== null) {
     return (
       <div role="alert" className="flex flex-col items-center gap-2 p-6 text-center text-sm">
         <p className="font-medium text-destructive">{errorMessage(structure.error)}</p>

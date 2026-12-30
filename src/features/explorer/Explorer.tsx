@@ -53,7 +53,7 @@ import {
   useDatabases,
   useObjects,
 } from "@/features/sidebar/useSchema";
-import { errorMessage } from "@/lib/errors";
+import { blockingError, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { useBackupDialog } from "@/stores/backupDialog";
 import { useCurrentDatabase } from "@/stores/currentDatabase";
@@ -140,7 +140,8 @@ export function Explorer() {
   const frontTab = useTabsStore((s) => s.activeId);
   const openTable = useTabsStore((s) => s.openTable);
 
-  const loadError = objects.error ?? schemaQuery.error ?? databases.error;
+  const loadError =
+    blockingError(objects) ?? blockingError(schemaQuery) ?? blockingError(databases);
   const loading = schemaQuery.isPending || (schema !== null && objects.isPending);
   const currentDatabase = databases.data?.find((d) => d.isCurrent)?.name ?? database ?? null;
   const noteText = loadError ? errorMessage(loadError) : loading ? "Loading…" : null;

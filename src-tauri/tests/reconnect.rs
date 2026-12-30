@@ -18,6 +18,7 @@ use tokio::sync::watch;
 struct Proxy {
     port: u16,
     freeze: watch::Sender<u64>,
+    down: watch::Sender<bool>,
 }
 
 impl Proxy {
@@ -26,16 +27,23 @@ impl Proxy {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let (freeze, watching) = watch::channel(0u64);
+        let (down, stopped) = watch::channel(false);
         let target = dev_config().port;
         tokio::spawn(async move {
             while let Ok((mut client, _)) = listener.accept().await {
+                if *stopped.borrow() {
+                    continue;
+                }
                 let epoch = *watching.borrow();
+                let mut stopping = stopped.clone();
                 let mut frozen = watching.clone();
                 tokio::spawn(async move {
                     let Ok(mut server) = TcpStream::connect(("127.0.0.1", target)).await else {
                         return;
                     };
                     tokio::select! {
+                        // Down: the sockets close, as when the server stops.
+                        () = async { stopping.wait_for(|down| *down).await.map(drop).unwrap_or(()) } => {}
                         _ = tokio::io::copy_bidirectional(&mut client, &mut server) => {}
                         () = async {
                             while frozen.changed().await.is_ok() {
@@ -52,7 +60,12 @@ impl Proxy {
                 });
             }
         });
-        Self { port, freeze }
+        Self { port, freeze, down }
+    }
+
+    /// The server stops: every connection closes and new ones are refused, until it is back.
+    fn set_down(&self, down: bool) {
+        self.down.send_replace(down);
     }
 
     /// The connections made so far stop answering; new ones work.
@@ -196,6 +209,102 @@ async fn a_connection_used_a_moment_ago_is_not_checked() {
     let started = Instant::now();
     let _client = session.meta().await.unwrap();
     assert!(started.elapsed() < Duration::from_millis(500));
+    assert_eq!(session.health().reconnects, 0);
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_check_finds_a_dead_connection_however_recently_it_was_used() {
+    let proxy = Proxy::start().await;
+    let Some(session) = through(&proxy).await else {
+        return;
+    };
+    // As the status bar does it: so often that the idle limit is never reached.
+    session.set_idle_check(Duration::from_secs(3600));
+    session.check().await.unwrap();
+    proxy.freeze();
+    session.check().await.unwrap();
+    let health = session.health();
+    assert_eq!((health.reconnecting, health.reconnects), (false, 1));
+    let client = session.meta().await.unwrap();
+    client.batch_execute("SELECT 1").await.unwrap();
+    drop(client);
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_server_that_stops_and_starts_is_found_again_and_nothing_is_sent_twice() {
+    let proxy = Proxy::start().await;
+    let Some(session) = through(&proxy).await else {
+        return;
+    };
+    let schema = "angkordb_offline";
+    run_script(
+        &session,
+        "setup",
+        &format!(
+            "DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema};
+             CREATE TABLE {schema}.t (n int); INSERT INTO {schema}.t VALUES (0)"
+        ),
+    )
+    .await
+    .unwrap();
+    // One tab saved its work, one has a transaction open, one has a failed one.
+    let add = format!("UPDATE {schema}.t SET n = n + 1");
+    run_script(&session, "saved", &add).await.unwrap();
+    run_script(&session, "open", &format!("BEGIN; {add}"))
+        .await
+        .unwrap();
+    let failed = run_script(&session, "failed", "BEGIN; SELECT 1/0")
+        .await
+        .unwrap();
+    assert_eq!(failed.transaction.state, TxState::Failed);
+
+    proxy.set_down(true);
+    for _ in 0..3 {
+        session.check().await.expect_err("the server is down");
+    }
+    assert!(session.health().reconnecting);
+    assert_eq!(session.take_lost_transactions(), ["failed", "open"]);
+    assert!(session.take_lost_transactions().is_empty(), "said once");
+    // What is run while it is down fails, and stays failed.
+    assert!(run_script(&session, "saved", &add).await.is_err());
+
+    proxy.set_down(false);
+    session.check().await.unwrap();
+    let health = session.health();
+    assert_eq!((health.reconnecting, health.reconnects), (false, 1));
+    let client = session.meta().await.unwrap();
+    let n: i32 = client
+        .query_one(&format!("SELECT n FROM {schema}.t"), &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(n, 1, "only the saved update, and only once");
+    drop(client);
+    // The tab goes on, outside any transaction, and has nothing more to say about the old one.
+    let after = run_script(&session, "open", "SELECT 1").await.unwrap();
+    assert_eq!(after.transaction.state, TxState::Idle);
+    assert!(!after.transaction.lost);
+    run_script(&session, "setup", &format!("DROP SCHEMA {schema} CASCADE"))
+        .await
+        .unwrap();
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_failed_transaction_on_a_good_connection_is_not_taken_for_a_lost_one() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    session.set_idle_check(Duration::ZERO);
+    run_script(&session, "tab", "BEGIN; SELECT 1/0")
+        .await
+        .unwrap();
+    session.check().await.unwrap();
+    let again = run_script(&session, "tab", "SELECT 1").await.unwrap();
+    assert_eq!(again.transaction.state, TxState::Failed);
+    assert!(!again.transaction.lost);
     assert_eq!(session.health().reconnects, 0);
     session.close().await;
 }

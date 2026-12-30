@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   ActivityIcon,
   CheckIcon,
@@ -22,10 +21,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ColorDot } from "@/features/connections/ColorDot";
 import { environmentTag, isCareful } from "@/features/connections/environment";
+import { useLink } from "@/features/connections/link/linkStore";
 import { SAFE_MODE_INFO } from "@/features/connections/safeMode";
 import { useConnections } from "@/features/connections/useConnections";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
-import { commands } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { useCurrentDatabase } from "@/stores/currentDatabase";
 import { usePaletteStore } from "@/stores/palette";
@@ -157,20 +156,10 @@ export function ConnectionChip() {
 
 /** The front connection in the status bar: its name, its environment, whether it was lost. */
 export function ConnectionStatus() {
-  const activeId = useSessionStore((s) => s.activeConnectionId);
   const front = useFrontConnection();
-  // Asking also checks the connection when it has been idle, and replaces it if it was lost
-  // (the laptop slept, the network changed): it is already back when the next query runs.
-  const health = useQuery({
-    queryKey: ["connection-health", activeId],
-    queryFn: () => commands.connectionHealth(activeId ?? ""),
-    enabled: activeId !== null,
-    refetchInterval: 5000,
-    refetchIntervalInBackground: true,
-    retry: false,
-  });
+  const lost = useLink((s) => s.link.state === "lost");
+  const reconnects = useLink((s) => s.reconnects);
   if (!front) return null;
-  const reconnects = health.data?.reconnects ?? 0;
   return (
     <>
       <ConnectionMenu>
@@ -183,14 +172,10 @@ export function ConnectionStatus() {
           <EnvTag connection={front.connection} />
         </button>
       </ConnectionMenu>
-      {health.data?.reconnecting ? (
-        <span
-          role="status"
-          className="flex shrink-0 items-center gap-1.5 text-warning"
-          title="The connection was lost. A new one is being made."
-        >
-          <span className="size-1.5 animate-pulse rounded-full bg-current" />
-          Reconnecting…
+      {lost ? (
+        <span className="flex shrink-0 items-center gap-1.5 text-warning">
+          <span aria-hidden className="size-1.5 rounded-full bg-current" />
+          Offline
         </span>
       ) : (
         reconnects > 0 && (

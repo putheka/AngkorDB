@@ -217,9 +217,9 @@ pub async fn connect_connection(
     Ok(info)
 }
 
-/// How the open connection is doing. Asking also checks it, if it has been idle a while, and
-/// replaces it when it was lost (the laptop slept, the network changed): so a connection that
-/// is polled this way is already back when the next query is run.
+/// How the open connection is doing. Asking also checks it, and replaces it when it was lost (the
+/// laptop slept, the network changed): so a connection that is polled this way is already back
+/// when the next query is run. Nothing the person ran is ever sent again.
 #[tauri::command]
 #[specta::specta]
 pub async fn connection_health(
@@ -228,11 +228,16 @@ pub async fn connection_health(
 ) -> AppResult<ConnectionHealth> {
     let session = state.session(&connection_id).await?;
     // The check and the new connection take as long as they take; not forever.
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(10), session.meta()).await;
-    let health = session.health();
+    let limit = std::time::Duration::from_secs(12);
+    let lost = match tokio::time::timeout(limit, session.check()).await {
+        Ok(Ok(())) => None,
+        Ok(Err(e)) => Some(e.message()),
+        Err(_) => Some("the server does not answer".to_owned()),
+    };
     Ok(ConnectionHealth {
-        reconnecting: health.reconnecting,
-        reconnects: health.reconnects,
+        lost,
+        reconnects: session.health().reconnects,
+        lost_transactions: session.take_lost_transactions(),
     })
 }
 

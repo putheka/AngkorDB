@@ -128,13 +128,15 @@ pub enum SafeMode {
 }
 
 /// How the open connection is doing, for the status bar (ANG-48).
-#[derive(Debug, Clone, Copy, Serialize, specta::Type)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionHealth {
-    /// A lost connection was found and the new one is not there yet.
-    pub reconnecting: bool,
+    /// Why there is no connection right now; `null` when the server answers.
+    pub lost: Option<String>,
     /// How many times a lost connection has been replaced since connecting.
     pub reconnects: u32,
+    /// Query tabs whose open transaction went with a lost connection. Each is told once.
+    pub lost_transactions: Vec<String>,
 }
 
 /// What "Test SSH" found out.

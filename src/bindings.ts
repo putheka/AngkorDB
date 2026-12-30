@@ -100,9 +100,9 @@ export const commands = {
 	connectConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionInfo>("connect_connection", { id }, options),
 	disconnectConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("disconnect_connection", { id }, options),
 	/**
-	 *  How the open connection is doing. Asking also checks it, if it has been idle a while, and
-	 *  replaces it when it was lost (the laptop slept, the network changed): so a connection that
-	 *  is polled this way is already back when the next query is run.
+	 *  How the open connection is doing. Asking also checks it, and replaces it when it was lost (the
+	 *  laptop slept, the network changed): so a connection that is polled this way is already back
+	 *  when the next query is run. Nothing the person ran is ever sent again.
 	 */
 	connectionHealth: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionHealth>("connection_health", { connectionId }, options),
 	/**
@@ -696,10 +696,12 @@ export type ConnectionConfig = {
 
 /**  How the open connection is doing, for the status bar (ANG-48). */
 export type ConnectionHealth = {
-	/**  A lost connection was found and the new one is not there yet. */
-	reconnecting: boolean,
+	/**  Why there is no connection right now; `null` when the server answers. */
+	lost: string | null,
 	/**  How many times a lost connection has been replaced since connecting. */
 	reconnects: number,
+	/**  Query tabs whose open transaction went with a lost connection. Each is told once. */
+	lostTransactions: string[],
 };
 
 /**  Result of a successful connect or connection test. */

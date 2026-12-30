@@ -250,6 +250,9 @@ function parseUrl(text: string): ParsedConnectionUrl {
 
 function requireOpen(id: string) {
   if (!openConnections.has(id)) throw appError("NOT_CONNECTED", `not connected to ${id}`);
+  if (window.mockServerDown) {
+    throw appError("CONNECTION", "error connecting to server: Connection refused");
+  }
 }
 
 function requireWritable(id: string) {
@@ -666,9 +669,12 @@ const handlers: Record<string, Handler> = {
     connections = [...connections, ...added];
     return added;
   },
-  connection_health: (args) => {
-    requireOpen(String(args["connectionId"]));
-    return { reconnecting: false, reconnects: 0 };
+  connection_health: () => {
+    return {
+      lost: window.mockServerDown ? "error connecting to server: Connection refused" : null,
+      reconnects: 0,
+      lostTransactions: [],
+    };
   },
 
   disconnect_connection: (args) => {

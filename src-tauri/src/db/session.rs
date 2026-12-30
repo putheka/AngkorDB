@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use deadpool_postgres::{
-    Hook, HookError, Manager, ManagerConfig, Object, Pool, RecyclingMethod, Runtime,
+    Hook, HookError, Manager, ManagerConfig, Object, Pool, PoolError, RecyclingMethod, Runtime,
+    TimeoutType,
 };
 use tokio::sync::Mutex;
 use tokio_postgres::{AsyncMessage, Client, Config};
@@ -27,10 +28,11 @@ const IDLE_CHECK: Duration = Duration::from_secs(20);
 /// How long a check may take before the connection counts as lost.
 const PING_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// Is the connection answering?
+/// Is the connection answering? Asked with an empty query: the server takes that also inside a
+/// failed transaction, where it refuses everything else.
 async fn alive(client: &Client) -> bool {
     matches!(
-        tokio::time::timeout(PING_TIMEOUT, client.simple_query("SELECT 1")).await,
+        tokio::time::timeout(PING_TIMEOUT, client.simple_query("")).await,
         Ok(Ok(_))
     )
 }
@@ -197,7 +199,8 @@ impl Session {
             let health = Arc::clone(&watching);
             let idle = metrics.last_used();
             Box::pin(async move {
-                if idle < health.idle_check() || alive(client).await {
+                let fresh = idle < health.idle_check() && !client.is_closed();
+                if fresh || alive(client).await {
                     return Ok(());
                 }
                 health.lost();
@@ -265,6 +268,74 @@ impl Session {
     /// A pooled client for short metadata / grid work. Returned to the pool on drop.
     pub async fn meta(&self) -> AppResult<Object> {
         Ok(self.meta_pool.get().await?)
+    }
+
+    /// Is the server there? Always asks it, unlike [`Self::meta`], whose idle limit a regular
+    /// check would keep from ever being reached. A dead connection is replaced; an error means
+    /// there is no new one either. Runs nothing of the person's: only an empty query is sent.
+    pub async fn check(&self) -> AppResult<()> {
+        // One more than the pool holds: every one of them may be dead.
+        for _ in 0..=META_POOL_SIZE {
+            let status = self.meta_pool.status();
+            if status.size >= status.max_size && status.available == 0 {
+                // All of them are at work: they say it themselves when the server goes.
+                return Ok(());
+            }
+            let was_lost = self.health.reconnecting.load(Ordering::SeqCst);
+            let client = match self.meta_pool.get().await {
+                Ok(client) => client,
+                Err(PoolError::Timeout(TimeoutType::Wait)) => return Ok(()),
+                Err(e) => {
+                    self.health.lost();
+                    self.drop_dead_tabs(true).await;
+                    return Err(e.into());
+                }
+            };
+            if alive(&client).await {
+                self.drop_dead_tabs(was_lost).await;
+                return Ok(());
+            }
+            self.health.lost();
+            // This one is gone, and what waits beside it is as old.
+            drop(Object::take(client));
+            self.meta_pool.retain(|_, _| false);
+        }
+        Err(AppError::Timeout("the server does not answer".into()))
+    }
+
+    /// Let go of tab connections that are dead, and remember the transactions that went with
+    /// them. A closed one is known to be; `ask` the others only when something is wrong, since
+    /// asking keeps the server from ending an idle transaction by its own rules.
+    async fn drop_dead_tabs(&self, ask: bool) {
+        // One that something still runs on is not asked: the answer would wait behind that.
+        let idle: Vec<(String, Arc<Client>)> = self
+            .tabs
+            .lock()
+            .await
+            .iter()
+            .filter(|(_, (client, _))| {
+                client.is_closed() || (ask && Arc::strong_count(client) == 1)
+            })
+            .map(|(id, (client, _))| (id.clone(), Arc::clone(client)))
+            .collect();
+        let mut asked = tokio::task::JoinSet::new();
+        for (id, client) in idle {
+            asked.spawn(async move {
+                let dead = client.is_closed() || !alive(&client).await;
+                (id, client, dead)
+            });
+        }
+        while let Some(Ok((id, client, dead))) = asked.join_next().await {
+            let mut tabs = self.tabs.lock().await;
+            // Unless a run has replaced it meanwhile.
+            let same = tabs
+                .get(&id)
+                .is_some_and(|(now, _)| Arc::ptr_eq(now, &client));
+            if dead && same {
+                tabs.remove(&id);
+                self.transaction_lost(&id);
+            }
+        }
     }
 
     /// The dedicated client for a query tab, connected on first use and
@@ -369,7 +440,7 @@ impl Session {
     }
 
     /// The tab's connection was replaced: if it was in a transaction, remember to say so.
-    fn transaction_lost(&self, tab_id: &str) {
+    pub(crate) fn transaction_lost(&self, tab_id: &str) {
         let was_open = self
             .transactions
             .lock()
@@ -391,6 +462,18 @@ impl Session {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(tab_id)
+    }
+
+    /// Every tab whose transaction was lost and that has not been told yet. Reads them once.
+    pub fn take_lost_transactions(&self) -> Vec<String> {
+        let mut lost: Vec<String> = self
+            .lost_transactions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .drain()
+            .collect();
+        lost.sort();
+        lost
     }
 
     /// Close a tab's dedicated connection (dropped once no query still holds it).

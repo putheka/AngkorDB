@@ -57,7 +57,7 @@ import {
 } from "@/features/diagram/layout";
 import { EDIT_ROW, TableCard, type TableNode } from "@/features/diagram/TableCard";
 import { useWriteApproval } from "@/features/safety/approval";
-import { errorMessage } from "@/lib/errors";
+import { blockingError, errorMessage } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { fileName, revealFile } from "@/lib/revealFile";
 import { commands } from "@/lib/ipc";
@@ -222,7 +222,7 @@ function DiagramOf({ connectionId, schema }: { connectionId: string; schema: str
   if (diagram.isPending || key === null) {
     return <Centered>Reading the tables of {schema}…</Centered>;
   }
-  if (diagram.isError) {
+  if (blockingError(diagram) !== null) {
     return (
       <Centered>
         <p className="text-destructive">{errorMessage(diagram.error)}</p>
