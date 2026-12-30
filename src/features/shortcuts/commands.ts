@@ -266,7 +266,7 @@ export const COMMANDS: readonly CommandDef[] = [
   { id: "table.save", title: "Save changes", group: "Tables", scope: "table", keys: ["Cmd+KeyS"] },
   {
     id: "table.preview",
-    title: "Show the SQL of the changes",
+    title: "Review changes",
     group: "Tables",
     scope: "table",
     keys: ["Shift+Cmd+KeyP"],

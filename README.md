@@ -41,7 +41,7 @@ Updates install from inside the app: **AngkorDB → Check for Updates…**
 1. Click **New connection** and fill in your server.
 2. Click a table in the explorer to see its rows.
 3. Double-click a cell to edit it. Nothing is sent yet.
-4. Click **Preview SQL** to read what will run, then **Commit**.
+4. Click **Review** to see each value before and after, or the SQL that will run, then **Save**.
 5. Press <kbd>⌘K</kbd> to find any command, or <kbd>⌘P</kbd> to find any table.
 
 <picture>

@@ -26,7 +26,7 @@ type CheckableColumn = Pick<
   "name" | "typeOid" | "typeName" | "nullable" | "defaultValue" | "identity" | "generated"
 >;
 
-const nameOfRow = (ref: ChangeSet["updates"][string]["ref"]) =>
+export const nameOfRow = (ref: ChangeSet["updates"][string]["ref"]) =>
   ref.kind === "ctid"
     ? `Row at ${ref.ctid}`
     : ref.columns.map((name, i) => `${name} ${ref.values[i] ?? ""}`).join(", ");

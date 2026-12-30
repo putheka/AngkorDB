@@ -35,6 +35,7 @@ interface PendingChipProps {
   text: string;
   /** Values that will be refused the way they are. */
   wrong?: number;
+  previewLabel?: string;
   /** Why it can't be saved yet. */
   blocked?: boolean;
   /** The keys to show on the buttons. */
@@ -47,12 +48,13 @@ interface PendingChipProps {
 }
 
 /**
- * Edits waiting to be written, with Preview SQL, Discard and Save (ANG-23). A chip in the grid's
+ * Edits waiting to be written, with Review, Discard and Save (ANG-23). A chip in the grid's
  * footer: it comes and goes without moving the rows. Its words shorten before its buttons do.
  */
 export function PendingChip({
   text,
   wrong = 0,
+  previewLabel = "Preview SQL",
   blocked = false,
   keys,
   committing,
@@ -77,7 +79,7 @@ export function PendingChip({
         {text}
       </span>
       <Button size="xs" variant="ghost" disabled={committing} onClick={onPreview}>
-        Preview SQL
+        {previewLabel}
         {keys.preview && (
           <kbd className="ml-1 text-[10px] opacity-60 @max-[56rem]/footer:hidden">
             <Shortcut id={keys.preview} />

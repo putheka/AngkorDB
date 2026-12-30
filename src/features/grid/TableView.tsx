@@ -34,7 +34,6 @@ import {
   setCell,
   setNewCell,
   summarize,
-  toTableChanges,
   toggleDeleted,
   type CellValue,
 } from "@/features/grid/editing/changes";
@@ -45,7 +44,7 @@ import {
   refusedCells,
   type Problem,
 } from "@/features/grid/editing/problems";
-import { PreviewDialog } from "@/features/grid/editing/PreviewDialog";
+import { ReviewDialog } from "@/features/grid/editing/ReviewDialog";
 import { useCommitChanges } from "@/features/grid/editing/useCommit";
 import { useGenerateDialog } from "@/stores/generateDialog";
 import { useImportDialog } from "@/stores/importDialog";
@@ -380,7 +379,6 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
     };
   }, [detailOpen, activeRow, page, changes.inserts, refs, offset, deleted, pageValue, overrides]);
   const pending = summary.total;
-  const tableChanges = useMemo(() => toTableChanges(changes), [changes]);
 
   // A new edit makes the last failure moot.
   const { mutate: commitNow, reset: resetCommit, isPending: committing } = commit;
@@ -632,6 +630,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
             ? {
                 pending: (
                   <PendingChip
+                    previewLabel="Review"
                     text={`${describePending(summary)} not saved`}
                     wrong={problems.filter((p) => p.sure).length}
                     keys={{
@@ -744,13 +743,20 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
           />
         )}
       </div>
-      <PreviewDialog
+      <ReviewDialog
         open={previewOpen && pending > 0}
         onOpenChange={setPreviewOpen}
         connectionId={connectionId}
         schema={tab.schema}
         table={tab.name}
-        changes={tableChanges}
+        changes={changes}
+        onChange={(update) => {
+          useChangesStore.getState().change(tab.id, update);
+          // With the last one taken back it closes, and must not open by itself at the next edit.
+          if (summarize(useChangesStore.getState().byTab[tab.id] ?? EMPTY_CHANGES).total === 0) {
+            setPreviewOpen(false);
+          }
+        }}
         problems={problems}
         onGoTo={(problem) => {
           setPreviewOpen(false);
