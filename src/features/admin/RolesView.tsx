@@ -4,6 +4,7 @@ import { useState } from "react";
 import { create } from "zustand";
 
 import type { Role } from "@/bindings";
+import { Segmented } from "@/components/Segmented";
 import { Button } from "@/components/ui/button";
 import { DefaultsPanel } from "@/features/admin/DefaultsPanel";
 import { DropRoleDialog } from "@/features/admin/DropRoleDialog";
@@ -16,10 +17,10 @@ import { cn } from "@/lib/utils";
 
 type Section = "roles" | "privileges" | "defaults";
 
-const SECTIONS: { id: Section; label: string }[] = [
-  { id: "roles", label: "Roles" },
-  { id: "privileges", label: "Privileges" },
-  { id: "defaults", label: "Default privileges" },
+const SECTIONS: { value: Section; label: string }[] = [
+  { value: "roles", label: "Roles" },
+  { value: "privileges", label: "Privileges" },
+  { value: "defaults", label: "Default privileges" },
 ];
 
 /** Kept while another tab is in front. */
@@ -48,23 +49,12 @@ export function RolesView({ connectionId }: { connectionId: string }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-3 border-b px-3 text-xs">
-        <div role="tablist" className="flex rounded-md border p-0.5">
-          {SECTIONS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              aria-selected={section === s.id}
-              onClick={() => set({ section: s.id })}
-              className={cn(
-                "rounded px-2.5 py-1 font-medium",
-                section === s.id ? "bg-muted text-foreground" : "text-muted-foreground",
-              )}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Roles and privileges"
+          options={SECTIONS}
+          value={section}
+          onChange={(next) => set({ section: next })}
+        />
 
         {section === "roles" && (
           <>

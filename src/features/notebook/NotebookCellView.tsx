@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { Segmented } from "@/components/Segmented";
 import { Button } from "@/components/ui/button";
 import { MarkdownView } from "@/features/notebook/MarkdownView";
 import { NotebookResultTable } from "@/features/notebook/NotebookResultTable";
@@ -27,6 +28,11 @@ export interface CellActions {
   move: (id: string, direction: 1 | -1) => void;
   remove: (id: string) => void;
 }
+
+const KINDS: { value: NotebookCell["kind"]; label: string }[] = [
+  { value: "sql", label: "SQL" },
+  { value: "markdown", label: "Text" },
+];
 
 const lines = (text: string) => text.split("\n").length;
 
@@ -76,24 +82,13 @@ export function NotebookCellView({
       )}
     >
       <div className="flex items-center gap-1">
-        <div role="group" aria-label="Kind of cell" className="flex rounded-md border text-xs">
-          {(["sql", "markdown"] as const).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={cell.kind === kind}
-              onClick={() => actions.setKind(cell.id, kind)}
-              className={cn(
-                "px-2 py-0.5 first:rounded-l-md last:rounded-r-md",
-                cell.kind === kind
-                  ? "bg-accent text-accent-foreground"
-                  : "text-muted-foreground hover:bg-accent/50",
-              )}
-            >
-              {kind === "sql" ? "SQL" : "Text"}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          role="choice"
+          label="Kind of cell"
+          options={KINDS}
+          value={cell.kind}
+          onChange={(kind) => actions.setKind(cell.id, kind)}
+        />
         <div className="ml-auto flex items-center gap-0.5">
           {cell.kind === "sql" && (
             <>

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { Segmented } from "@/components/Segmented";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet } from "@/components/ui/sheet";
@@ -36,6 +37,10 @@ import { cn } from "@/lib/utils";
 import { readToolsDir, useBackupDialog, writeToolsDir } from "@/stores/backupDialog";
 import { useSessionStore } from "@/stores/session";
 
+const MODES = [
+  { value: "backup", label: "Back up" },
+  { value: "restore", label: "Restore" },
+] as const;
 const SELECT = "h-8 rounded-lg border bg-background px-2 text-sm";
 
 /** Back the open database up, or restore a backup, with the programs of this Mac. */
@@ -213,26 +218,15 @@ function Body({
 
       {jobId === null ? (
         <div className="flex flex-col gap-4">
-          <div role="tablist" className="flex self-start rounded-md border p-0.5 text-xs">
-            {(["backup", "restore"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="tab"
-                aria-selected={mode === m}
-                onClick={() => {
-                  setMode(m);
-                  setPath(null);
-                }}
-                className={cn(
-                  "rounded px-3 py-1 font-medium",
-                  mode === m ? "bg-muted text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {m === "backup" ? "Back up" : "Restore"}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="What to do"
+            options={MODES}
+            value={mode}
+            onChange={(next) => {
+              setMode(next);
+              setPath(null);
+            }}
+          />
 
           <div className="flex flex-col gap-1 rounded-md border px-3 py-2 text-xs">
             {found.isPending ? (

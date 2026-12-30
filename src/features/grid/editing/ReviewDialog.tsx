@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import { BusyLabel } from "@/components/BusyLabel";
+import { Segmented } from "@/components/Segmented";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -27,9 +28,9 @@ import { cn } from "@/lib/utils";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 
 type View = "changes" | "sql";
-const VIEWS: { id: View; label: string }[] = [
-  { id: "changes", label: "Changes" },
-  { id: "sql", label: "SQL" },
+const VIEWS: { value: View; label: string }[] = [
+  { value: "changes", label: "Changes" },
+  { value: "sql", label: "SQL" },
 ];
 
 /** Lines of the list of problems; a paste can bring thousands. */
@@ -103,29 +104,7 @@ export function ReviewDialog({
             {describePending(summarize(changes))}. All of it is saved, or nothing if one fails.
           </DialogDescription>
         </DialogHeader>
-        <div
-          role="tablist"
-          aria-label="Show as"
-          className="flex w-fit items-center rounded-md bg-muted/60 p-0.5"
-        >
-          {VIEWS.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={view === id}
-              onClick={() => setView(id)}
-              className={cn(
-                "rounded px-2.5 py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                view === id
-                  ? "bg-background font-medium shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Show as" options={VIEWS} value={view} onChange={setView} />
         {problems.length > 0 && (
           <section
             aria-label="Values to look at"

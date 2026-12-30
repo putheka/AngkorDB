@@ -2,6 +2,7 @@ import { AlertTriangleIcon, CheckIcon, ChevronRightIcon, CopyIcon } from "lucide
 import { useEffect, useMemo, useState } from "react";
 
 import type { ExplainRun } from "@/bindings";
+import { Segmented } from "@/components/Segmented";
 import { Button } from "@/components/ui/button";
 import {
   formatMs,
@@ -18,6 +19,11 @@ import { cn } from "@/lib/utils";
 const count = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 type Mode = "tree" | "text" | "json";
+const FORMATS: { value: Mode; label: string }[] = [
+  { value: "tree", label: "Tree" },
+  { value: "text", label: "Text" },
+  { value: "json", label: "JSON" },
+];
 
 /** What a plan can't be shown as: the server's error, or text that isn't a plan. */
 function Problem({ title, children }: { title: string; children?: React.ReactNode }) {
@@ -130,25 +136,13 @@ function LoadedPlan({ run, plan, json }: { run: ExplainRun; plan: ParsedPlan; js
             {hottest.target ? ` on ${hottest.target}` : ""} ({formatShare(hottest.share)})
           </button>
         )}
-        <div role="tablist" aria-label="Plan format" className="ml-auto flex gap-1">
-          {(["tree", "text", "json"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="tab"
-              aria-selected={mode === m}
-              onClick={() => setMode(m)}
-              className={cn(
-                "rounded-md border px-2 py-0.5",
-                mode === m
-                  ? "bg-accent text-accent-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {m === "tree" ? "Tree" : m === "text" ? "Text" : "JSON"}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Plan format"
+          options={FORMATS}
+          value={mode}
+          onChange={setMode}
+          className="ml-auto"
+        />
       </div>
 
       {run.analyzed && run.statementKind !== "read" && (

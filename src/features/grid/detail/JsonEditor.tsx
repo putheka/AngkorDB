@@ -1,6 +1,7 @@
 import { ChevronDownIcon, ChevronUpIcon, Maximize2Icon, SearchIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { Segmented } from "@/components/Segmented";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { JsonRaw } from "@/features/grid/detail/JsonRaw";
@@ -12,6 +13,11 @@ import { cn } from "@/lib/utils";
 /** Lines of the tree in view: beside the table, and in the wide view. */
 const ROOM = 15;
 const WIDE_ROOM = 28;
+
+const MODES = [
+  { value: "tree", label: "Tree" },
+  { value: "raw", label: "Raw" },
+] as const;
 
 const number = new Intl.NumberFormat("en-US");
 
@@ -132,25 +138,7 @@ function JsonBody({
   return (
     <div className={cn("flex flex-col gap-1.5", isWide && "min-h-0 flex-1")}>
       <div className="flex items-center gap-1">
-        <div role="tablist" aria-label="JSON view" className="flex rounded-md border p-0.5 text-xs">
-          {(["tree", "raw"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="tab"
-              aria-selected={mode === m}
-              onClick={() => onMode(m)}
-              className={cn(
-                "rounded px-2 py-0.5",
-                mode === m
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {m === "tree" ? "Tree" : "Raw"}
-            </button>
-          ))}
-        </div>
+        <Segmented label="JSON view" options={MODES} value={mode} onChange={onMode} />
         <div className="ml-auto flex gap-1">
           {!readOnly && (
             <>
