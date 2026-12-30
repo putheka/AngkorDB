@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { PlusIcon } from "lucide-react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import type { StructureColumn, TableStructure } from "@/bindings";
 import { Button } from "@/components/ui/button";
@@ -32,10 +34,12 @@ import {
   toggleDropConstraint,
   toggleDropIndex,
   updateNewColumn,
+  type StructureEdits,
 } from "@/features/structure/edit/structureEdits";
-import { SaveNoticeBar, StructurePendingBar } from "@/features/structure/edit/StructurePendingBar";
+import { SaveNoticeBar, StructureTrouble } from "@/features/structure/edit/StructureNotices";
 import { StructurePreviewDialog } from "@/features/structure/edit/StructurePreviewDialog";
 import { UsingDialog } from "@/features/structure/edit/UsingDialog";
+import { PendingChip } from "@/features/grid/editing/Banners";
 import { InspectorFrame } from "@/features/grid/detail/InspectorFrame";
 import { InfoPanel } from "@/features/structure/InfoPanel";
 import {
@@ -44,20 +48,23 @@ import {
   TriggersTable,
   type ObjectsEditing,
 } from "@/features/structure/ObjectTables";
-import { SECTION_LABELS, SECTIONS, type Section } from "@/features/structure/sections";
+import { PageSection } from "@/features/structure/PageSection";
+import { SectionList } from "@/features/structure/SectionList";
+import type { Section } from "@/features/structure/sections";
+import { TableHeader } from "@/features/structure/TableHeader";
+import { useSectionScroll } from "@/features/structure/useSectionScroll";
 import { blockingError, errorMessage } from "@/lib/errors";
 import { useShortcut } from "@/features/shortcuts/registry";
 import { commands } from "@/lib/ipc";
 import { useLayoutStore } from "@/stores/layout";
-import { cn } from "@/lib/utils";
 import type { TableTab } from "@/stores/tabs";
 
-/** How many things each section has, for the number next to its name. */
-function counts(s: TableStructure): Partial<Record<Section, number>> {
+/** How many things each section has, with the ones that wait to be added. */
+function countsOf(s: TableStructure, edits: StructureEdits): Partial<Record<Section, number>> {
   return {
-    columns: s.columns.length,
-    indexes: s.indexes.length,
-    constraints: s.constraints.length,
+    columns: s.columns.length + edits.newColumns.length,
+    indexes: s.indexes.length + edits.newIndexes.length,
+    constraints: s.constraints.length + edits.newConstraints.length,
     triggers: s.triggers.length,
   };
 }
@@ -74,7 +81,10 @@ interface Props {
   onSection: (section: Section) => void;
 }
 
-/** How a table, view or materialized view is built: columns, indexes, constraints, triggers, info, DDL. */
+/**
+ * How a table, view or materialized view is built, on one page: what it is, its columns, indexes,
+ * constraints, triggers and DDL.
+ */
 export function StructureView({ connectionId, tab, section, onSection }: Props) {
   const { schema, name: table } = tab;
   // The details panel shows the table's info here, as it shows a row beside the rows.
@@ -169,7 +179,6 @@ export function StructureView({ connectionId, tab, section, onSection }: Props) 
     );
   }
 
-  const number = counts(data);
   const columnNames = finalColumnNames(data.columns, edits);
 
   const columnsEditing: ColumnsEditing | undefined = editable
@@ -216,71 +225,44 @@ export function StructureView({ connectionId, tab, section, onSection }: Props) 
   return (
     <div className="flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div
-          role="tablist"
-          aria-label="Structure"
-          className="flex shrink-0 gap-1 border-b px-2 py-1"
-        >
-          {SECTIONS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={section === id}
-              onClick={() => onSection(id)}
-              className={cn(
-                "flex items-center rounded-md border px-2 py-0.5 text-xs",
-                section === id
-                  ? "bg-accent text-accent-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {SECTION_LABELS[id]}
-              {number[id] !== undefined && (
-                <span className="ml-1.5 rounded-full bg-muted px-1.5 text-[10px] tabular-nums">
-                  {number[id]}
-                </span>
-              )}
-            </button>
-          ))}
-          {safeMode === "read-only" && (
-            <span className="ml-auto self-center text-[11px] text-muted-foreground">
-              Read-only connection: the structure can be looked at, not changed.
-            </span>
-          )}
-        </div>
-
         {notice && (
           <SaveNoticeBar
             notice={notice}
             onDismiss={() => useStructureEditStore.getState().setNotice(tab.id, null)}
           />
         )}
-        {staged > 0 && (
-          <StructurePendingBar
-            summary={describeEdits(edits)}
-            problems={found}
-            saving={saving}
-            error={error}
-            onPreview={() => setPreviewOpen(true)}
-            onSave={() => void save()}
-            onDiscard={() => {
-              useStructureEditStore.getState().discard(tab.id);
-              setError(null);
-            }}
-          />
+        <StructurePage
+          structure={data}
+          edits={edits}
+          section={section}
+          onSection={onSection}
+          columnsEditing={columnsEditing}
+          objectsEditing={objectsEditing}
+        />
+        <StructureTrouble problems={staged > 0 ? found : []} error={staged > 0 ? error : null} />
+        {(editable || safeMode === "read-only") && (
+          <footer className="@container/footer flex h-9 shrink-0 items-center justify-between gap-3 border-t px-3 text-xs">
+            <span className="min-w-0 truncate text-muted-foreground">
+              {editable
+                ? "Click a cell to change it. Nothing is saved until you press Save."
+                : "Read-only connection: the structure can be looked at, not changed."}
+            </span>
+            {staged > 0 && (
+              <PendingChip
+                text={`${describeEdits(edits)}, not saved`}
+                blocked={found.length > 0}
+                keys={{ save: "structure.save" }}
+                committing={saving}
+                onPreview={() => setPreviewOpen(true)}
+                onCommit={() => void save()}
+                onDiscard={() => {
+                  useStructureEditStore.getState().discard(tab.id);
+                  setError(null);
+                }}
+              />
+            )}
+          </footer>
         )}
-
-        <div className="min-h-0 flex-1 overflow-auto">
-          {section === "columns" && <ColumnsTable structure={data} editing={columnsEditing} />}
-          {section === "indexes" && <IndexesTable structure={data} editing={objectsEditing} />}
-          {section === "constraints" && (
-            <ConstraintsTable structure={data} editing={objectsEditing} />
-          )}
-          {section === "triggers" && <TriggersTable structure={data} />}
-          {section === "info" && <InfoPanel structure={data} />}
-          {section === "ddl" && <DdlPanel structure={data} />}
-        </div>
 
         {dialog?.kind === "using" && (
           <UsingDialog
@@ -327,6 +309,89 @@ export function StructureView({ connectionId, tab, section, onSection }: Props) 
           <InfoPanel structure={data} compact />
         </InspectorFrame>
       )}
+    </div>
+  );
+}
+
+/** The page itself. Mounted with the structure at hand, so it can go back to where it was. */
+function StructurePage({
+  structure,
+  edits,
+  section,
+  onSection,
+  columnsEditing,
+  objectsEditing,
+}: {
+  structure: TableStructure;
+  edits: StructureEdits;
+  section: Section;
+  onSection: (section: Section) => void;
+  columnsEditing: ColumnsEditing | undefined;
+  objectsEditing: ObjectsEditing | undefined;
+}) {
+  const [ddlOpen, setDdlOpen] = useState(section === "ddl");
+  const { page, jump, onScroll } = useSectionScroll(section, onSection);
+  const counts = countsOf(structure, edits);
+  const jumpTo = (id: Section) => {
+    // It has to be there to go to.
+    if (id === "ddl") flushSync(() => setDdlOpen(true));
+    jump(id);
+  };
+  const add = (label: string, onAdd: () => void): ReactNode => (
+    <Button size="xs" variant="outline" aria-label={`Add ${label}`} onClick={onAdd}>
+      <PlusIcon /> Add
+    </Button>
+  );
+
+  return (
+    <div className="@container/structure flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col @[44rem]/structure:flex-row">
+        <SectionList current={section} counts={counts} onJump={jumpTo} />
+        <div ref={page} onScroll={onScroll} className="min-h-0 min-w-0 flex-1 overflow-auto">
+          <div data-section="info">
+            <TableHeader structure={structure} />
+          </div>
+          <PageSection
+            id="columns"
+            count={counts.columns ?? 0}
+            action={columnsEditing && add("a column", columnsEditing.onAdd)}
+          >
+            <ColumnsTable structure={structure} editing={columnsEditing} onJump={jumpTo} />
+          </PageSection>
+          <PageSection
+            id="indexes"
+            count={counts.indexes ?? 0}
+            action={objectsEditing && add("an index", objectsEditing.onAddIndex)}
+          >
+            <IndexesTable structure={structure} editing={objectsEditing} />
+          </PageSection>
+          <PageSection
+            id="constraints"
+            count={counts.constraints ?? 0}
+            action={objectsEditing && add("a constraint", objectsEditing.onAddConstraint)}
+          >
+            <ConstraintsTable structure={structure} editing={objectsEditing} />
+          </PageSection>
+          <PageSection id="triggers" count={counts.triggers ?? 0}>
+            <TriggersTable structure={structure} />
+          </PageSection>
+          <PageSection
+            id="ddl"
+            action={
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-expanded={ddlOpen}
+                onClick={() => setDdlOpen(!ddlOpen)}
+              >
+                {ddlOpen ? "Hide" : "Show"}
+              </Button>
+            }
+          >
+            {ddlOpen && <DdlPanel structure={structure} />}
+          </PageSection>
+        </div>
+      </div>
     </div>
   );
 }

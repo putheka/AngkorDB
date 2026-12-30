@@ -25,7 +25,7 @@ export function DdlPanel({ structure }: { structure: TableStructure }) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex flex-col">
       <div className="flex shrink-0 items-center gap-3 border-b px-3 py-1.5 text-xs">
         {needs && (
           <label className="flex items-center gap-1.5">
@@ -47,7 +47,7 @@ export function DdlPanel({ structure }: { structure: TableStructure }) {
       <pre
         aria-label="DDL"
         tabIndex={0}
-        className="min-h-0 flex-1 overflow-auto p-3 text-xs leading-relaxed select-text"
+        className="overflow-x-auto p-3 text-xs leading-relaxed select-text"
       >
         <SqlText code={text} />
       </pre>

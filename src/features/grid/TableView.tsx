@@ -538,7 +538,12 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
             ? {
                 pending: (
                   <PendingChip
-                    summary={summary}
+                    text={`${describePending(summary)} not saved`}
+                    keys={{
+                      preview: "table.preview",
+                      discard: "table.discard",
+                      save: "table.save",
+                    }}
                     committing={committing}
                     onPreview={() => setPreviewOpen(true)}
                     onCommit={() => void requestCommit()}

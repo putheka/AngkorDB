@@ -3,60 +3,21 @@ import { AlertTriangleIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SaveNotice } from "@/features/structure/edit/structureEditStore";
 import { errorDetails, errorMessage } from "@/lib/errors";
-import { Shortcut } from "@/features/shortcuts/Shortcut";
 
-interface Props {
-  summary: string;
-  problems: string[];
-  saving: boolean;
-  error: unknown;
-  onPreview: () => void;
-  onSave: () => void;
-  onDiscard: () => void;
-}
-
-/** "3 changes staged": preview the SQL, save, or throw them away. */
-export function StructurePendingBar({
-  summary,
-  problems,
-  saving,
-  error,
-  onPreview,
-  onSave,
-  onDiscard,
-}: Props) {
+/** What stands in the way of saving, or why it failed. Right above the bar with Save. */
+export function StructureTrouble({ problems, error }: { problems: string[]; error: unknown }) {
+  if (problems.length === 0 && error === null) return null;
   return (
-    <div className="shrink-0 border-b bg-warning-solid/10 px-3 py-1.5 text-xs">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">Not saved yet:</span>
-        <span>{summary}</span>
-        <div className="ml-auto flex gap-1.5">
-          <Button size="xs" variant="outline" onClick={onPreview}>
-            Preview SQL
-          </Button>
-          <Button size="xs" onClick={onSave} disabled={saving || problems.length > 0}>
-            {saving ? (
-              "Saving…"
-            ) : (
-              <>
-                Save (<Shortcut id="structure.save" />)
-              </>
-            )}
-          </Button>
-          <Button size="xs" variant="ghost" onClick={onDiscard} disabled={saving}>
-            Discard
-          </Button>
-        </div>
-      </div>
+    <div className="max-h-40 shrink-0 overflow-y-auto border-t px-3 py-1.5 text-xs">
       {problems.length > 0 && (
-        <ul role="status" className="mt-1 list-disc pl-5 text-warning">
+        <ul role="status" className="list-disc pl-5 text-warning">
           {problems.map((p) => (
             <li key={p}>{p}</li>
           ))}
         </ul>
       )}
       {error !== null && (
-        <div role="alert" className="mt-1">
+        <div role="alert">
           <p className="font-medium text-destructive">{errorMessage(error)}</p>
           {errorDetails(error).map((line) => (
             <p key={line} className="text-muted-foreground">

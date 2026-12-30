@@ -16,18 +16,14 @@ export function Th({ className, children }: { className?: string; children?: Rea
     <th
       scope="col"
       className={cn(
-        "sticky top-0 z-10 border-b bg-background px-2 py-1 text-left font-medium text-muted-foreground",
+        // Under the name of its section, which stays in view too.
+        "sticky top-7 z-10 border-b bg-background px-2 py-1 text-left font-medium text-muted-foreground",
         className,
       )}
     >
       {children}
     </th>
   );
-}
-
-/** What a section says when it has nothing in it. */
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="p-6 text-center text-sm text-muted-foreground">{children}</p>;
 }
 
 /** A small label next to a name: `unique`, `deferrable`, `not validated`, … */

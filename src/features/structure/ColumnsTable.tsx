@@ -1,12 +1,6 @@
-import {
-  KeyRoundIcon,
-  Link2Icon,
-  PlusIcon,
-  RotateCcwIcon,
-  Trash2Icon,
-  Undo2Icon,
-  XIcon,
-} from "lucide-react";
+import { KeyRoundIcon, Link2Icon, RotateCcwIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
+
+import { useMemo } from "react";
 
 import type { StructureColumn, TableStructure } from "@/bindings";
 import { Button } from "@/components/ui/button";
@@ -16,7 +10,9 @@ import type {
   NewColumn,
   StructureEdits,
 } from "@/features/structure/edit/structureEdits";
-import { Empty, Table, Th } from "@/features/structure/table";
+import { columnUses, type ColumnUses } from "@/features/structure/columnUses";
+import type { Section } from "@/features/structure/sections";
+import { Table, Th } from "@/features/structure/table";
 import { cn } from "@/lib/utils";
 import { useTabsStore } from "@/stores/tabs";
 
@@ -39,6 +35,27 @@ function Extras({ column }: { column: StructureColumn }) {
   ));
 }
 
+/** What else is on this column; each goes to where it is listed. */
+function Uses({ uses, onJump }: { uses: ColumnUses; onJump: (section: Section) => void }) {
+  const mark = (label: string, lines: string[], section: Section) => (
+    <button
+      type="button"
+      title={lines.join("\n")}
+      aria-label={`${label}: ${lines.join("; ")}`}
+      onClick={() => onJump(section)}
+      className="mr-1 rounded-full border px-1.5 py-px text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
+    >
+      {label}
+    </button>
+  );
+  return (
+    <>
+      {uses.indexes.length > 0 && mark(uses.unique ? "unique" : "indexed", uses.indexes, "indexes")}
+      {uses.checks.length > 0 && mark("checked", uses.checks, "constraints")}
+    </>
+  );
+}
+
 /** What the table needs to let the columns be edited in place. */
 export interface ColumnsEditing {
   edits: StructureEdits;
@@ -56,48 +73,56 @@ export interface ColumnsEditing {
 export function ColumnsTable({
   structure,
   editing,
+  onJump,
 }: {
   structure: TableStructure;
   editing?: ColumnsEditing;
+  onJump: (section: Section) => void;
 }) {
-  if (structure.columns.length === 0 && !editing) return <Empty>This has no columns.</Empty>;
+  const uses = useMemo(() => columnUses(structure), [structure]);
   return (
-    <div>
-      {editing && (
-        <div className="flex items-center gap-2 border-b px-3 py-1.5 text-xs text-muted-foreground">
-          Click a cell to change it. Nothing is saved until you press Save.
-          <Button size="xs" variant="outline" className="ml-auto" onClick={editing.onAdd}>
-            <PlusIcon /> Column
-          </Button>
-        </div>
-      )}
-      <Table label="Columns">
-        <thead>
-          <tr>
-            <Th className="w-10 text-right">#</Th>
-            <Th>Name</Th>
-            <Th>Type</Th>
-            <Th className="w-16">Null</Th>
-            <Th>Default</Th>
-            <Th>Extra</Th>
-            <Th>Comment</Th>
-            {editing && <Th className="right-0 z-20 w-16" />}
-          </tr>
-        </thead>
-        <tbody>
-          {structure.columns.map((column) => (
-            <ColumnRow key={column.name} column={column} editing={editing} />
-          ))}
-          {editing?.edits.newColumns.map((column) => (
-            <NewColumnRow key={column.id} column={column} editing={editing} />
-          ))}
-        </tbody>
-      </Table>
-    </div>
+    <Table label="Columns">
+      <thead>
+        <tr>
+          <Th className="w-10 text-right">#</Th>
+          <Th>Name</Th>
+          <Th>Type</Th>
+          <Th className="w-16">Null</Th>
+          <Th>Default</Th>
+          <Th>Extra</Th>
+          <Th>Comment</Th>
+          {editing && <Th className="right-0 z-20 w-16" />}
+        </tr>
+      </thead>
+      <tbody>
+        {structure.columns.map((column) => (
+          <ColumnRow
+            key={column.name}
+            column={column}
+            uses={uses.get(column.name)}
+            editing={editing}
+            onJump={onJump}
+          />
+        ))}
+        {editing?.edits.newColumns.map((column) => (
+          <NewColumnRow key={column.id} column={column} editing={editing} />
+        ))}
+      </tbody>
+    </Table>
   );
 }
 
-function ColumnRow({ column, editing }: { column: StructureColumn; editing?: ColumnsEditing }) {
+function ColumnRow({
+  column,
+  uses,
+  editing,
+  onJump,
+}: {
+  column: StructureColumn;
+  uses: ColumnUses | undefined;
+  editing?: ColumnsEditing;
+  onJump: (section: Section) => void;
+}) {
   const edit = editing?.edits.columns[column.name];
   const dropped = editing?.edits.droppedColumns.includes(column.name) ?? false;
   const canEdit = editing !== undefined && !dropped;
@@ -212,6 +237,7 @@ function ColumnRow({ column, editing }: { column: StructureColumn; editing?: Col
       </td>
       <td className="px-2 py-1 whitespace-nowrap">
         <Extras column={column} />
+        {uses && <Uses uses={uses} onJump={onJump} />}
       </td>
       <td className="min-w-24 px-2 py-1 break-words text-muted-foreground">
         {editing ? (
@@ -233,6 +259,7 @@ function ColumnRow({ column, editing }: { column: StructureColumn; editing?: Col
           {edit && !dropped && (
             <Button
               size="icon-xs"
+              className="-my-1"
               variant="ghost"
               aria-label={`Undo the changes to ${column.name}`}
               onClick={() => editing.onRevert(column.name)}
@@ -242,6 +269,7 @@ function ColumnRow({ column, editing }: { column: StructureColumn; editing?: Col
           )}
           <Button
             size="icon-xs"
+            className="-my-1"
             variant="ghost"
             aria-label={dropped ? `Keep ${column.name}` : `Drop ${column.name}`}
             onClick={() => editing.onToggleDrop(column.name)}
@@ -311,6 +339,7 @@ function NewColumnRow({ column, editing }: { column: NewColumn; editing: Columns
       <td className="sticky right-0 bg-background px-2 py-1">
         <Button
           size="icon-xs"
+          className="-my-1"
           variant="ghost"
           aria-label="Remove the new column"
           onClick={() => editing.onRemoveNew(column.id)}

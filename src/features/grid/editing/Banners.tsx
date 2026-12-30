@@ -2,7 +2,6 @@ import { BusyLabel } from "@/components/BusyLabel";
 import { LockIcon, PencilIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { describePending, type PendingSummary } from "@/features/grid/editing/changes";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 
@@ -20,7 +19,12 @@ export function ReadOnlyBanner({ reason }: { reason: string }) {
 }
 
 interface PendingChipProps {
-  summary: PendingSummary;
+  /** "3 changes not saved". */
+  text: string;
+  /** Why it can't be saved yet. */
+  blocked?: boolean;
+  /** The keys to show on the buttons. */
+  keys: { preview?: string; discard?: string; save: string };
   /** Writing right now. */
   committing: boolean;
   onPreview: () => void;
@@ -33,7 +37,9 @@ interface PendingChipProps {
  * footer: it comes and goes without moving the rows. Its words shorten before its buttons do.
  */
 export function PendingChip({
-  summary,
+  text,
+  blocked = false,
+  keys,
   committing,
   onPreview,
   onCommit,
@@ -45,25 +51,29 @@ export function PendingChip({
       className="flex min-w-0 items-center gap-1 rounded-md bg-warning-solid/15 py-0.5 pr-0.5 pl-2"
     >
       <PencilIcon className="size-3 shrink-0 text-warning" />
-      <span className="min-w-0 truncate tabular-nums">{describePending(summary)} not saved</span>
+      <span className="min-w-0 truncate tabular-nums">{text}</span>
       <Button size="xs" variant="ghost" disabled={committing} onClick={onPreview}>
         Preview SQL
-        <kbd className="ml-1 text-[10px] opacity-60 @max-[56rem]/footer:hidden">
-          <Shortcut id="table.preview" />
-        </kbd>
+        {keys.preview && (
+          <kbd className="ml-1 text-[10px] opacity-60 @max-[56rem]/footer:hidden">
+            <Shortcut id={keys.preview} />
+          </kbd>
+        )}
       </Button>
       <Button size="xs" variant="ghost" disabled={committing} onClick={onDiscard}>
         Discard
-        <kbd className="ml-1 text-[10px] opacity-60 @max-[56rem]/footer:hidden">
-          <Shortcut id="table.discard" />
-        </kbd>
+        {keys.discard && (
+          <kbd className="ml-1 text-[10px] opacity-60 @max-[56rem]/footer:hidden">
+            <Shortcut id={keys.discard} />
+          </kbd>
+        )}
       </Button>
-      <Button size="xs" disabled={committing} onClick={onCommit}>
+      <Button size="xs" disabled={committing || blocked} onClick={onCommit}>
         <BusyLabel busy={committing} working="Saving…">
           Save
         </BusyLabel>
         <kbd className="ml-1 text-[10px] opacity-70 @max-[56rem]/footer:hidden">
-          <Shortcut id="table.save" />
+          <Shortcut id={keys.save} />
         </kbd>
       </Button>
     </div>
