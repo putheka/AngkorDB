@@ -195,6 +195,8 @@ export interface DataGridProps {
   onActiveRowChange?: (row: number | null) => void;
   /** Select the first row once there is one, then say so. */
   focusFirstRow?: boolean;
+  /** The column to select in that row, scrolled to; the first one if there is none. */
+  focusColumn?: string | null;
   onFocused?: () => void;
   /** Columns that are (part of) a foreign key get an arrow; following it opens the referenced rows. */
   foreignKeys?: ForeignKeyNavigation;
@@ -258,6 +260,7 @@ export function DataGrid({
   onToggleDetail,
   onActiveRowChange,
   focusFirstRow,
+  focusColumn,
   onFocused,
   foreignKeys,
   columnInfo,
@@ -329,24 +332,41 @@ export function DataGrid({
   // Set while rendering, not in an effect, so the row is selected in the first frame it shows.
   const [focusing, setFocusing] = useState(false);
   const wantsFocus = Boolean(focusFirstRow) && rows.length > 0;
+  const focusAt = focusColumn ? visible.findIndex((v) => v.column.name === focusColumn) : 0;
   if (wantsFocus !== focusing) {
     setFocusing(wantsFocus);
     if (wantsFocus) {
       setSelection({
         ...NO_SELECTION,
         current: {
-          cell: [0, newCount],
-          range: { x: 0, y: newCount, width: 1, height: 1 },
+          cell: [Math.max(0, focusAt), newCount],
+          range: { x: Math.max(0, focusAt), y: newCount, width: 1, height: 1 },
           rangeStack: [],
         },
       });
     }
   }
+  const focusTaken = useRef(false);
+  const revealing = useRef(0);
   useEffect(() => {
     if (!focusing) return;
+    focusTaken.current = true;
     onActiveRowChange?.(newCount);
+    // A grid that has only just appeared ignores a scroll: ask until the scroller moved, once.
+    // (Where its cells are lags behind, so asking again after that would scroll too far.) The
+    // request ends right away; the scrolling goes on without it.
+    const reveal = (tries: number) => {
+      const scroller = wrapper.current?.querySelector(".dvn-scroller");
+      const before = scroller?.scrollLeft;
+      grid.current?.scrollTo(focusAt, newCount);
+      if (scroller?.scrollLeft === before && tries < SCROLL_TRIES) {
+        revealing.current = requestAnimationFrame(() => reveal(tries + 1));
+      }
+    };
+    cancelAnimationFrame(revealing.current);
+    if (focusAt > 0) revealing.current = requestAnimationFrame(() => reveal(0));
     onFocused?.();
-  }, [focusing, newCount, onActiveRowChange, onFocused]);
+  }, [focusing, focusAt, newCount, onActiveRowChange, onFocused]);
 
   // Widths the user hasn't set are worked out once, from the first page, and then kept: pages
   // must not change column widths under the reader.
@@ -942,7 +962,8 @@ export function DataGrid({
         return;
       }
       restored.current = memoryKey;
-      if (!position?.cell) return;
+      // A cell that was asked for wins over the one that was left.
+      if (!position?.cell || focusTaken.current) return;
       const [col, row] = position.cell;
       setSelection({
         columns: CompactSelection.empty(),

@@ -90,10 +90,10 @@ export function AppShell() {
   useWorkspacePersistence();
 
   useShortcutDispatcher();
-  useShortcut("app.find", () => usePaletteStore.getState().toggle("objects"), {
+  useShortcut("app.find", () => usePaletteStore.getState().toggle("tables"), {
     enabled: connected,
   });
-  useShortcut("app.commands", () => usePaletteStore.getState().toggle("commands"), {
+  useShortcut("app.commands", () => usePaletteStore.getState().toggle("all"), {
     enabled: connected,
   });
   useShortcut("app.databases", () => usePaletteStore.getState().toggle("databases"), {

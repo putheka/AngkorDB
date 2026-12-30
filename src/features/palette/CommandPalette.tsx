@@ -1,3 +1,4 @@
+import { XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { DbObject } from "@/bindings";
@@ -11,42 +12,38 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command";
-import { useConnections } from "@/features/connections/useConnections";
+import { ColumnResults } from "@/features/palette/ColumnResults";
+import { DatabaseResults } from "@/features/palette/DatabaseResults";
 import {
   defaultObjects,
-  matchLabels,
   matchObjects,
+  MAX_ROWS,
   resolveRecents,
   type Match,
 } from "@/features/palette/items";
 import { openObject } from "@/features/palette/openObject";
+import {
+  mergeHits,
+  rank,
+  readScope,
+  type Hit,
+  type Kind,
+  type Scope,
+} from "@/features/palette/ranking";
 import { useRecents } from "@/features/palette/recents";
 import { RowJumpResults } from "@/features/palette/RowJumpResults";
 import { useAllObjects } from "@/features/palette/useAllObjects";
-import { DatabaseResults } from "@/features/palette/DatabaseResults";
+import { entriesAbout, useEntries, type Entry } from "@/features/palette/useEntries";
 import { Highlighted } from "@/features/sidebar/Highlighted";
 import { OBJECT_ICONS } from "@/features/sidebar/objectIcons";
-import { useCurrentSchema, useDatabases, useSwitchDatabase } from "@/features/sidebar/useSchema";
+import { useSwitchDatabase } from "@/features/sidebar/useSchema";
 import { errorMessage } from "@/lib/errors";
-import { useBrowserStore } from "@/stores/browser";
-import { COMMANDS } from "@/features/shortcuts/commands";
-import { shortcutLabel } from "@/features/shortcuts/labels";
-import { isAvailable, runCommand } from "@/features/shortcuts/registry";
-import { usePaletteStore, type PaletteMode } from "@/stores/palette";
-import { useShortcuts } from "@/stores/shortcuts";
-import { useSessionStore } from "@/stores/session";
-import { useBackupDialog } from "@/stores/backupDialog";
-import { useRecentNotebooks } from "@/features/notebook/notebookRecentsStore";
-import { pickNotebookFile } from "@/lib/pickFile";
-import { useCompareDialog } from "@/stores/compareDialog";
-import { useGenerateDialog } from "@/stores/generateDialog";
-import { useImportDialog } from "@/stores/importDialog";
-import { openSearch } from "@/features/search/searchTabs";
-import { useTabsStore } from "@/stores/tabs";
+import { usePaletteStore } from "@/stores/palette";
+import { tableTabId, useTabsStore } from "@/stores/tabs";
 
 const NO_RECENTS: never[] = [];
 
-const KIND_LABEL: Partial<Record<DbObject["kind"], string>> = {
+const OBJECT_KIND: Partial<Record<DbObject["kind"], string>> = {
   view: "view",
   materializedView: "materialized view",
   foreignTable: "foreign table",
@@ -57,66 +54,95 @@ const KIND_LABEL: Partial<Record<DbObject["kind"], string>> = {
   enumType: "type",
 };
 
-const TITLES: Record<PaletteMode, string> = {
-  objects: "Open",
-  commands: "Commands",
-  databases: "Databases",
-};
-const DESCRIPTIONS: Record<PaletteMode, string> = {
-  objects: "Search for a table, view, function or other object.",
-  commands: "Switch database, schema or connection, or run a command.",
-  databases: "Search for a database of this server and switch to it.",
-};
-const PLACEHOLDERS: Record<PaletteMode, string> = {
-  objects: "Find a table, view, function…",
-  commands: "Type a command, database, schema…",
-  databases: "Find a database…",
+const SCOPES: Record<Scope, { chip: string; placeholder: string }> = {
+  all: { chip: "", placeholder: "Search tables, tabs, queries, commands…" },
+  tables: { chip: "Tables", placeholder: "Find a table, view, function…" },
+  commands: { chip: "Commands", placeholder: "Run a command…" },
+  databases: { chip: "Databases", placeholder: "Find a database…" },
+  columns: { chip: "Columns", placeholder: "Find a column, or table.column…" },
 };
 
-/** ⌘P finds an object, ⌘K runs a command or switches database, schema or connection. */
+/** The signs that narrow the search, shown under it. */
+const SIGNS: { sign: string; scope: Scope; label: string }[] = [
+  { sign: ">", scope: "commands", label: "commands" },
+  { sign: "@", scope: "databases", label: "databases" },
+  { sign: "#", scope: "columns", label: "columns" },
+];
+
+/**
+ * The one search of the app. ⌘K looks through everything; a scope narrows it: `>` commands, `@`
+ * databases, `#` columns. ⌘P starts with tables, ⌘O with databases. Backspace in the empty box
+ * takes the scope away.
+ */
 export function CommandPalette({ connectionId }: { connectionId: string }) {
-  const mode = usePaletteStore((s) => s.mode);
+  const scope = usePaletteStore((s) => s.scope);
   const close = usePaletteStore((s) => s.close);
 
   return (
     <CommandDialog
-      open={mode !== null}
+      open={scope !== null}
       onOpenChange={(open) => !open && close()}
-      title={TITLES[mode ?? "objects"]}
-      description={DESCRIPTIONS[mode ?? "objects"]}
+      title="Search"
+      description="Search tables, open tabs, saved queries, notebooks, commands, databases and connections."
       className="sm:max-w-xl"
     >
-      {/* Mounted only while open and re-created per mode, so each opening starts with an empty search. */}
-      {mode && <PaletteBody key={mode} mode={mode} connectionId={connectionId} />}
+      {/* Mounted only while open, so each opening starts with an empty search. */}
+      {scope && <PaletteBody scope={scope} connectionId={connectionId} />}
     </CommandDialog>
   );
 }
 
-function PaletteBody({ mode, connectionId }: { mode: PaletteMode; connectionId: string }) {
+function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: string }) {
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const setScope = usePaletteStore((s) => s.open);
+
+  const type = (text: string) => {
+    const next = readScope(scope, text);
+    setQuery(next.query);
+    setError(null);
+    if (next.scope !== scope) setScope(next.scope);
+  };
+  const { chip, placeholder } = SCOPES[scope];
+  const results = { connectionId, query, onError: setError };
 
   return (
-    <Command shouldFilter={false} loop>
+    // Made anew for another scope: the first result is the chosen one again.
+    <Command key={scope} shouldFilter={false} loop>
       <CommandInput
         value={query}
-        onValueChange={(value) => {
-          setQuery(value);
-          setError(null);
+        onValueChange={type}
+        onKeyDown={(e) => {
+          if (e.key !== "Backspace" || query !== "" || scope === "all") return;
+          e.preventDefault();
+          setScope("all");
         }}
-        placeholder={PLACEHOLDERS[mode]}
+        placeholder={placeholder}
         autoFocus
+        before={
+          chip && (
+            <button
+              type="button"
+              aria-label={`Search everything, not only ${chip.toLowerCase()}`}
+              onClick={() => setScope("all")}
+              className="flex h-5 items-center gap-1 rounded bg-primary/20 pr-1 pl-1.5 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {chip}
+              <XIcon aria-hidden className="size-3" />
+            </button>
+          )
+        }
       />
       <CommandList className="max-h-96">
-        {mode !== "databases" && (
-          <RowJumpResults connectionId={connectionId} query={query} onError={setError} />
-        )}
-        {mode === "objects" ? (
+        {(scope === "all" || scope === "tables") && <RowJumpResults {...results} />}
+        {scope === "tables" ? (
           <ObjectResults connectionId={connectionId} query={query} />
-        ) : mode === "databases" ? (
-          <DatabaseResults connectionId={connectionId} query={query} onError={setError} />
+        ) : scope === "databases" ? (
+          <DatabaseResults {...results} />
+        ) : scope === "columns" ? (
+          <ColumnResults connectionId={connectionId} query={query} />
         ) : (
-          <CommandResults connectionId={connectionId} query={query} onError={setError} />
+          <EverythingResults {...results} only={scope === "commands" ? "command" : null} />
         )}
       </CommandList>
       {error && (
@@ -126,15 +152,177 @@ function PaletteBody({ mode, connectionId }: { mode: PaletteMode; connectionId: 
       )}
       <div className="flex items-center gap-3 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
         <span>↑↓ move</span>
-        <span>↵ {mode === "objects" ? "open" : mode === "databases" ? "switch" : "run"}</span>
+        <span>↵ open</span>
         <span>esc close</span>
-        <span className="ml-auto">
-          {mode === "objects"
-            ? `${shortcutLabel("app.commands")} commands`
-            : `${shortcutLabel("app.find")} objects`}
-        </span>
+        {scope === "all" ? (
+          <span className="ml-auto flex items-center gap-1">
+            {SIGNS.map(({ sign, scope: narrower, label }) => (
+              <button
+                key={sign}
+                type="button"
+                onClick={() => setScope(narrower)}
+                className="rounded px-1 outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="font-mono text-foreground">{sign}</span> {label}
+              </button>
+            ))}
+          </span>
+        ) : (
+          query === "" && <span className="ml-auto">⌫ search everything</span>
+        )}
       </div>
     </Command>
+  );
+}
+
+/** A table or other object as a row of the list. */
+type ObjectEntry = { kind: "object"; label: string; object: DbObject };
+
+const KIND_LABEL: Record<Exclude<Kind, "object" | "column">, string> = {
+  tab: "open tab",
+  query: "saved query",
+  notebook: "notebook",
+  command: "command",
+  database: "database",
+  schema: "schema",
+  connection: "connection",
+};
+/** The groups shown before anything is typed. Databases have a scope of their own. */
+const START_GROUPS: { kind: Kind; heading: string }[] = [
+  { kind: "tab", heading: "Open tabs" },
+  { kind: "command", heading: "Commands" },
+  { kind: "schema", heading: "Schemas" },
+  { kind: "connection", heading: "Connections" },
+];
+const START_RECENTS = 5;
+
+const asEntry = ({ item, ...hit }: Match<DbObject>): Hit<ObjectEntry> => ({
+  ...hit,
+  item: { kind: "object", label: item.name, object: item },
+});
+
+function EverythingResults({
+  connectionId,
+  query,
+  only,
+  onError,
+}: {
+  connectionId: string;
+  query: string;
+  /** Just this kind. */
+  only: Kind | null;
+  onError: (message: string | null) => void;
+}) {
+  const close = usePaletteStore((s) => s.close);
+  const switchDatabase = useSwitchDatabase(connectionId);
+  const { objects, pending } = useAllObjects(connectionId);
+  const recents = useRecents((s) => s.byConnection[connectionId]) ?? NO_RECENTS;
+  const manySchemas = useMemo(() => new Set(objects.map((o) => o.schema)).size > 1, [objects]);
+  const everything = useEntries(connectionId);
+  const entries = only ? everything.filter((e) => e.kind === only) : everything;
+  const found = useMemo(
+    () => (only ? [] : matchObjects(objects, query).map(asEntry)),
+    [only, objects, query],
+  );
+
+  const choose = (entry: Entry) => {
+    onError(null);
+    if (entry.database !== undefined) {
+      // Stay open until the switch works, so a failure can be shown here.
+      switchDatabase.mutate(entry.database, {
+        onSuccess: () => close(),
+        onError: (e) => onError(errorMessage(e)),
+      });
+      return;
+    }
+    close();
+    entry.run();
+  };
+  const objectRow = (group: string, hit: Hit<ObjectEntry>) => (
+    <ObjectRow
+      key={`${group}:${hit.item.object.kind}:${hit.item.object.oid}`}
+      value={`${group}:${hit.item.object.kind}:${hit.item.object.oid}`}
+      match={{ ...hit, item: hit.item.object }}
+      showSchema={manySchemas}
+      onChoose={(object) => {
+        close();
+        openObject(object);
+      }}
+    />
+  );
+  const entryRow = (hit: Hit<Entry>, sayKind: boolean) => (
+    <EntryRow key={hit.item.id} hit={hit} sayKind={sayKind} onChoose={choose} />
+  );
+
+  if (query.trim() === "") {
+    const recent = only ? [] : resolveRecents(recents, objects).slice(0, START_RECENTS);
+    return (
+      <>
+        {recent.length > 0 && (
+          <CommandGroup heading="Recent">
+            {recent.map((o) => objectRow("recent", asEntry({ item: o, indices: [], score: 0 })))}
+          </CommandGroup>
+        )}
+        {START_GROUPS.map(({ kind, heading }) => {
+          const group = entries.filter((e) => e.kind === kind);
+          return group.length === 0 ? null : (
+            <CommandGroup key={kind} heading={heading}>
+              {rank(group, "").map((hit) => entryRow(hit, false))}
+            </CommandGroup>
+          );
+        })}
+      </>
+    );
+  }
+
+  // A table that is open is found as a table; its tab would be the same row twice.
+  const known = new Set(found.map((h) => tableTabId(h.item.object.schema, h.item.object.name)));
+  const others = entries.filter((e) => e.kind !== "tab" || !known.has(e.id.slice("tab:".length)));
+  const named = found.find((h) => h.item.label.toLowerCase() === query.trim().toLowerCase());
+  const about = named ? entriesAbout(named.item.object) : [];
+  const hits = mergeHits<ObjectEntry | Entry>([found, rank(others, query)], query, about, MAX_ROWS);
+  if (hits.length === 0) {
+    return <CommandEmpty>{pending ? "Searching…" : "Nothing matches."}</CommandEmpty>;
+  }
+  return (
+    <CommandGroup heading="Results">
+      {hits.map(({ item, ...hit }) =>
+        "object" in item
+          ? objectRow("hit", { ...hit, item })
+          : entryRow({ ...hit, item }, only === null),
+      )}
+    </CommandGroup>
+  );
+}
+
+function EntryRow({
+  hit: { item, indices },
+  sayKind,
+  onChoose,
+}: {
+  hit: Hit<Entry>;
+  /** Rows of different kinds are mixed. */
+  sayKind: boolean;
+  onChoose: (entry: Entry) => void;
+}) {
+  const Icon = item.icon;
+  const kind =
+    sayKind && item.kind !== "object" && item.kind !== "column" ? KIND_LABEL[item.kind] : null;
+  return (
+    <CommandItem value={item.id} onSelect={() => onChoose(item)}>
+      <Icon className="text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate">
+        <Highlighted text={item.label} indices={indices} />
+      </span>
+      {(item.current || item.hint || kind) && (
+        <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+          {item.current && <span>current</span>}
+          {item.hint && <span>{item.hint}</span>}
+          {kind && <span>{kind}</span>}
+        </span>
+      )}
+      {item.shortcut && <CommandShortcut>{item.shortcut}</CommandShortcut>}
+    </CommandItem>
   );
 }
 
@@ -178,15 +366,10 @@ function ObjectResults({ connectionId, query }: { connectionId: string; query: s
       </>
     );
   }
-  return (
-    <>
-      {matches.length === 0 && (
-        <CommandEmpty>{pending ? "Searching…" : "Nothing matches."}</CommandEmpty>
-      )}
-      {matches.length > 0 && (
-        <CommandGroup heading="Results">{matches.map((m) => row("hit", m))}</CommandGroup>
-      )}
-    </>
+  return matches.length === 0 ? (
+    <CommandEmpty>{pending ? "Searching…" : "Nothing matches."}</CommandEmpty>
+  ) : (
+    <CommandGroup heading="Results">{matches.map((m) => row("hit", m))}</CommandGroup>
   );
 }
 
@@ -203,7 +386,10 @@ function ObjectRow({
 }) {
   const { item } = match;
   const Icon = OBJECT_ICONS[item.kind];
-  const kind = KIND_LABEL[item.kind];
+  const kind = OBJECT_KIND[item.kind];
+  const isOpen = useTabsStore((s) =>
+    s.tabs.some((t) => t.id === tableTabId(item.schema, item.name)),
+  );
   return (
     <CommandItem value={value} onSelect={() => onChoose(item)}>
       <Icon className="text-muted-foreground" />
@@ -212,244 +398,10 @@ function ObjectRow({
         {item.detail && <span className="ml-1 text-xs text-muted-foreground">{item.detail}</span>}
       </span>
       <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+        {isOpen && <span>open</span>}
         {kind && <span>{kind}</span>}
         {showSchema && <span>{item.schema}</span>}
       </span>
     </CommandItem>
-  );
-}
-
-type Entry = {
-  id: string;
-  group: "Commands" | "Databases" | "Schemas" | "Connections";
-  label: string;
-  hint?: string;
-  shortcut?: string;
-  current?: boolean;
-  run: () => void;
-};
-
-const GROUP_ORDER: Entry["group"][] = ["Commands", "Databases", "Schemas", "Connections"];
-
-/** What to call an entry in the one-list view. */
-const KIND_OF_ENTRY: Record<Entry["group"], string> = {
-  Commands: "command",
-  Databases: "database",
-  Schemas: "schema",
-  Connections: "connection",
-};
-
-function CommandResults({
-  connectionId,
-  query,
-  onError,
-}: {
-  connectionId: string;
-  query: string;
-  onError: (message: string | null) => void;
-}) {
-  const close = usePaletteStore((s) => s.close);
-  const databases = useDatabases(connectionId);
-  const { schema: currentSchema, schemas } = useCurrentSchema(connectionId);
-  const { data: connections = [] } = useConnections();
-  const switchDatabase = useSwitchDatabase(connectionId);
-  const overrides = useShortcuts((s) => s.overrides);
-  const recentNotebooks = useRecentNotebooks((s) => s.list);
-  // The table in front, if it is a table (a view has no rows to add).
-  const frontTable = useTabsStore((s) => {
-    const front = s.tabs.find((t) => t.id === s.activeId);
-    return front?.kind === "table" &&
-      (front.objectKind === "table" || front.objectKind === "partitionedTable")
-      ? front
-      : null;
-  });
-
-  const entries: Entry[] = [
-    {
-      id: "activity",
-      group: "Commands",
-      label: "Open activity (processes and locks)",
-      run: () => useTabsStore.getState().openActivity(),
-    },
-    {
-      id: "backup",
-      group: "Commands",
-      label: "Back up or restore the database…",
-      run: () => useBackupDialog.getState().show("backup"),
-    },
-    {
-      id: "import",
-      group: "Commands",
-      label: "Import a file as a new table…",
-      run: () =>
-        useImportDialog.getState().open({ schema: currentSchema ?? "public", table: null }),
-    },
-    ...(frontTable
-      ? [
-          {
-            id: "compare-data",
-            group: "Commands" as const,
-            label: `Compare data of ${frontTable.name}…`,
-            run: () =>
-              useCompareDialog
-                .getState()
-                .open({ schema: frontTable.schema, table: frontTable.name }),
-          },
-          {
-            id: "generate-rows",
-            group: "Commands" as const,
-            label: `Generate rows for ${frontTable.name}…`,
-            run: () =>
-              useGenerateDialog
-                .getState()
-                .open({ schema: frontTable.schema, table: frontTable.name }),
-          },
-        ]
-      : []),
-    ...(currentSchema
-      ? [
-          {
-            id: "diagram",
-            group: "Commands" as const,
-            label: `Show the diagram of ${currentSchema}`,
-            run: () => useTabsStore.getState().openDiagram(currentSchema),
-          },
-          {
-            id: "search-everywhere",
-            group: "Commands" as const,
-            label: `Search everywhere in ${currentSchema}`,
-            shortcut: shortcutLabel("search.everywhere", overrides),
-            run: () => openSearch(currentSchema),
-          },
-        ]
-      : []),
-    {
-      id: "notebook-new",
-      group: "Commands",
-      label: "New notebook",
-      run: () => void useTabsStore.getState().openNotebook(null),
-    },
-    {
-      id: "notebook-open",
-      group: "Commands",
-      label: "Open notebook…",
-      run: () =>
-        void pickNotebookFile().then((path) => {
-          if (path) useTabsStore.getState().openNotebook(path);
-        }),
-    },
-    ...recentNotebooks.slice(0, 5).map((recent) => ({
-      id: `notebook-recent:${recent.path}`,
-      group: "Commands" as const,
-      label: `Open notebook ${recent.title}`,
-      run: () => void useTabsStore.getState().openNotebook(recent.path),
-    })),
-    {
-      id: "roles",
-      group: "Commands",
-      label: "Open roles and privileges",
-      run: () => useTabsStore.getState().openRoles(),
-    },
-    {
-      id: "disconnect",
-      group: "Commands",
-      label: "Disconnect",
-      run: () => void useSessionStore.getState().disconnect(),
-    },
-    // Every command with a key that is open right now (a table's "Save changes" only while a
-    // table is in front), under the name and keys of the shortcuts window.
-    // (Search everywhere has its own row above, named after the schema.)
-    ...COMMANDS.filter((c) => !c.hidden && c.id !== "search.everywhere" && isAvailable(c.id)).map(
-      (c): Entry => ({
-        id: `command:${c.id}`,
-        group: "Commands",
-        label: c.title,
-        shortcut: shortcutLabel(c.id, overrides),
-        run: () => void runCommand(c.id),
-      }),
-    ),
-    ...(databases.data ?? []).map((d): Entry => ({
-      id: `db:${d.name}`,
-      group: "Databases",
-      label: d.name,
-      current: d.isCurrent,
-      run: () => {
-        if (d.isCurrent) return;
-        // Stay open until the switch works, so a failure can be shown here.
-        switchDatabase.mutate(d.name, {
-          onSuccess: () => close(),
-          onError: (e) => onError(errorMessage(e)),
-        });
-      },
-    })),
-    ...schemas.map((s): Entry => ({
-      id: `schema:${s.name}`,
-      group: "Schemas",
-      label: s.name,
-      current: s.name === currentSchema,
-      run: () => useBrowserStore.getState().setSchema(s.name),
-    })),
-    ...connections
-      .filter((c) => c.id !== connectionId)
-      .map((c): Entry => ({
-        id: `connection:${c.id}`,
-        group: "Connections",
-        label: c.name,
-        hint: `${c.user}@${c.host}`,
-        // It joins the strip on the left; what is open stays open.
-        run: () => void useSessionStore.getState().connect(c),
-      })),
-  ];
-
-  const matches = matchLabels(entries, (e) => e.label, query);
-  // Nothing typed: grouped. Typing: one list, best match first, whatever kind it is (the
-  // database `postgres` also matches "stres", but the schema `stress` must come first).
-  const searching = query.trim() !== "";
-  const shown = searching
-    ? [{ group: "Results", items: matches }]
-    : GROUP_ORDER.map((group) => ({
-        group,
-        items: matches.filter((m) => m.item.group === group),
-      }));
-
-  // Choosing closes the palette, except a database switch, which closes itself when it is done.
-  const choose = (entry: Entry) => {
-    onError(null);
-    // A command with keys may open a window of its own (or this palette in another mode): it
-    // runs once this one is closed.
-    if (entry.id.startsWith("command:")) {
-      close();
-      entry.run();
-      return;
-    }
-    entry.run();
-    if (!entry.id.startsWith("db:") || entry.current) close();
-  };
-
-  return (
-    <>
-      {matches.length === 0 && <CommandEmpty>Nothing matches.</CommandEmpty>}
-      {shown
-        .filter(({ items }) => items.length > 0)
-        .map(({ group, items }) => (
-          <CommandGroup key={group} heading={group}>
-            {items.map((m) => (
-              <CommandItem key={m.item.id} value={m.item.id} onSelect={() => choose(m.item)}>
-                <span className="min-w-0 flex-1 truncate">
-                  <Highlighted text={m.item.label} indices={m.indices} />
-                </span>
-                {m.item.current && <span className="text-xs text-muted-foreground">current</span>}
-                {(m.item.hint || searching) && (
-                  <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                    {m.item.hint}
-                    {searching && <span>{KIND_OF_ENTRY[m.item.group]}</span>}
-                  </span>
-                )}
-                {m.item.shortcut && <CommandShortcut>{m.item.shortcut}</CommandShortcut>}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ))}
-    </>
   );
 }

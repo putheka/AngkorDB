@@ -1,14 +1,4 @@
-import {
-  ActivityIcon,
-  NetworkIcon,
-  PlusIcon,
-  GitCompareIcon,
-  NotebookTextIcon,
-  SearchIcon,
-  ShieldIcon,
-  SquareTerminalIcon,
-  XIcon,
-} from "lucide-react";
+import { PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -25,6 +15,7 @@ import { useIsDirty } from "@/features/grid/editing/unsaved";
 import { useQueryViews } from "@/features/query/queryViews";
 import { holdsTransaction } from "@/features/query/transaction";
 import { OBJECT_COLORS, OBJECT_ICONS } from "@/features/sidebar/objectIcons";
+import { TAB_ICONS } from "@/features/tabs/tabIcons";
 import {
   closeAllTabs,
   closeOtherTabs,
@@ -168,22 +159,7 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
   const inTransaction = tab.kind === "query" && holdsTransaction(transaction);
   const count = useTabsStore((s) => s.tabs.length);
   const index = useTabsStore((s) => s.tabs.findIndex((t) => t.id === tab.id));
-  const Icon =
-    tab.kind === "table"
-      ? OBJECT_ICONS[tab.objectKind]
-      : tab.kind === "activity"
-        ? ActivityIcon
-        : tab.kind === "roles"
-          ? ShieldIcon
-          : tab.kind === "diagram"
-            ? NetworkIcon
-            : tab.kind === "search"
-              ? SearchIcon
-              : tab.kind === "compare"
-                ? GitCompareIcon
-                : tab.kind === "notebook"
-                  ? NotebookTextIcon
-                  : SquareTerminalIcon;
+  const Icon = tab.kind === "table" ? OBJECT_ICONS[tab.objectKind] : TAB_ICONS[tab.kind];
   const color =
     tab.kind === "table"
       ? OBJECT_COLORS[tab.objectKind]

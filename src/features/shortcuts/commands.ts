@@ -53,14 +53,13 @@ const goto = (n: number): CommandDef => ({
 });
 
 export const COMMANDS: readonly CommandDef[] = [
-  { id: "app.find", title: "Find an object", group: "General", scope: "app", keys: ["Cmd+KeyP"] },
+  { id: "app.find", title: "Find a table", group: "General", scope: "app", keys: ["Cmd+KeyP"] },
   {
     id: "app.commands",
-    title: "Run a command",
+    title: "Search everything",
     group: "General",
     scope: "app",
     keys: ["Cmd+KeyK"],
-    hidden: true,
   },
   {
     id: "app.databases",
@@ -401,6 +400,7 @@ export const MENU_COMMAND_IDS: readonly string[] = [
   "app.newWindow",
   "app.newConnection",
   "tabs.new",
+  "app.commands",
   "app.find",
   "file.import",
   "file.export",

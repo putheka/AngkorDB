@@ -279,6 +279,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
 
   const [activeRow, setActiveRow] = useState<number | null>(null);
   const focusRequested = useRowFocus((s) => s.tabId === tab.id);
+  const focusColumn = useRowFocus((s) => (s.tabId === tab.id ? s.column : null));
   const clearRowFocus = useRowFocus((s) => s.clear);
   // The row asked for is gone: stop waiting, so a later page doesn't get selected instead.
   const nothingToFocus = focusRequested && !rows.isPlaceholderData && page?.rows.length === 0;
@@ -486,6 +487,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               onActiveRowChange={setActiveRow}
               // Not while the previous filter's rows are still on screen.
               focusFirstRow={focusRequested && !rows.isPlaceholderData}
+              focusColumn={focusColumn}
               onFocused={clearRowFocus}
               {...(foreignKeys ? { foreignKeys } : {})}
               {...(described.data ? { columnInfo: described.data.columns } : {})}
