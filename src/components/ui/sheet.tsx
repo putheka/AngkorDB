@@ -31,6 +31,13 @@ function scrollerAt(x: number, y: number, layer: Element): Element | null {
   return null;
 }
 
+/** What has the focus. For an item of a menu, which is about to go, the button of that menu. */
+function openerNow(): Element | null {
+  const focused = document.activeElement;
+  const button = focused?.closest("[role=menu]")?.getAttribute("aria-labelledby");
+  return (button ? document.getElementById(button) : null) ?? focused;
+}
+
 /**
  * A long form at the right side (ANG-220). What is behind it stays in sight and can be scrolled,
  * to look something up while filling it in. The header and the buttons stay; the middle scrolls.
@@ -51,7 +58,7 @@ function Sheet({
 }) {
   const body = React.useRef<HTMLDivElement>(null);
   /** Before the first field takes the focus. */
-  const [opener] = React.useState(() => document.activeElement);
+  const [opener] = React.useState(openerNow);
   /** What the fields held before they were typed in. */
   const before = React.useRef(new Map<Field, string>());
   const [asking, setAsking] = React.useState(false);
