@@ -45,12 +45,17 @@ pub async fn run_script(session: &Session, tab_id: &str, sql: &str) -> AppResult
     let client = session.tab_client(tab_id).await?;
     let started = Instant::now();
 
-    let read_only = session.config().safe_mode == SafeMode::ReadOnly;
     let mut statements = Vec::new();
     for statement in script::split(sql) {
+        // The safe mode may change while a long script runs. If the server can't be told, the
+        // statement is not sent.
+        let guarded = session.guard_tab(tab_id, &client).await;
         // The server refuses writes on a read-only connection, but a statement could switch
         // that off for the session; those are not sent.
-        let result = if read_only
+        let read_only = session.config().safe_mode == SafeMode::ReadOnly;
+        let result = if let Err(error) = guarded {
+            failed_before(&statement, &error)
+        } else if read_only
             && classify::classify(&sql[statement.start..statement.end]).unlocks_writes
         {
             blocked(&statement)
@@ -78,7 +83,7 @@ pub async fn run_script(session: &Session, tab_id: &str, sql: &str) -> AppResult
 /// did: they are the same for a statement of its own, and apart once a `BEGIN` came before. It
 /// has to be the simple protocol: the extended one starts the statement clock again for each
 /// of its messages, which makes every statement look like it is inside a transaction.
-async fn transaction_state(client: &Client) -> Option<TxState> {
+pub(crate) async fn transaction_state(client: &Client) -> Option<TxState> {
     match client
         .simple_query("SELECT now() <> statement_timestamp()")
         .await
@@ -143,6 +148,11 @@ fn blocked(statement: &Statement) -> StatementResult {
          not run. Change the connection's safe mode to write."
             .into(),
     );
+    failed_before(statement, &error)
+}
+
+/// The result of a statement that was not sent.
+fn failed_before(statement: &Statement, error: &AppError) -> StatementResult {
     StatementResult {
         range: TextRange {
             start: statement.utf16_start,
@@ -151,7 +161,7 @@ fn blocked(statement: &Statement) -> StatementResult {
         duration_ms: 0,
         notices: Vec::new(),
         outcome: StatementOutcome::Error {
-            error: AppErrorPayload::from(&error),
+            error: AppErrorPayload::from(error),
             offset: Some(statement.utf16_start),
         },
     }

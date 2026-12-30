@@ -296,7 +296,18 @@ impl AppState {
         if let Some(previous) = previous {
             previous.close().await;
         }
+        // Connecting takes a while: the safe mode may have changed meanwhile.
+        self.follow_safe_mode(&session.config().id).await;
         session
+    }
+
+    /// Make an open session keep to the safe mode that is saved for its connection.
+    pub async fn follow_safe_mode(&self, connection_id: &str) {
+        if let Ok(session) = self.session(connection_id).await
+            && let Ok(saved) = self.connections.get(connection_id)
+        {
+            session.set_safe_mode(saved.safe_mode);
+        }
     }
 
     /// Close and forget a session. Returns `false` if it wasn't open.

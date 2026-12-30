@@ -284,6 +284,48 @@ async fn test_connection_gives_up_on_a_server_that_never_answers() {
 }
 
 #[tokio::test]
+async fn pooled_connections_follow_a_changed_safe_mode() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let setting = async || -> String {
+        let client = session.meta().await.unwrap();
+        let row = client
+            .query_one("SHOW default_transaction_read_only", &[])
+            .await
+            .unwrap();
+        row.get(0)
+    };
+    assert_eq!(setting().await, "off");
+    // One is waiting in the pool, one is in use while it changes.
+    let busy = session.meta().await.unwrap();
+    session.set_safe_mode(SafeMode::ReadOnly);
+    drop(busy);
+    assert_eq!(session.config().safe_mode, SafeMode::ReadOnly);
+    for _ in 0..4 {
+        assert_eq!(setting().await, "on");
+    }
+    // Every connection of the pool at once.
+    let all = [
+        session.meta().await.unwrap(),
+        session.meta().await.unwrap(),
+        session.meta().await.unwrap(),
+    ];
+    for client in &all {
+        let row = client
+            .query_one("SHOW default_transaction_read_only", &[])
+            .await
+            .unwrap();
+        assert_eq!(row.get::<_, String>(0), "on");
+    }
+    drop(all);
+    session.set_safe_mode(SafeMode::Confirm);
+    assert_eq!(setting().await, "off");
+    // A changed setting is not a lost connection.
+    assert_eq!(session.health().reconnects, 0);
+}
+
+#[tokio::test]
 async fn read_only_mode_blocks_writes_on_the_server() {
     if open_or_skip().await.is_none() {
         return;

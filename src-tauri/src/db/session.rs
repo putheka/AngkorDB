@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use deadpool_postgres::{
@@ -14,9 +14,9 @@ use tokio_postgres_rustls::MakeRustlsConnect;
 use crate::db::probe::probe;
 use crate::db::ssh::{SshSetup, SshTunnel};
 use crate::db::tls::TlsOptions;
-use crate::db::{config, tls};
+use crate::db::{config, query, tls};
 use crate::error::{AppError, AppResult};
-use crate::models::connection::{ConnectionConfig, ConnectionInfo};
+use crate::models::connection::{ConnectionConfig, ConnectionInfo, SafeMode};
 use crate::models::query::{MAX_NOTICES, Notice, TxState};
 
 /// Pooled connections for introspection, grid fetches and `apply_changes` (ANG-8 D3).
@@ -78,7 +78,12 @@ impl Health {
 /// - `tabs`: one dedicated, non-pooled client per query tab, so session state
 ///   (`SET`, temp tables, `BEGIN` … `COMMIT` across runs) survives between runs.
 pub struct Session {
-    config: ConnectionConfig,
+    /// Shared with the pool, whose new connections are set up by it. Only its safe mode changes.
+    config: Arc<RwLock<Arc<ConnectionConfig>>>,
+    /// When the safe mode last changed: pooled connections from before are not used again.
+    changed: Arc<std::sync::Mutex<Option<Instant>>>,
+    /// Whether each tab's server connection was told to refuse writes.
+    guarded: std::sync::Mutex<HashMap<String, bool>>,
     info: ConnectionInfo,
     pg_config: Config,
     tls: MakeRustlsConnect,
@@ -139,7 +144,7 @@ impl Session {
     /// Open another database on the same server with the same credentials: a new session
     /// with its own pool (ANG-8 D3). This session stays open and usable if that fails.
     pub async fn switch_database(&self, database: &str) -> AppResult<Self> {
-        let mut config = self.config.clone();
+        let mut config = ConnectionConfig::clone(&self.config());
         config.database = database.to_owned();
         let mut pg_config = self.pg_config.clone();
         pg_config.dbname(database);
@@ -178,10 +183,14 @@ impl Session {
             .wait_timeout(Some(POOL_WAIT_TIMEOUT))
             .create_timeout(Some(config::CONNECT_TIMEOUT));
         // A new connection: set it up, and if it replaces a lost one, say it is back.
-        let init = config::init_sql(&config);
+        let config = Arc::new(RwLock::new(Arc::new(config)));
+        let settings = Arc::clone(&config);
         let recovered = Arc::clone(&health);
         pool = pool.post_create(Hook::async_fn(move |client, _| {
-            let (sql, health) = (init.clone(), Arc::clone(&recovered));
+            let (sql, health) = (
+                config::init_sql(&current(&settings)),
+                Arc::clone(&recovered),
+            );
             Box::pin(async move {
                 if let Some(sql) = sql {
                     client
@@ -196,10 +205,19 @@ impl Session {
         // A connection that has been idle a while is asked if it is still there before it is used;
         // if not it is dropped and the pool makes a new one.
         let watching = Arc::clone(&health);
+        let changed = Arc::new(std::sync::Mutex::new(None::<Instant>));
+        let last_change = Arc::clone(&changed);
         pool = pool.pre_recycle(Hook::async_fn(move |client, metrics| {
             let health = Arc::clone(&watching);
             let idle = metrics.last_used();
+            let outdated = last_change
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_some_and(|at| metrics.created <= at);
             Box::pin(async move {
+                if outdated {
+                    return Err(HookError::message("the safe mode changed"));
+                }
                 let fresh = idle < health.idle_check() && !client.is_closed();
                 if fresh || alive(client).await {
                     return Ok(());
@@ -218,6 +236,8 @@ impl Session {
 
         Ok(Self {
             config,
+            changed,
+            guarded: std::sync::Mutex::new(HashMap::new()),
             info,
             pg_config,
             tls,
@@ -241,8 +261,66 @@ impl Session {
             .map(|t| t.local_port())
     }
 
-    pub fn config(&self) -> &ConnectionConfig {
-        &self.config
+    /// The connection's settings, with the safe mode as it is now.
+    pub fn config(&self) -> Arc<ConnectionConfig> {
+        current(&self.config)
+    }
+
+    /// Follow a safe mode that was changed while the connection is open. Pooled connections are
+    /// replaced; a tab's own one is told before its next statement (see [`Self::guard_tab`]).
+    /// What is running at this moment finishes under the old one.
+    pub fn set_safe_mode(&self, mode: SafeMode) {
+        {
+            let mut config = self.config.write().unwrap_or_else(|e| e.into_inner());
+            if config.safe_mode == mode {
+                return;
+            }
+            Arc::make_mut(&mut config).safe_mode = mode;
+        }
+        // After the settings: a connection made in between is replaced once too often, never kept.
+        *self.changed.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+    }
+
+    /// Make a tab's server connection refuse writes, or allow them again, as the safe mode says
+    /// now. Call it before every statement: it asks the server nothing unless there is a change.
+    ///
+    /// The setting only counts from the next transaction on, and a rollback takes it back. So an
+    /// open transaction is made read-only itself, each time, until it is over. What it wrote
+    /// before that was allowed, and can still be committed.
+    pub async fn guard_tab(&self, tab_id: &str, client: &Client) -> AppResult<()> {
+        let wanted = self.config().safe_mode == SafeMode::ReadOnly;
+        let is = self
+            .guarded
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(tab_id)
+            .copied();
+        if is == Some(wanted) {
+            return Ok(());
+        }
+        match query::transaction_state(client).await {
+            // The server refuses everything but the end of it.
+            Some(TxState::Failed) => return Ok(()),
+            Some(TxState::Open) => {
+                if wanted {
+                    client.batch_execute("SET TRANSACTION READ ONLY").await?;
+                }
+                return Ok(());
+            }
+            Some(TxState::Idle) | None => {}
+        }
+        client
+            .batch_execute(if wanted {
+                "SET default_transaction_read_only = on"
+            } else {
+                "RESET default_transaction_read_only"
+            })
+            .await?;
+        self.guarded
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(tab_id.to_owned(), wanted);
+        Ok(())
     }
 
     pub fn info(&self) -> &ConnectionInfo {
@@ -356,6 +434,7 @@ impl Session {
                 if let Some(entry) = self.tabs.lock().await.get_mut(tab_id) {
                     entry.1 = Instant::now();
                 }
+                self.guard_tab(tab_id, &client).await?;
                 return Ok(client);
             }
             // Open, and not answering: the laptop slept, or the network changed. A new
@@ -391,9 +470,14 @@ impl Session {
                 }
             }
         });
-        if let Some(sql) = config::init_sql(&self.config) {
+        let config = self.config();
+        if let Some(sql) = config::init_sql(&config) {
             client.batch_execute(&sql).await?;
         }
+        self.guarded
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(tab_id.to_owned(), config.safe_mode == SafeMode::ReadOnly);
 
         let client = Arc::new(client);
         if let Ok(mut notices) = self.notices.lock() {
@@ -494,6 +578,10 @@ impl Session {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(tab_id);
+        self.guarded
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(tab_id);
         self.tabs.lock().await.remove(tab_id);
     }
 
@@ -523,6 +611,10 @@ impl Session {
         // Let go of the tunnel: it closes with the last session that uses it.
         self.tunnel.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
+}
+
+fn current(config: &RwLock<Arc<ConnectionConfig>>) -> Arc<ConnectionConfig> {
+    Arc::clone(&config.read().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// What a connection needs besides its settings and password: the SSH secret, and the passphrase

@@ -1415,6 +1415,100 @@ fn preview_and_apply_changes_through_ipc() {
     .unwrap();
 }
 
+/// The connection is open while its safe mode changes, and has a query tab of its own.
+#[test]
+fn a_changed_safe_mode_reaches_an_open_connection() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let mut settings = config("Follow", "localhost", 54329);
+    settings["user"] = json!("angkor");
+    settings["database"] = json!("angkordb_dev");
+    let mut saved = ipc
+        .call(
+            "save_connection",
+            json!({ "config": settings, "password": { "kind": "set", "value": "angkor" } }),
+        )
+        .unwrap();
+    let id = saved["id"].as_str().unwrap().to_owned();
+    ipc.call("connect_connection", json!({ "id": id })).unwrap();
+    // The answer of the last statement: how it ended, or the server's error code.
+    let run = |tab: &str, sql: &str| -> String {
+        let done = ipc
+            .call(
+                "run_query",
+                json!({ "connectionId": id, "tabId": tab, "sql": sql }),
+            )
+            .unwrap();
+        let last = done["statements"].as_array().unwrap().last().unwrap();
+        let outcome = &last["outcome"];
+        match outcome["kind"].as_str().unwrap() {
+            "error" => outcome["error"]["pgCode"]
+                .as_str()
+                .unwrap_or("refused")
+                .to_owned(),
+            other => other.to_owned(),
+        }
+    };
+    let mut switch = |mode: &str| {
+        saved["safeMode"] = json!(mode);
+        saved = ipc
+            .call(
+                "save_connection",
+                json!({ "config": saved, "password": { "kind": "keep" } }),
+            )
+            .unwrap();
+    };
+    let write = "INSERT INTO safe_mode_follow.t VALUES (1)";
+    run(
+        "setup",
+        "DROP SCHEMA IF EXISTS safe_mode_follow CASCADE; CREATE SCHEMA safe_mode_follow; \
+         CREATE TABLE safe_mode_follow.t (i int)",
+    );
+    assert_eq!(run("plain", write), "command");
+    // One tab is in the middle of a transaction, and in a savepoint of it.
+    assert_eq!(
+        run("open", &format!("BEGIN; {write}; SAVEPOINT s")),
+        "command"
+    );
+
+    switch("read-only");
+    assert_eq!(run("plain", write), "25006", "a tab that was already open");
+    assert_eq!(run("new", write), "25006", "a tab opened afterwards");
+    assert_eq!(run("open", write), "25006", "inside the open transaction");
+    assert_eq!(
+        run("open", &format!("ROLLBACK TO s; {write}")),
+        "25006",
+        "after going back to the savepoint"
+    );
+    assert_eq!(
+        run("open", &format!("ROLLBACK; {write}")),
+        "25006",
+        "after the transaction, in one script"
+    );
+    assert_eq!(run("plain", "SELECT * FROM safe_mode_follow.t"), "rows");
+    let refused = ipc
+        .call(
+            "apply_changes",
+            json!({ "connectionId": id, "schema": "safe_mode_follow", "table": "t",
+                    "changes": { "label": "main", "updates": [], "inserts": [], "deletes": [] } }),
+        )
+        .unwrap_err();
+    assert_eq!(
+        refused["message"],
+        "This connection is read-only (safe mode)."
+    );
+
+    switch("off");
+    assert_eq!(run("plain", write), "command", "writes are allowed again");
+    assert_eq!(run("open", write), "command");
+    assert_eq!(
+        run("setup", "DROP SCHEMA safe_mode_follow CASCADE"),
+        "command"
+    );
+}
+
 #[test]
 fn unsaved_changes_are_remembered_and_drive_the_window_hooks() {
     use angkordb_lib::state::WindowHooks;

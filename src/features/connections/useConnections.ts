@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 import type { ConnectionConfig, PasswordChange } from "@/bindings";
 import { commands } from "@/lib/ipc";
+import { queryClient } from "@/lib/queryClient";
 
 export const connectionsKey = ["connections"] as const;
 
@@ -9,13 +10,29 @@ export function useConnections() {
   return useQuery({ queryKey: connectionsKey, queryFn: () => commands.listConnections() });
 }
 
-function useRefreshConnections() {
-  const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: connectionsKey });
+/** Written when a saved connection changes, for the other windows. */
+const CHANGED_KEY = "angkordb.connectionsChanged";
+
+/** Read the saved connections again, in every window. */
+export function refreshConnections(): Promise<void> {
+  try {
+    // `localStorage` tells every window but this one. The value only has to be a new one.
+    localStorage.setItem(CHANGED_KEY, crypto.randomUUID());
+  } catch {
+    // Without storage the other windows see the change when they are opened again.
+  }
+  return queryClient.invalidateQueries({ queryKey: connectionsKey });
+}
+
+/** Take in what another window changed, such as a connection that is read-only from now on. */
+export function followConnectionsAcrossWindows(): void {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== CHANGED_KEY) return;
+    void queryClient.invalidateQueries({ queryKey: connectionsKey });
+  });
 }
 
 export function useSaveConnection() {
-  const refresh = useRefreshConnections();
   return useMutation({
     mutationFn: (input: {
       config: ConnectionConfig;
@@ -31,22 +48,20 @@ export function useSaveConnection() {
         input.sslKeySecret,
         input.sshJumpSecret,
       ),
-    onSuccess: refresh,
+    onSuccess: refreshConnections,
   });
 }
 
 export function useDeleteConnection() {
-  const refresh = useRefreshConnections();
   return useMutation({
     mutationFn: (id: string) => commands.deleteConnection(id),
-    onSuccess: refresh,
+    onSuccess: refreshConnections,
   });
 }
 
 export function useDuplicateConnection() {
-  const refresh = useRefreshConnections();
   return useMutation({
     mutationFn: (id: string) => commands.duplicateConnection(id),
-    onSuccess: refresh,
+    onSuccess: refreshConnections,
   });
 }

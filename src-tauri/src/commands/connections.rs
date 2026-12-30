@@ -39,7 +39,7 @@ pub async fn save_connection(
     ssl_key_secret: Option<PasswordChange>,
     ssh_jump_secret: Option<PasswordChange>,
 ) -> AppResult<ConnectionConfig> {
-    state
+    let saved = state
         .connections()
         .save_with_all(
             config,
@@ -48,7 +48,10 @@ pub async fn save_connection(
             ssl_key_secret.unwrap_or(PasswordChange::Keep),
             ssh_jump_secret.unwrap_or(PasswordChange::Keep),
         )
-        .await
+        .await?;
+    // The other settings count from the next time it connects; this one protects data now.
+    state.follow_safe_mode(&saved.id).await;
+    Ok(saved)
 }
 
 /// Delete a connection and its saved password; closes it first if it is open.

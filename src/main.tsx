@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "@/app/App";
 import { SettingsEntry } from "@/app/SettingsEntry";
+import { followConnectionsAcrossWindows } from "@/features/connections/useConnections";
 import { syncSettingsAcrossWindows } from "@/lib/syncSettings";
 import { startAppearance } from "@/lib/theme";
 import "@/styles/globals.css";
@@ -17,6 +18,7 @@ async function start() {
   startAppearance();
   // A change made in the settings window (or the app) reaches the other window at once.
   syncSettingsAcrossWindows();
+  followConnectionsAcrossWindows();
   // The settings window is this same page, opened at `#settings`.
   const settings = window.location.hash === "#settings";
 

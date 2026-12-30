@@ -1,5 +1,4 @@
 import { BusyLabel } from "@/components/BusyLabel";
-import { useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -23,7 +22,7 @@ import {
   type Secrets,
   warningsOf,
 } from "@/features/connections/connectionFile";
-import { connectionsKey } from "@/features/connections/useConnections";
+import { refreshConnections } from "@/features/connections/useConnections";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { pickConnectionFile, pickSavePath } from "@/lib/pickFile";
@@ -57,7 +56,6 @@ function ImportRoute({ connection }: { connection: SharedConnection }) {
 
 /** Write connections to a file (no secrets), or read a file and say which to add. */
 export function ConnectionFileDialog({ mode, connections, onClose }: Props) {
-  const queryClient = useQueryClient();
   const [error, setError] = useState<unknown>(null);
   const [working, setWorking] = useState(false);
 
@@ -112,12 +110,12 @@ export function ConnectionFileDialog({ mode, connections, onClose }: Props) {
     try {
       // What was shown is what is saved: the file is not read again.
       const saved = await commands.importConnections(entriesOf(file.items, ticked, secrets));
-      await queryClient.invalidateQueries({ queryKey: connectionsKey });
+      await refreshConnections();
       setSecrets(new Map()); // what was typed is not kept
       setDone(`Imported ${saved.length} ${saved.length === 1 ? "connection" : "connections"}`);
     } catch (e) {
       setError(e);
-      await queryClient.invalidateQueries({ queryKey: connectionsKey });
+      await refreshConnections();
     } finally {
       setWorking(false);
     }
