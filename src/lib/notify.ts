@@ -6,6 +6,8 @@ import { ToastCard, type ToastAction } from "@/components/ToastCard";
 /** Long enough to read; with a button, long enough to reach it. */
 const READ_MS = 4000;
 const ACT_MS = 8000;
+/** More text than this takes the longer time too. */
+const LONG_TEXT = 60;
 
 interface NotifyOptions {
   description?: string;
@@ -24,7 +26,7 @@ export function notify(
   title: string,
   { description, failed, action, id }: NotifyOptions = {},
 ): void {
-  const duration = action ? ACT_MS : READ_MS;
+  const duration = action || (description?.length ?? 0) > LONG_TEXT ? ACT_MS : READ_MS;
   const key = id ?? crypto.randomUUID();
   let closed = false;
   const close = () => {

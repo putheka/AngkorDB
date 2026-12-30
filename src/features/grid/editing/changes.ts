@@ -1,5 +1,5 @@
 import type { CellValue, ColumnInfo, RowPage, RowRef, TableChanges } from "@/bindings";
-import { omit } from "@/lib/omit";
+import { omit } from "../../../lib/omit.ts";
 
 // `CellValue` (what a cell is to become: text, NULL or DEFAULT) and `RowRef` (how the server
 // finds a row again) are the same types the Rust side applies (ANG-8 D2, D7). Every value is

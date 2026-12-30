@@ -1,9 +1,12 @@
 import { useChangesStore } from "@/features/grid/editing/changeStore";
 import { EMPTY_CHANGES, toTableChanges } from "@/features/grid/editing/changes";
 import { describeSaved } from "@/features/grid/editing/describeSaved";
+import { undoLastSave } from "@/features/grid/editing/undoLastSave";
 import { refreshData } from "@/features/grid/useTableData";
 import { commands } from "@/lib/ipc";
 import { notify } from "@/lib/notify";
+import { useCurrentDatabase } from "@/stores/currentDatabase";
+import { useLastSave } from "@/stores/lastSave";
 import type { TableTab } from "@/stores/tabs";
 
 /**
@@ -23,6 +26,26 @@ export async function saveStaged(connectionId: string, tab: TableTab) {
   await refreshData(connectionId);
   useChangesStore.getState().discard(tab.id);
   const { title, description } = describeSaved(result);
-  notify(title, { description });
+  const { undo } = result;
+  const undoable = undo.updated.length + undo.inserted.length + undo.deleted.length > 0;
+  useLastSave.getState().set(
+    undoable
+      ? {
+          connectionId,
+          database: useCurrentDatabase.getState().byConnection[connectionId] ?? null,
+          schema: tab.schema,
+          name: tab.name,
+          objectKind: tab.objectKind,
+          undo,
+        }
+      : null,
+  );
+  notify(title, {
+    description,
+    id: "saved",
+    action: undoable
+      ? { label: "Undo", onClick: () => void undoLastSave(connectionId) }
+      : undefined,
+  });
   return result;
 }

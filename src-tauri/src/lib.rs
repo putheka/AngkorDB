@@ -114,6 +114,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::privileges::apply_privilege_changes,
             commands::changes::preview_changes,
             commands::changes::apply_changes,
+            commands::changes::current_rows,
             commands::backup::detect_pg_tools,
             commands::backup::start_backup,
             commands::backup::start_restore,

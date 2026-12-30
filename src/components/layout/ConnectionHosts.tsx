@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { ObjectDialogs } from "@/features/explorer/ObjectDialogs";
+import { useUndoLastSave } from "@/features/grid/editing/undoLastSave";
 import { lazyNamed } from "@/lib/lazyNamed";
 import { useBackupDialog } from "@/stores/backupDialog";
 import { useCompareDialog } from "@/stores/compareDialog";
@@ -18,6 +19,7 @@ const BackupDialog = lazyNamed(() => import("@/features/backup/BackupDialog"), "
  * for, and not part of the explorer: they must open while it is hidden too.
  */
 export function ConnectionHosts({ connectionId }: { connectionId: string }) {
+  useUndoLastSave(connectionId);
   const importing = useImportDialog((s) => s.seed !== null);
   const generating = useGenerateDialog((s) => s.seed !== null);
   const comparing = useCompareDialog((s) => s.seed !== null);

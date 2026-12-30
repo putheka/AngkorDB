@@ -11,6 +11,7 @@ import type {
   SafeMode,
   TableChanges,
   TableDescription,
+  UndoData,
 } from "@/bindings";
 import { column, setTableRows, tableRows, type Row } from "@/dev/mockRows";
 import { mockDescribeTable } from "@/dev/mockSchema";
@@ -119,6 +120,44 @@ function build(desc: TableDescription, changes: TableChanges): Step[] {
   return steps;
 }
 
+/** What the rows were and became, as the Rust side reports it with a save. */
+function undoOf(
+  desc: TableDescription,
+  changes: TableChanges,
+  before: Row[],
+  after: Row[],
+  inserted: Row[],
+): UndoData {
+  const keyColumns = desc.identity.kind === "primaryKey" ? desc.identity.columns : [];
+  const refOf = (row: Row): RowRef =>
+    keyColumns.length > 0
+      ? {
+          kind: "key",
+          columns: keyColumns,
+          values: keyColumns.map((name) => row[column(desc, name)[0]] ?? ""),
+        }
+      : { kind: "ctid", ctid: `(0,${after.indexOf(row) + 1})` };
+  return {
+    columns: desc.columns.map((c) => c.name),
+    updated: changes.updates.flatMap(({ row, values }) => {
+      const old = before[locate(desc, before, row)];
+      if (!old) return [];
+      const next = [...old];
+      for (const [name, value] of Object.entries(values)) {
+        next[column(desc, name)[0]] = value.kind === "value" ? value.text : null;
+      }
+      return [{ row: refOf(next), before: old, after: next }];
+    }),
+    inserted: inserted.map((row) => ({ row: refOf(row), after: row })),
+    deleted: changes.deletes.flatMap((row) => {
+      const old = before[locate(desc, before, row)];
+      return old ? [{ row, before: old }] : [];
+    }),
+    triggers: false,
+    cascades: changes.deletes.length > 0 && ["users", "orders"].includes(desc.name),
+  };
+}
+
 export function createChangeHandlers(
   requireOpen: (id: string) => void,
   safeModeOf: (id: string) => SafeMode | undefined,
@@ -143,8 +182,9 @@ export function createChangeHandlers(
       await sleep(250);
 
       // Work on a copy: a failing step leaves the table as it was.
-      let rows = tableRows(desc).map((r) => [...r]);
-      const result: ApplyResult = { updated: 0, deleted: 0, inserted: [] };
+      const before = tableRows(desc);
+      let rows = before.map((r) => [...r]);
+      const result: Omit<ApplyResult, "undo"> = { updated: 0, deleted: 0, inserted: [] };
       for (const [i, step] of steps.entries()) {
         try {
           rows = step.run(rows);
@@ -161,7 +201,15 @@ export function createChangeHandlers(
         else result.inserted.push([...(rows[rows.length - 1] ?? [])]);
       }
       setTableRows(desc, rows);
-      return result;
+      const undo = undoOf(desc, args["changes"] as TableChanges, before, rows, result.inserted);
+      return { ...result, undo };
+    },
+
+    current_rows: (args): (Row | null)[] => {
+      requireOpen(String(args["connectionId"]));
+      const desc = mockDescribeTable(String(args["schema"]), String(args["table"]));
+      const rows = tableRows(desc);
+      return (args["rows"] as RowRef[]).map((ref) => rows[locate(desc, rows, ref)] ?? null);
     },
   };
 }

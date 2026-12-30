@@ -21,7 +21,10 @@ use tokio_postgres::{Client, Row};
 use crate::db::introspect;
 use crate::db::rows::{find_column, quote_ident, relation};
 use crate::error::{AppError, AppResult};
-use crate::models::changes::{ApplyResult, CellValue, RowRef, TableChanges};
+use crate::models::changes::{
+    ApplyResult, CellValue, RowRef, TableChanges, TextRow, UndoData, UndoDelete, UndoInsert,
+    UndoUpdate,
+};
 use crate::models::schema::{ColumnIdentity, ColumnInfo, RowIdentity, TableDescription};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,6 +153,166 @@ fn where_row(
     }
 }
 
+/// The columns a row is found by.
+fn identity_columns(desc: &TableDescription) -> &[String] {
+    match &desc.identity {
+        RowIdentity::PrimaryKey { columns } | RowIdentity::UniqueIndex { columns } => columns,
+        RowIdentity::Ctid | RowIdentity::ReadOnly { .. } => &[],
+    }
+}
+
+/// What a row is found by, as a select list of text: its key, or its `ctid`.
+fn identity_text(desc: &TableDescription) -> String {
+    let columns = identity_columns(desc);
+    if columns.is_empty() {
+        return "ctid::text".to_owned();
+    }
+    let list: Vec<String> = columns
+        .iter()
+        .map(|name| format!("{}::text", quote_ident(name)))
+        .collect();
+    list.join(", ")
+}
+
+/// Every column as text, as a `RETURNING` list.
+fn every_column(desc: &TableDescription) -> String {
+    let list: Vec<String> = desc
+        .columns
+        .iter()
+        .map(|c| format!("{}::text", quote_ident(&c.name)))
+        .collect();
+    list.join(", ")
+}
+
+/// The [`RowRef`] in the values of [`identity_text`], which start at `from`.
+fn row_ref(desc: &TableDescription, row: &Row, from: usize) -> AppResult<RowRef> {
+    let columns = identity_columns(desc);
+    if columns.is_empty() {
+        return Ok(RowRef::Ctid {
+            ctid: row.try_get(from)?,
+        });
+    }
+    Ok(RowRef::Key {
+        columns: columns.to_vec(),
+        values: (0..columns.len())
+            .map(|i| row.try_get::<_, String>(from + i))
+            .collect::<Result<_, _>>()?,
+    })
+}
+
+/// The given rows as they are now, whole and as text; `None` for one that isn't there. One query
+/// for all of them. `lock` keeps others from changing them until the transaction ends.
+async fn read_rows(
+    client: &Client,
+    desc: &TableDescription,
+    refs: &[RowRef],
+    lock: bool,
+) -> AppResult<Vec<Option<TextRow>>> {
+    let mut out = vec![None; refs.len()];
+    if refs.is_empty() {
+        return Ok(out);
+    }
+    // One list of values per key column (or one of ctids), in the order of `refs`.
+    let columns: Vec<String> = match &refs[0] {
+        RowRef::Key { columns, .. } => columns.clone(),
+        RowRef::Ctid { .. } => Vec::new(),
+    };
+    let mut lists: Vec<Vec<&str>> = vec![Vec::with_capacity(refs.len()); columns.len().max(1)];
+    for row in refs {
+        // Checks that the reference fits the table.
+        where_row(desc, row, &mut Binder::new(false))?;
+        match row {
+            RowRef::Key {
+                columns: given,
+                values,
+            } if *given == columns => {
+                for (list, value) in lists.iter_mut().zip(values) {
+                    list.push(value);
+                }
+            }
+            RowRef::Ctid { ctid } if columns.is_empty() => lists[0].push(ctid),
+            _ => {
+                return Err(AppError::Validation(
+                    "the rows are not all identified the same way".into(),
+                ));
+            }
+        }
+    }
+    let conditions: Vec<String> = if columns.is_empty() {
+        vec!["t.ctid = k.v0::tid".to_owned()]
+    } else {
+        columns
+            .iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let column = find_column(desc, name)?;
+                Ok(format!(
+                    "t.{} = k.v{i}::{}",
+                    quote_ident(name),
+                    column.base_type
+                ))
+            })
+            .collect::<AppResult<_>>()?
+    };
+    let names: Vec<String> = (0..lists.len()).map(|i| format!("v{i}")).collect();
+    let arrays: Vec<String> = (1..=lists.len()).map(|i| format!("${i}::text[]")).collect();
+    let selected: Vec<String> = desc
+        .columns
+        .iter()
+        .map(|c| format!("t.{}::text", quote_ident(&c.name)))
+        .collect();
+    let query = format!(
+        "SELECT {}, k.place FROM unnest({}) WITH ORDINALITY AS k({}, place) JOIN {} t ON {}{}",
+        selected.join(", "),
+        arrays.join(", "),
+        names.join(", "),
+        relation(desc),
+        conditions.join(" AND "),
+        if lock { " FOR UPDATE OF t" } else { "" }
+    );
+    let params: Vec<(&(dyn ToSql + Sync), Type)> = lists
+        .iter()
+        .map(|list| (list as &(dyn ToSql + Sync), Type::TEXT_ARRAY))
+        .collect();
+    let width = desc.columns.len();
+    for row in client.query_typed(&query, &params).await? {
+        let place: i64 = row.try_get(width)?;
+        if let Some(slot) = usize::try_from(place - 1).ok().and_then(|i| out.get_mut(i)) {
+            *slot = Some(cells(&row, width)?);
+        }
+    }
+    Ok(out)
+}
+
+/// The rows of a table as they are now, to see whether a save can still be taken back.
+pub async fn current_rows(
+    client: &Client,
+    schema: &str,
+    table: &str,
+    refs: &[RowRef],
+) -> AppResult<Vec<Option<TextRow>>> {
+    let desc = introspect::describe_table(client, schema, table).await?;
+    read_rows(client, &desc, refs, false).await
+}
+
+/// Does the table have triggers of its own, and do other tables lose or change something when
+/// its rows are deleted?
+async fn side_effects(client: &Client, desc: &TableDescription) -> AppResult<(bool, bool)> {
+    let row = client
+        .query_typed(
+            "SELECT EXISTS (SELECT 1 FROM pg_trigger g WHERE g.tgrelid = r.oid AND NOT g.tgisinternal),
+                    EXISTS (SELECT 1 FROM pg_constraint c WHERE c.confrelid = r.oid
+                             AND c.contype = 'f' AND c.confdeltype IN ('c', 'n', 'd'))
+               FROM (SELECT to_regclass(format('%I.%I', $1, $2)) AS oid) r",
+            &[(&desc.schema, Type::TEXT), (&desc.name, Type::TEXT)],
+        )
+        .await?;
+    match row.first() {
+        Some(row) => Ok((row.try_get(0)?, row.try_get(1)?)),
+        None => Ok((false, false)),
+    }
+}
+
 fn no_repeats(rows: impl Iterator<Item = String>, what: &str) -> AppResult<()> {
     let mut seen = HashSet::new();
     for row in rows {
@@ -187,7 +350,12 @@ pub fn build(
     for row in &changes.deletes {
         let mut binder = Binder::new(inline);
         let (condition, name) = where_row(desc, row, &mut binder)?;
-        let returning = if inline { "" } else { " RETURNING 1" };
+        // The whole row, as it was: what an undo puts back.
+        let returning = if inline {
+            String::new()
+        } else {
+            format!(" RETURNING {}", every_column(desc))
+        };
         statements.push(Statement {
             kind: Kind::Delete,
             label: format!("delete row {name}"),
@@ -215,7 +383,11 @@ pub fn build(
             })
             .collect();
         let (condition, name) = where_row(desc, &update.row, &mut binder)?;
-        let returning = if inline { "" } else { " RETURNING 1" };
+        let returning = if inline {
+            String::new()
+        } else {
+            format!(" RETURNING {}", identity_text(desc))
+        };
         statements.push(Statement {
             kind: Kind::Update,
             label: format!("update row {name}"),
@@ -240,12 +412,7 @@ pub fn build(
         let returning = if inline {
             String::new()
         } else {
-            let columns: Vec<String> = desc
-                .columns
-                .iter()
-                .map(|c| format!("{}::text", quote_ident(&c.name)))
-                .collect();
-            format!(" RETURNING {}", columns.join(", "))
+            format!(" RETURNING {}, {}", every_column(desc), identity_text(desc))
         };
         statements.push(Statement {
             kind: Kind::Insert,
@@ -300,7 +467,7 @@ pub async fn apply_changes(
     }
 
     client.batch_execute("BEGIN").await?;
-    let outcome = run_all(client, &desc, &statements).await;
+    let outcome = run_with_undo(client, &desc, changes, &statements).await;
     match outcome {
         Ok(result) => match client.batch_execute("COMMIT").await {
             Ok(()) => Ok(result),
@@ -321,12 +488,78 @@ pub async fn apply_changes(
     }
 }
 
+/// [`run_all`], with the rows read before and after it in the same transaction. After, because a
+/// trigger may have had its say about them too.
+async fn run_with_undo(
+    client: &Client,
+    desc: &TableDescription,
+    changes: &TableChanges,
+    statements: &[Statement],
+) -> AppResult<ApplyResult> {
+    let touched: Vec<RowRef> = changes.updates.iter().map(|u| u.row.clone()).collect();
+    let updated_before = read_rows(client, desc, &touched, true).await?;
+
+    let Done {
+        mut result,
+        updated,
+        inserted,
+        deleted,
+    } = run_all(client, desc, statements).await?;
+
+    let now: Vec<RowRef> = updated.iter().chain(&inserted).cloned().collect();
+    let mut after = read_rows(client, desc, &now, false).await?;
+    let inserted_after = after.split_off(updated.len());
+    let (triggers, cascades) = side_effects(client, desc).await?;
+    // A row that isn't there before or after (a trigger moved or dropped it) can't be taken back.
+    result.undo = UndoData {
+        columns: desc.columns.iter().map(|c| c.name.clone()).collect(),
+        updated: updated
+            .into_iter()
+            .zip(updated_before)
+            .zip(after)
+            .filter_map(|((row, before), after)| {
+                Some(UndoUpdate {
+                    row,
+                    before: before?,
+                    after: after?,
+                })
+            })
+            .collect(),
+        inserted: inserted
+            .into_iter()
+            .zip(inserted_after)
+            .filter_map(|(row, after)| Some(UndoInsert { row, after: after? }))
+            .collect(),
+        deleted: changes
+            .deletes
+            .iter()
+            .cloned()
+            .zip(deleted)
+            .map(|(row, before)| UndoDelete { row, before })
+            .collect(),
+        triggers,
+        cascades: cascades && !changes.deletes.is_empty(),
+    };
+    Ok(result)
+}
+
+struct Done {
+    result: ApplyResult,
+    /// How the updated and the inserted rows are found now.
+    updated: Vec<RowRef>,
+    inserted: Vec<RowRef>,
+    /// The deleted rows, as they were.
+    deleted: Vec<TextRow>,
+}
+
+/// Run every statement.
 async fn run_all(
     client: &Client,
     desc: &TableDescription,
     statements: &[Statement],
-) -> AppResult<ApplyResult> {
+) -> AppResult<Done> {
     let mut result = ApplyResult::default();
+    let (mut updated, mut inserted, mut deleted) = (Vec::new(), Vec::new(), Vec::new());
     for (i, statement) in statements.iter().enumerate() {
         let what = format!(
             "Change {} of {} ({})",
@@ -356,6 +589,7 @@ async fn run_all(
                 result
                     .inserted
                     .push(cells(row, desc.columns.len()).map_err(fail)?);
+                inserted.push(row_ref(desc, row, desc.columns.len()).map_err(fail)?);
             }
             Kind::Update | Kind::Delete => {
                 match rows.len() {
@@ -369,13 +603,20 @@ async fn run_all(
                 }
                 if statement.kind == Kind::Update {
                     result.updated += 1;
+                    updated.push(row_ref(desc, &rows[0], 0).map_err(fail)?);
                 } else {
                     result.deleted += 1;
+                    deleted.push(cells(&rows[0], desc.columns.len()).map_err(fail)?);
                 }
             }
         }
     }
-    Ok(result)
+    Ok(Done {
+        result,
+        updated,
+        inserted,
+        deleted,
+    })
 }
 
 #[cfg(test)]
@@ -476,7 +717,7 @@ mod tests {
         assert_eq!(
             built[0].sql,
             "UPDATE \"public\".\"users\" SET \"na\"\"me\" = $1::text::character varying, \
-             \"born\" = $2::text::date WHERE \"id\" = $3::text::bigint RETURNING 1"
+             \"born\" = $2::text::date WHERE \"id\" = $3::text::bigint RETURNING \"id\"::text"
         );
         assert_eq!(
             built[0].params,
@@ -499,7 +740,7 @@ mod tests {
         assert_eq!(
             built[0].sql,
             "UPDATE \"public\".\"users\" SET \"born\" = DEFAULT WHERE \"id\" = $1::text::bigint \
-             RETURNING 1"
+             RETURNING \"id\"::text"
         );
         assert_eq!(built[0].params, [Some("1".to_owned())]);
     }
@@ -518,12 +759,12 @@ mod tests {
         assert_eq!(kinds, [Kind::Delete, Kind::Update, Kind::Insert]);
         assert_eq!(
             built[0].sql,
-            "DELETE FROM \"public\".\"users\" WHERE \"id\" = $1::text::bigint RETURNING 1"
+            "DELETE FROM \"public\".\"users\" WHERE \"id\" = $1::text::bigint RETURNING \"id\"::text, \"na\"\"me\"::text, \"born\"::text, \"total\"::text"
         );
         assert_eq!(
             built[2].sql,
             "INSERT INTO \"public\".\"users\" (\"na\"\"me\") VALUES ($1::text::character varying) \
-             RETURNING \"id\"::text, \"na\"\"me\"::text, \"born\"::text, \"total\"::text"
+             RETURNING \"id\"::text, \"na\"\"me\"::text, \"born\"::text, \"total\"::text, \"id\"::text"
         );
     }
 
@@ -557,7 +798,7 @@ mod tests {
         let built = build(&table(RowIdentity::Ctid), &changes, false).unwrap();
         assert_eq!(
             built[0].sql,
-            "DELETE FROM \"public\".\"users\" WHERE ctid = $1::text::tid RETURNING 1"
+            "DELETE FROM \"public\".\"users\" WHERE ctid = $1::text::tid RETURNING \"id\"::text, \"na\"\"me\"::text, \"born\"::text, \"total\"::text"
         );
         assert_eq!(built[0].params, [Some("(0,3)".to_owned())]);
         assert_eq!(built[0].label, "delete row ctid (0,3)");

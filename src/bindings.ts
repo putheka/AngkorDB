@@ -239,6 +239,11 @@ export const commands = {
 	 */
 	applyChanges: (connectionId: string, schema: string, table: string, changes: TableChanges, options?: InvokeOptions) => __TAURI_INVOKE<ApplyResult>("apply_changes", { connectionId, schema, table, changes }, options),
 	/**
+	 *  The given rows as they are now, whole and as text, in the order asked; `null` for one that is
+	 *  gone. Tells whether a save can still be taken back (ANG-188).
+	 */
+	currentRows: (connectionId: string, schema: string, table: string, rows: RowRef[], options?: InvokeOptions) => __TAURI_INVOKE<((string | null)[] | null)[]>("current_rows", { connectionId, schema, table, rows }, options),
+	/**
 	 *  The PostgreSQL programs on this Mac (Homebrew, Postgres.app, …), newest first. `tools_dir`
 	 *  is a folder the person chose; it is tried too.
 	 */
@@ -456,6 +461,8 @@ export type ApplyResult = {
 	 *  as text in table column order, in the order of `TableChanges::inserts`.
 	 */
 	inserted: ((string | null)[])[],
+	/**  What the rows were and what they became, to take the save back (ANG-188). */
+	undo: UndoData,
 };
 
 /**  One client connection of the server, from `pg_stat_activity`. */
@@ -2216,6 +2223,41 @@ export type TxState =
 "open" | 
 /**  A statement failed inside the transaction. Nothing runs until `ROLLBACK`. */
 "failed";
+
+/**
+ *  The rows a save touched, read inside its own transaction. The UI keeps it in memory until the
+ *  next save.
+ */
+export type UndoData = {
+	columns: string[],
+	updated: UndoUpdate[],
+	inserted: UndoInsert[],
+	deleted: UndoDelete[],
+	/**  The table has triggers of its own: what they did elsewhere can't be taken back. */
+	triggers: boolean,
+	/**
+	 *  Rows were deleted that other tables point at with `ON DELETE CASCADE`, `SET NULL` or
+	 *  `SET DEFAULT`: what happened to those can't be taken back.
+	 */
+	cascades: boolean,
+};
+
+export type UndoDelete = {
+	row: RowRef,
+	before: (string | null)[],
+};
+
+export type UndoInsert = {
+	row: RowRef,
+	after: (string | null)[],
+};
+
+export type UndoUpdate = {
+	/**  How the row is found now: its key may be what was changed. */
+	row: RowRef,
+	before: (string | null)[],
+	after: (string | null)[],
+};
 
 /**
  *  A set of columns whose values must not repeat: the primary key, a unique constraint or a

@@ -125,6 +125,7 @@ export const COMMANDS: readonly CommandDef[] = [
   { id: "file.export", title: "Export", group: "File", scope: "app", keys: ["Shift+Cmd+KeyE"] },
   { id: "file.backup", title: "Back up the database", group: "File", scope: "app", keys: [] },
   { id: "file.restore", title: "Restore a backup", group: "File", scope: "app", keys: [] },
+  { id: "edit.undoSave", title: "Undo the last save", group: "Tables", scope: "app", keys: [] },
   { id: "edit.find", title: "Find", group: "General", scope: "app", keys: ["Cmd+KeyF"] },
   {
     id: "search.everywhere",
@@ -411,6 +412,7 @@ export const MENU_COMMAND_IDS: readonly string[] = [
   "grid.copy.markdown",
   "grid.copy.insert",
   "grid.copy.update",
+  "edit.undoSave",
   "edit.find",
   "app.sidebar",
   "table.mode",

@@ -36,7 +36,7 @@ export function ToastCard({ title, failed, description, action, onClose, onHold 
       <div className="min-w-0 flex-1">
         <p className="font-medium break-words">{title}</p>
         {description && (
-          <p className="line-clamp-3 text-xs break-words text-muted-foreground">{description}</p>
+          <p className="line-clamp-6 text-xs break-words text-muted-foreground">{description}</p>
         )}
       </div>
       {action && (

@@ -7,7 +7,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use angkordb_lib::db::changes::{apply_changes, preview_changes};
+use angkordb_lib::db::changes::{apply_changes, current_rows, preview_changes};
 use angkordb_lib::db::rows::fetch_rows;
 use angkordb_lib::db::session::Session;
 use angkordb_lib::models::changes::{CellValue, RowInsert, RowRef, RowUpdate, TableChanges};
@@ -955,5 +955,152 @@ async fn pasting_existing_rows_back_reports_the_key_conflict() {
     .unwrap();
     assert_eq!(result.inserted.len(), 2);
     assert_eq!(page(&session, schema, "codes").await.rows.len(), 5);
+    cleanup(&session, schema).await;
+}
+
+#[tokio::test]
+async fn a_save_says_what_the_rows_were_and_became() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let schema = "angkordb_undo";
+    scratch(
+        &session,
+        schema,
+        &format!(
+            "CREATE TABLE {schema}.t (id int PRIMARY KEY, name text, seen int NOT NULL DEFAULT 0);
+             CREATE TABLE {schema}.child (t_id int REFERENCES {schema}.t ON DELETE CASCADE);
+             CREATE TABLE {schema}.bare (a text, b text);
+             INSERT INTO {schema}.t (id, name) VALUES (1, 'one'), (2, NULL), (3, 'three');
+             INSERT INTO {schema}.bare VALUES ('x', 'y'), ('x', 'y')"
+        ),
+    )
+    .await;
+    let row = |cells: &[&str]| -> Vec<Option<String>> {
+        cells
+            .iter()
+            .map(|c| (*c != "∅").then(|| (*c).to_owned()))
+            .collect()
+    };
+
+    let done = apply(
+        &session,
+        schema,
+        "t",
+        &TableChanges {
+            // The key itself changes: the row is found by the new one afterwards.
+            updates: vec![update(
+                key("id", "2"),
+                &[("id", text("20")), ("name", text("two"))],
+            )],
+            inserts: vec![insert(&[("id", text("4")), ("name", text("four"))])],
+            deletes: vec![key("id", "1")],
+        },
+    )
+    .await
+    .unwrap();
+    let undo = done.undo;
+    assert_eq!(undo.columns, ["id", "name", "seen"]);
+    assert_eq!(undo.updated.len(), 1);
+    assert_eq!(undo.updated[0].row, key("id", "20"));
+    assert_eq!(undo.updated[0].before, row(&["2", "∅", "0"]));
+    assert_eq!(undo.updated[0].after, row(&["20", "two", "0"]));
+    assert_eq!(undo.inserted[0].row, key("id", "4"));
+    assert_eq!(undo.inserted[0].after, row(&["4", "four", "0"]));
+    assert_eq!(undo.deleted[0].row, key("id", "1"));
+    assert_eq!(undo.deleted[0].before, row(&["1", "one", "0"]));
+    assert!(undo.cascades);
+    assert!(!undo.triggers);
+
+    // Someone else changes one of them; one is gone; the answers keep the order asked.
+    sql(
+        &session,
+        &format!("UPDATE {schema}.t SET seen = 9 WHERE id = 20"),
+    )
+    .await;
+    let client = session.meta().await.unwrap();
+    let now = current_rows(
+        &client,
+        schema,
+        "t",
+        &[key("id", "1"), key("id", "20"), key("id", "4")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        now,
+        [
+            None,
+            Some(row(&["20", "two", "9"])),
+            Some(row(&["4", "four", "0"]))
+        ]
+    );
+    assert_eq!(
+        current_rows(&client, schema, "t", &[]).await.unwrap(),
+        [] as [Option<Vec<Option<String>>>; 0]
+    );
+    drop(client);
+
+    // A trigger that rewrites the row afterwards is part of what it became.
+    sql(
+        &session,
+        &format!(
+            "CREATE FUNCTION {schema}.bump() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+               IF pg_trigger_depth() = 1 THEN
+                 UPDATE {schema}.t SET seen = seen + 1 WHERE id = NEW.id; END IF;
+               RETURN NULL; END $$;
+             CREATE TRIGGER bump AFTER UPDATE ON {schema}.t FOR EACH ROW
+               EXECUTE FUNCTION {schema}.bump()"
+        ),
+    )
+    .await;
+    let done = apply(
+        &session,
+        schema,
+        "t",
+        &TableChanges {
+            updates: vec![update(key("id", "3"), &[("name", text("III"))])],
+            ..TableChanges::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(done.undo.updated[0].after, row(&["3", "III", "1"]));
+    assert!(done.undo.triggers);
+    assert!(!done.undo.cascades, "nothing was deleted");
+
+    // Without a key the row is found by its place, which an update moves.
+    let bare = page(&session, schema, "bare").await;
+    let done = apply(
+        &session,
+        schema,
+        "bare",
+        &TableChanges {
+            updates: vec![update(
+                RowRef::Ctid {
+                    ctid: bare.ctids[0].clone(),
+                },
+                &[("a", text("z"))],
+            )],
+            ..TableChanges::default()
+        },
+    )
+    .await
+    .unwrap();
+    let moved = &done.undo.updated[0];
+    assert_ne!(
+        moved.row,
+        RowRef::Ctid {
+            ctid: bare.ctids[0].clone()
+        }
+    );
+    let client = session.meta().await.unwrap();
+    assert_eq!(
+        current_rows(&client, schema, "bare", std::slice::from_ref(&moved.row))
+            .await
+            .unwrap(),
+        [Some(row(&["z", "y"]))]
+    );
+    drop(client);
     cleanup(&session, schema).await;
 }

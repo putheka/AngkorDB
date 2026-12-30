@@ -1144,7 +1144,25 @@ fn preview_and_apply_changes_through_ipc() {
         )
     );
 
-    let result = ipc.call("apply_changes", args(&changes)).unwrap();
+    let mut result = ipc.call("apply_changes", args(&changes)).unwrap();
+    // What the UI needs to take the save back, and the question it asks before it does.
+    let undo = result.as_object_mut().unwrap().remove("undo").unwrap();
+    assert_eq!(undo["columns"], json!(["id", "name", "n"]));
+    assert_eq!(undo["updated"][0]["before"], json!(["1", "a", "1"]));
+    assert_eq!(undo["updated"][0]["after"], json!(["1", "A!", null]));
+    assert_eq!(undo["deleted"][0]["before"], json!(["2", "b", "2"]));
+    assert_eq!(undo["inserted"][0]["after"], json!(["3", "c", null]));
+    let mut ask = args(&changes);
+    let ask_map = ask.as_object_mut().unwrap();
+    ask_map.remove("changes");
+    ask_map.insert(
+        "rows".into(),
+        json!([undo["updated"][0]["row"], undo["deleted"][0]["row"]]),
+    );
+    assert_eq!(
+        ipc.call("current_rows", ask).unwrap(),
+        json!([["1", "A!", null], null])
+    );
     assert_eq!(
         result,
         json!({ "updated": 1, "deleted": 1, "inserted": [["3", "c", null]] })

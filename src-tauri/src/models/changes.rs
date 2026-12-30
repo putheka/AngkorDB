@@ -73,4 +73,48 @@ pub struct ApplyResult {
     /// The inserted rows as the server stored them (defaults and serials filled in), every cell
     /// as text in table column order, in the order of `TableChanges::inserts`.
     pub inserted: Vec<Vec<Option<String>>>,
+    /// What the rows were and what they became, to take the save back (ANG-188).
+    pub undo: UndoData,
+}
+
+/// A row as text, one entry per column of [`UndoData::columns`].
+pub type TextRow = Vec<Option<String>>;
+
+/// The rows a save touched, read inside its own transaction. The UI keeps it in memory until the
+/// next save.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UndoData {
+    pub columns: Vec<String>,
+    pub updated: Vec<UndoUpdate>,
+    pub inserted: Vec<UndoInsert>,
+    pub deleted: Vec<UndoDelete>,
+    /// The table has triggers of its own: what they did elsewhere can't be taken back.
+    pub triggers: bool,
+    /// Rows were deleted that other tables point at with `ON DELETE CASCADE`, `SET NULL` or
+    /// `SET DEFAULT`: what happened to those can't be taken back.
+    pub cascades: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UndoUpdate {
+    /// How the row is found now: its key may be what was changed.
+    pub row: RowRef,
+    pub before: TextRow,
+    pub after: TextRow,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UndoInsert {
+    pub row: RowRef,
+    pub after: TextRow,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UndoDelete {
+    pub row: RowRef,
+    pub before: TextRow,
 }
