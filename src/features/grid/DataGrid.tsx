@@ -17,7 +17,7 @@ import {
 import "@glideapps/glide-data-grid/dist/index.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { ColumnInfo, ResultColumn, SortSpec } from "@/bindings";
+import type { ColumnInfo, FilterOp, ResultColumn, SortSpec } from "@/bindings";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -53,6 +53,7 @@ import { editorKindOf, isEditableColumn } from "@/features/grid/editing/editorKi
 import { MONO_FONT, useChipColors, useGridTheme, type ChipColors } from "@/features/grid/gridTheme";
 import { chipTone, isStatusColumn, type ChipTone } from "@/features/grid/chips";
 import { drawBoolean, drawDateTime, drawItems } from "@/features/grid/cellDraw";
+import { CellFilters } from "@/features/grid/CellFilters";
 import { columnFacts, typeKind, usesMono } from "@/features/grid/columnHeader";
 import { arrayPreview, relativeTime, splitDateTime } from "@/features/grid/pretty";
 import { temporalKind } from "@/features/grid/temporal";
@@ -183,7 +184,8 @@ export interface DataGridProps {
   sort: SortSpec[];
   onSortChange: (sort: SortSpec[]) => void;
   /** "Filter by this value" in the cell menu. `null` means the cell is NULL. Left out: no item. */
-  onFilterByValue?: (column: string, value: string | null) => void;
+  /** Add a condition made from a cell: "is this", "is not this", … */
+  onFilterBy?: (column: string, op: FilterOp, values: string[]) => void;
   /** "Find this value everywhere" in the cell menu: search the schema for it. Left out: no item. */
   onFindEverywhere?: (value: string) => void;
   editing?: GridEditing;
@@ -250,7 +252,7 @@ export function DataGrid({
   onLayoutChange,
   sort,
   onSortChange,
-  onFilterByValue,
+  onFilterBy,
   onFindEverywhere,
   editing,
   onToggleDetail,
@@ -597,9 +599,17 @@ export function DataGrid({
     if (!foreignKeys || !name) return;
     foreignKeys.onFollow(g, name).catch((error: unknown) => setNotice(errorMessage(error)));
   };
-  /** Clicking the arrow of an FK cell with a value, or ⌘-clicking the cell. */
+  /** ⌥ held at the last press: the grid's own events leave it out. */
+  const altDown = useRef(false);
+  /** ⌥-clicking filters by the cell. Clicking the arrow of an FK cell with a value, or ⌘-clicking it, follows it. */
   const onCellClicked = ([col, g]: Item, event: CellClickedEventArgs) => {
     const name = visible[col]?.column.name;
+    if (altDown.current && onFilterBy && name && g >= newCount) {
+      const value = currentValue(g, col);
+      if (value.kind === "null") onFilterBy(name, "isNull", []);
+      else if (value.kind === "value") onFilterBy(name, "eq", [value.text]);
+      return;
+    }
     if (!foreignKeys || !name || !foreignKeys.columns.has(name)) return;
     const cell = getCellContent([col, g]);
     if (cell.kind !== GridCellKind.Text || cell.copyData === "") return;
@@ -1017,7 +1027,10 @@ export function DataGrid({
             hideTip();
             setMenu(null);
           }}
-          onPointerDownCapture={hideTip}
+          onPointerDownCapture={(e) => {
+            altDown.current = e.altKey;
+            hideTip();
+          }}
           onPointerLeave={() => {
             hideTip();
             setHovered(null);
@@ -1215,15 +1228,13 @@ export function DataGrid({
                 <ContextMenuSeparator />
               </>
             )}
-            {onFilterByValue && !menuIsNew && (
+            {onFilterBy && !menuIsNew && (
               <>
-                <ContextMenuItem
-                  onSelect={() =>
-                    onFilterByValue(menuColumn.column.name, menuRow[menuColumn.index] ?? null)
-                  }
-                >
-                  Filter by this value
-                </ContextMenuItem>
+                <CellFilters
+                  column={menuColumn.column}
+                  value={menuRow[menuColumn.index] ?? null}
+                  onFilterBy={onFilterBy}
+                />
                 <ContextMenuSeparator />
               </>
             )}

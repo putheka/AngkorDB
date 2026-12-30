@@ -11,7 +11,7 @@ import type { Tab } from "../../stores/tabs.ts";
 import { checkFilter, type CompareSpec } from "../compare/compareSetup.ts";
 import type { ColumnLayout } from "../grid/columns.ts";
 import { sanitizeLayout } from "../grid/columns.ts";
-import type { FilterDraft, FilterState } from "../grid/filters.ts";
+import { settle, type FilterDraft, type FilterState } from "../grid/filters.ts";
 import type { Section, TableMode } from "../structure/sections.ts";
 
 export const WORKSPACE_VERSION = 1;
@@ -309,16 +309,14 @@ function readFilter(value: unknown): FilterState {
           : [],
       )
     : [];
-  return {
+  return settle({
     open: bool(filter["open"], false),
-    mode: filter["mode"] === "raw" ? "raw" : "conditions",
     drafts,
-    rawText: str(filter["rawText"]),
     applied: {
       filters,
       rawWhere: typeof applied["rawWhere"] === "string" ? applied["rawWhere"] : null,
     },
-  };
+  });
 }
 
 function readTable(value: unknown): SavedTable | null {

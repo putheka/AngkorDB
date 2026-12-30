@@ -41,15 +41,10 @@ import { PreviewDialog } from "@/features/grid/editing/PreviewDialog";
 import { useCommitChanges } from "@/features/grid/editing/useCommit";
 import { useGenerateDialog } from "@/stores/generateDialog";
 import { useImportDialog } from "@/stores/importDialog";
+import { typeKind } from "@/features/grid/columnHeader";
 import { FilterBar } from "@/features/grid/FilterBar";
-import {
-  appliedCount,
-  clearAll,
-  openBar,
-  withColumnRow,
-  withValueFilter,
-  type FilterState,
-} from "@/features/grid/filters";
+import { NoMatches } from "@/features/grid/NoMatches";
+import { appliedCount, clearAll, withCondition, type FilterState } from "@/features/grid/filters";
 import { GridFooter } from "@/features/grid/GridFooter";
 import { layoutKey, useColumnLayouts } from "@/features/grid/columnLayouts";
 import { useRowFocus } from "@/features/grid/rowFocus";
@@ -74,7 +69,8 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   const { view, update } = useTableView(tab.id);
   const rows = useTableRows(connectionId, tab, view);
   const described = useTableColumns(connectionId, tab);
-  const [focusToken, setFocusToken] = useState(0);
+  // The editor for a new condition is open, for this column if one was named.
+  const [adding, setAdding] = useState<{ column: string | null } | null>(null);
   // Which filter the user asked an exact count for. A new filter starts over.
   const [exactFor, setExactFor] = useState<string | null>(null);
 
@@ -392,22 +388,25 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   const filterColumns = (described.data?.columns ?? page?.columns ?? []).map((c) => ({
     name: c.name,
     typeName: c.typeName,
+    typeOid: c.typeOid,
   }));
-  const firstColumn = filterColumns[0]?.name ?? "";
   const filteredColumns = useMemo(
     () => new Set(filter.applied.filters.map((f) => f.column)),
     [filter.applied.filters],
   );
   const filterColumn = (column: string) => {
-    update({ filter: withColumnRow(filter, column) });
-    setFocusToken((t) => t + 1);
+    update({ filter: { ...filter, open: true } });
+    setAdding({ column });
   };
 
   const openFilter = useCallback(() => {
-    update({ filter: openBar(filter, firstColumn) });
-    setFocusToken((t) => t + 1);
-  }, [update, filter, firstColumn]);
-  const closeFilter = () => update({ filter: { ...filter, open: false } });
+    update({ filter: { ...filter, open: true } });
+    setAdding({ column: null });
+  }, [update, filter]);
+  const closeFilter = () => {
+    setAdding(null);
+    update({ filter: { ...filter, open: false } });
+  };
   const applyFilter = (next: FilterState) => update({ filter: next, page: 0 });
 
   // Opens the bar. The sidebar's own search has the same keys when the focus is there.
@@ -449,7 +448,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => update({ filter: clearAll(filter, firstColumn), page: 0 })}
+                onClick={() => update({ filter: clearAll(filter), page: 0 })}
               >
                 Clear filter
               </Button>
@@ -478,8 +477,8 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               onLayoutChange={onLayoutChange}
               sort={view.sort}
               onSortChange={(sort) => update({ sort, page: 0 })}
-              onFilterByValue={(column, value) =>
-                update({ filter: withValueFilter(filter, column, value), page: 0 })
+              onFilterBy={(column, op, values) =>
+                applyFilter(withCondition(filter, column, op, values))
               }
               onFindEverywhere={(value) => findEverywhere(tab.schema, value)}
               {...(editing ? { editing } : {})}
@@ -506,11 +505,25 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               }}
             />
           </div>
-          {page.rows.length === 0 && (
-            <p className="pointer-events-none absolute inset-x-0 top-24 text-center text-sm text-muted-foreground">
-              {filterCount > 0 ? "No rows match the filter." : "This table has no rows."}
-            </p>
-          )}
+          {page.rows.length === 0 &&
+            (filterCount > 0 && view.page === 0 && !rows.isPlaceholderData ? (
+              <NoMatches
+                connectionId={connectionId}
+                schema={tab.schema}
+                table={tab.name}
+                filter={filter}
+                kindOf={(name) => {
+                  const found = filterColumns.find((c) => c.name === name);
+                  return typeKind(found?.typeName ?? "", found?.typeOid);
+                }}
+                queryMs={queryMs}
+                onChange={applyFilter}
+              />
+            ) : (
+              <p className="pointer-events-none absolute inset-x-0 top-24 text-center text-sm text-muted-foreground">
+                {filterCount > 0 ? "No rows match the filter." : "This table has no rows."}
+              </p>
+            ))}
         </div>
         <GridFooter
           page={view.page}
@@ -575,12 +588,13 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
       )}
       {filter.open && (
         <FilterBar
+          connectionId={connectionId}
           columns={filterColumns}
           state={filter}
-          onChange={(next) => update({ filter: next })}
           onApply={applyFilter}
           onClose={closeFilter}
-          focusToken={focusToken}
+          adding={adding}
+          onAdding={setAdding}
         />
       )}
       {readOnlyReason && page && <ReadOnlyBanner reason={readOnlyReason} />}

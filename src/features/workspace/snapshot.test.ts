@@ -40,9 +40,7 @@ const table: SavedTable = {
   layout: { order: ["id", "name"], hidden: ["secret"], widths: { name: 240 }, pinned: ["id"] },
   filter: {
     open: true,
-    mode: "conditions",
     drafts: [{ id: "d1", column: "name", op: "iLike", values: ["%a%"] }],
-    rawText: "",
     applied: { filters: [{ column: "name", op: "iLike", values: ["%a%"] }], rawWhere: null },
   },
   mode: "structure",
@@ -292,9 +290,11 @@ test("a table's sort, filter and layout are checked field by field", () => {
     pinned: [],
   });
   assert.equal(view?.filter.open, true);
-  assert.equal(view?.filter.mode, "raw");
-  assert.deepEqual(view?.filter.drafts, [{ id: "x", column: "a", op: "eq", values: ["1"] }]);
-  assert.equal(view?.filter.rawText, "a > 1");
+  // The chips are what was in force, not what was typed and never applied.
+  assert.deepEqual(
+    view?.filter.drafts.map((d) => [d.column, d.op]),
+    [["a", "isNull"]],
+  );
   assert.deepEqual(view?.filter.applied, {
     filters: [{ column: "a", op: "isNull", values: [] }],
     rawWhere: null,
@@ -327,6 +327,12 @@ test("two saved filter rows never share an id", () => {
             { ...row, column: "a" },
             { ...row, column: "b" },
           ],
+          applied: {
+            filters: [
+              { column: "a", op: row.op, values: row.values },
+              { column: "b", op: row.op, values: row.values },
+            ],
+          },
         },
       },
     },
