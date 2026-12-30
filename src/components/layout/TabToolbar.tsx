@@ -144,6 +144,7 @@ function TableActions({ tab }: { tab: TableTab }) {
       <TableModeSwitch tabId={tab.id} />
       <Action
         label="Filter rows"
+        shortcut="table.filter"
         pressed={filterOpen || filters > 0}
         disabled={!canFilter}
         onClick={() =>

@@ -105,3 +105,45 @@ export function drawProblem(
   ctx.fill();
   ctx.restore();
 }
+
+/**
+ * Behind the text of a cell, the places where `needle` is. Where they can't be pointed at (the
+ * text is cut off, or something else is drawn for the value) the whole cell is tinted.
+ */
+export function drawFound(
+  ctx: CanvasRenderingContext2D,
+  rect: Rectangle,
+  theme: Theme,
+  { text, right, inset }: { text: string; right: boolean; inset: number },
+  needle: string,
+  colors: { text: string; fill: string; line: string },
+) {
+  ready(ctx, rect, theme);
+  const lower = text.toLowerCase();
+  const left = rect.x + theme.cellHorizontalPadding + inset;
+  const end = rect.x + rect.width - theme.cellHorizontalPadding;
+  const from = right ? end - ctx.measureText(text).width : left;
+  const height = Math.min(18, rect.height - 6);
+  const top = rect.y + (rect.height - height) / 2;
+  let marked = false;
+  // A letter that gets longer in lower case would put the marks in the wrong place.
+  const sure = lower.length === text.length;
+  for (let at = lower.indexOf(needle); sure && at !== -1;) {
+    const x = from + ctx.measureText(text.slice(0, at)).width;
+    if (x > end - 4) break;
+    const width = ctx.measureText(text.slice(at, at + needle.length)).width;
+    ctx.fillStyle = colors.line;
+    ctx.beginPath();
+    ctx.roundRect(x - 1, top, width + 2, height, 3);
+    ctx.fill();
+    marked = true;
+    at = lower.indexOf(needle, at + needle.length);
+  }
+  if (!marked) {
+    ctx.fillStyle = colors.fill;
+    ctx.fillRect(rect.x, rect.y, rect.width, rect.height - 1);
+    ctx.fillStyle = colors.text;
+    ctx.fillRect(rect.x, rect.y, 2, rect.height - 1);
+  }
+  ctx.restore();
+}

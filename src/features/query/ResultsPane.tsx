@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import type { Notice, SortSpec, StatementOutcome, StatementResult } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { EMPTY_LAYOUT } from "@/features/grid/columns";
-import { DataGrid } from "@/features/grid/DataGrid";
+import { FindableGrid } from "@/features/grid/find/FindableGrid";
 import { PlanView } from "@/features/query/plan/PlanView";
 import type { LastRun, PinnedResult, PlanRun } from "@/features/query/queryViews";
 import { messageCount, resultsOf, sameTab, type ResultTab } from "@/features/query/resultTabs";
@@ -366,7 +366,7 @@ function RowsResult({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1">
-        <DataGrid
+        <FindableGrid
           columns={outcome.columns}
           rows={rows}
           firstRowNumber={1}

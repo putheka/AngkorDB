@@ -5,8 +5,8 @@
  */
 
 /**
- * Where a command works. A shortcut can be shared by commands of different scopes (⌘F filters
- * the table, or the sidebar when the focus is there); not by two commands that can be active at
+ * Where a command works. A shortcut can be shared by commands of different scopes (⇧⌘F filters
+ * a table, and formats the SQL in the editor); not by two commands that can be active at
  * the same time, and `app` is active with everything.
  */
 export type Scope = "app" | "sidebar" | "table" | "structure" | "query" | "editor" | "notebook";
@@ -279,8 +279,36 @@ export const COMMANDS: readonly CommandDef[] = [
     keys: ["Shift+Cmd+Backspace"],
   },
   { id: "table.addRow", title: "Add a row", group: "Tables", scope: "table", keys: ["Cmd+KeyI"] },
-  // ⌘F belongs to "Find", which asks the sidebar and the table in turn.
-  { id: "table.filter", title: "Filter rows", group: "Tables", scope: "table", keys: [] },
+  {
+    id: "table.filter",
+    title: "Filter rows",
+    group: "Tables",
+    scope: "table",
+    keys: ["Shift+Cmd+KeyF"],
+  },
+  // ⌘F belongs to "Find", which asks the sidebar and the grid in turn.
+  {
+    id: "grid.find",
+    title: "Find in the loaded rows",
+    group: "Tables",
+    scope: "app",
+    keys: [],
+    hidden: true,
+  },
+  {
+    id: "grid.findNext",
+    title: "Next match",
+    group: "Tables",
+    scope: "app",
+    keys: ["Cmd+KeyG"],
+  },
+  {
+    id: "grid.findPrevious",
+    title: "Previous match",
+    group: "Tables",
+    scope: "app",
+    keys: ["Shift+Cmd+KeyG"],
+  },
   {
     id: "table.mode",
     title: "Switch between rows and structure",
@@ -398,11 +426,11 @@ export const GROUP_ORDER: readonly Group[] = [
 
 /**
  * Commands that stand for a few others and ask them in turn: "Find" filters the sidebar when the
- * focus is there, else the table; "Export" exports the table or the query in front. They are
+ * focus is there, else it looks in the rows on screen; "Export" exports the table or the query in front. They are
  * available when one of them is.
  */
 export const MEMBERS: Readonly<Record<string, readonly string[]>> = {
-  "edit.find": ["sidebar.filter", "table.filter"],
+  "edit.find": ["sidebar.filter", "grid.find", "table.filter"],
   "file.export": ["table.export", "query.export"],
 };
 

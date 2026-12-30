@@ -140,16 +140,16 @@ test("every command has a clear identity: unique ids, valid chords, no clash amo
   }
 });
 
-test("⌘F is Find, which asks the sidebar and the table; neither has the key of its own", () => {
+test("⌘F is Find, which asks the sidebar, the grid and the table; none has that key of its own", () => {
   const find = commandById("edit.find");
   assert.ok(find);
   assert.deepEqual(bindingsOf(find, {}), ["Cmd+KeyF"]);
-  for (const id of ["table.filter", "sidebar.filter"]) {
+  for (const id of ["grid.find", "sidebar.filter"]) {
     const def = commandById(id);
     assert.ok(def, id);
     assert.deepEqual(bindingsOf(def, {}), [], id);
   }
-  assert.deepEqual(MEMBERS["edit.find"], ["sidebar.filter", "table.filter"]);
+  assert.deepEqual(MEMBERS["edit.find"], ["sidebar.filter", "grid.find", "table.filter"]);
   for (const [id, members] of Object.entries(MEMBERS)) {
     assert.ok(commandById(id), id);
     for (const member of members) assert.ok(commandById(member), member);

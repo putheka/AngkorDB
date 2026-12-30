@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { findEverywhere } from "@/features/search/searchTabs";
 import type { ColumnLayout } from "@/features/grid/columns";
 import { readOnlyBecause } from "@/features/grid/editing/readOnly";
-import { DataGrid, type GridEditing, type RowTarget } from "@/features/grid/DataGrid";
+import type { GridEditing, RowTarget } from "@/features/grid/DataGrid";
+import { FindableGrid } from "@/features/grid/find/FindableGrid";
 import { RowDetailPanel, type DetailRow } from "@/features/grid/detail/RowDetailPanel";
 import {
   foreignKeyColumns,
@@ -550,7 +551,8 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               rows.isFetching && "opacity-60 transition-opacity delay-150 duration-150",
             )}
           >
-            <DataGrid
+            <FindableGrid
+              onSearchEverywhere={(text) => findEverywhere(tab.schema, text, "contains")}
               columns={page.columns}
               rows={page.rows}
               firstRowNumber={offset + 1}

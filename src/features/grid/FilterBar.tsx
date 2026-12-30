@@ -26,7 +26,7 @@ export interface FilterBarProps {
   /** The conditions changed: the rows should be fetched again. */
   onApply: (state: FilterState) => void;
   onClose: () => void;
-  /** Ask for a new condition from outside (⌘F, "Filter by this column"). */
+  /** Ask for a new condition from outside (⇧⌘F, "Filter by this column"). */
   adding: { column: string | null } | null;
   onAdding: (adding: { column: string | null } | null) => void;
 }

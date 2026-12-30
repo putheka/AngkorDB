@@ -72,11 +72,12 @@ export function openSearch(schema: string) {
 
 /**
  * "Find this value everywhere": the schema's search tab with the value in the box, compared
- * exactly (a cell is one whole value), started at once. A search that was running there stops.
+ * exactly (a cell is one whole value) or as a part, started at once. A search that was running
+ * there stops.
  */
-export function findEverywhere(schema: string, value: string) {
+export function findEverywhere(schema: string, value: string, mode: SearchForm["mode"] = "exact") {
   useSearchTabs.getState().update(searchTabId(schema), {
-    form: { ...DEFAULT_FORM, value, mode: "exact" },
+    form: { ...DEFAULT_FORM, value, mode },
     autoStart: true,
   });
   openSearch(schema);

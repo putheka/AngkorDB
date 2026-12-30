@@ -115,8 +115,8 @@ export function AppShell() {
   useShortcut("app.shortcuts", () => useShortcuts.getState().toggleDialog());
 
   // Find and Export stand for a few commands and ask them in turn: the sidebar when the focus is
-  // there, else the table; the table or the query in front.
-  useShortcut("edit.find", () => runFirst(["sidebar.filter", "table.filter"]), {
+  // there, else the rows; the table or the query in front.
+  useShortcut("edit.find", () => runFirst(["sidebar.filter", "grid.find", "table.filter"]), {
     enabled: connected,
   });
   useShortcut("file.export", () => runFirst(["table.export", "query.export"]), {

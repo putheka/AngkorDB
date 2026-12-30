@@ -53,7 +53,13 @@ import { editorKindOf, isEditableColumn } from "@/features/grid/editing/editorKi
 import { problemKey } from "@/features/grid/editing/problems";
 import { MONO_FONT, useChipColors, useGridTheme, type ChipColors } from "@/features/grid/gridTheme";
 import { chipTone, isStatusColumn, type ChipTone } from "@/features/grid/chips";
-import { drawBoolean, drawDateTime, drawItems, drawProblem } from "@/features/grid/cellDraw";
+import {
+  drawBoolean,
+  drawDateTime,
+  drawFound,
+  drawItems,
+  drawProblem,
+} from "@/features/grid/cellDraw";
 import { CellFilters } from "@/features/grid/CellFilters";
 import { columnFacts, typeKind, usesMono } from "@/features/grid/columnHeader";
 import { arrayPreview, relativeTime, splitDateTime } from "@/features/grid/pretty";
@@ -92,6 +98,8 @@ const NO_LINE = { horizontalBorderColor: "transparent" };
 
 /** What a chip adds to the width of its text: the dot and the padding on both sides. */
 const CHIP_EXTRA = 26;
+/** Where its text starts: after the dot. */
+const CHIP_TEXT = 17;
 
 /** A status as a chip: a rounded outline in the tone of the value, a dot, the value. */
 function drawChip(
@@ -120,7 +128,7 @@ function drawChip(
   ctx.fill();
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  ctx.fillText(text, rect.x + 17, middle + 0.5);
+  ctx.fillText(text, rect.x + CHIP_TEXT, middle + 0.5);
   ctx.restore();
 }
 
@@ -207,8 +215,10 @@ export interface DataGridProps {
   /** The column to select in that row, scrolled to; the first one if there is none. */
   focusColumn?: string | null;
   onFocused?: () => void;
-  /** A cell to select and scroll to; a new object asks again. */
-  goTo?: { target: RowTarget; column: string } | null;
+  /** A cell to select and scroll to; a new object asks again. `keepFocus`: the keys stay where they are. */
+  goTo?: { target: RowTarget; column: string; keepFocus?: boolean } | null;
+  /** What Find found: the text in lower case, and its cells as `row * columns.length + column`. */
+  marks?: { needle: string; cells: ReadonlySet<number> } | null;
   /** Columns that are (part of) a foreign key get an arrow; following it opens the referenced rows. */
   foreignKeys?: ForeignKeyNavigation;
   /** What the catalog says about the columns, when the rows come from a table. */
@@ -275,6 +285,7 @@ export function DataGrid({
   focusColumn,
   onFocused,
   goTo = null,
+  marks = null,
   foreignKeys,
   columnInfo,
   filteredColumns,
@@ -409,7 +420,7 @@ export function DataGrid({
   }
   useEffect(() => {
     if (!wentTo || goRow === -1) return;
-    grid.current?.focus();
+    if (!wentTo.keepFocus) grid.current?.focus();
     onActiveRowChange?.(goRow);
     const timer = setTimeout(
       () => grid.current?.scrollTo(Math.max(0, goCol), goRow, "both", 0, 2 * rowHeight),
@@ -584,7 +595,7 @@ export function DataGrid({
   );
   const fkColumns = foreignKeys?.columns;
   const drawCell = useMemo<DrawCellCallback | undefined>(() => {
-    if (deleted.size === 0 && !fkColumns?.size && rawValues && problems.size === 0)
+    if (deleted.size === 0 && !fkColumns?.size && rawValues && problems.size === 0 && !marks)
       return undefined;
     return ({ ctx, cell, theme: cellTheme, rect, row, col }, drawContent) => {
       const column = visible[col]?.column.name;
@@ -596,13 +607,19 @@ export function DataGrid({
           : { kind: "page", row: row - newCount };
         if (problems.has(problemKey(target, column))) drawProblem(ctx, rect, chipColors.danger);
       }
-      if (
+      const isChip =
         cell.kind === GridCellKind.Text &&
         cell.data !== "" &&
         !gone &&
         column !== undefined &&
-        chipColumns.has(column)
-      ) {
+        chipColumns.has(column);
+      if (marks?.cells.has(row * columns.length + (visible[col]?.index ?? -1))) {
+        const text = cell.kind === GridCellKind.Text ? cell.displayData : "";
+        const right = cell.contentAlign === "right";
+        const inset = isChip ? CHIP_TEXT : 0;
+        drawFound(ctx, rect, cellTheme, { text, right, inset }, marks.needle, chipColors.warning);
+      }
+      if (isChip) {
         const font = `${cellTheme.baseFontStyle} ${cellTheme.fontFamily}`;
         const at = { ...rect, x: rect.x + cellTheme.cellHorizontalPadding };
         drawChip(ctx, cell.displayData, chipColors[chipTone(cell.data)], font, at);
@@ -681,6 +698,8 @@ export function DataGrid({
     chipColumns,
     chipColors,
     rawValues,
+    marks,
+    columns.length,
   ]);
 
   /** Follow the key of a cell; a refusal ("NULL references nothing") shows as a notice. */
