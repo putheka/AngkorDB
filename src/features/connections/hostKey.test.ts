@@ -11,6 +11,7 @@ const error = (code: string, extra: object = {}) => ({
   detail: null,
   hint: null,
   position: null,
+  place: null,
   ...extra,
 });
 

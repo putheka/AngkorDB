@@ -85,3 +85,23 @@ export function drawItems(
   ctx.fillText(text, x, middle);
   ctx.restore();
 }
+
+/** A tint and a corner: this value will not be saved the way it is. */
+export function drawProblem(
+  ctx: CanvasRenderingContext2D,
+  rect: Rectangle,
+  colors: { text: string; fill: string },
+) {
+  const size = 7;
+  const right = rect.x + rect.width - 1;
+  ctx.save();
+  ctx.fillStyle = colors.fill;
+  ctx.fillRect(rect.x, rect.y, rect.width - 1, rect.height - 1);
+  ctx.fillStyle = colors.text;
+  ctx.beginPath();
+  ctx.moveTo(right - size, rect.y);
+  ctx.lineTo(right, rect.y);
+  ctx.lineTo(right, rect.y + size);
+  ctx.fill();
+  ctx.restore();
+}

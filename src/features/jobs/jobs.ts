@@ -141,6 +141,7 @@ async function ask() {
               detail: null,
               hint: null,
               position: null,
+              place: null,
             },
       }));
       if (!find(job.id)) return;

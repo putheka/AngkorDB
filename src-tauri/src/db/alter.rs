@@ -557,6 +557,7 @@ pub async fn apply(
                         statement.label
                     ),
                     source: Box::new(e.into()),
+                    place: None,
                 });
             }
             ran += 1;
@@ -566,6 +567,7 @@ pub async fn apply(
             return Err(AppError::Change {
                 what: "Committing".into(),
                 source: Box::new(e.into()),
+                place: None,
             });
         }
     }

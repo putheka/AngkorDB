@@ -37,6 +37,7 @@ const failure: StatementResult = {
       detail: null,
       hint: null,
       position: null,
+      place: null,
     },
   },
 };

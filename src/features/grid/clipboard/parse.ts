@@ -3,7 +3,8 @@
  * columns of a table. Pure functions, no imports from the app, so they run under Node tests.
  */
 import type { CellValue } from "../editing/changes.ts";
-import { normalize, validate, type EditorKind } from "../editing/editorKind.ts";
+import { checkValue } from "../editing/checkValue.ts";
+import { normalize, type EditorKind } from "../editing/editorKind.ts";
 
 export interface ParsedField {
   text: string;
@@ -93,6 +94,7 @@ export interface PasteColumn {
   name: string;
   kind: EditorKind;
   typeOid: number;
+  typeName: string;
   /** Generated, or `GENERATED ALWAYS AS IDENTITY`: the server refuses a value. */
   writable: boolean;
   /** It has a default, or an identity: an empty cell means "use it". */
@@ -172,7 +174,7 @@ export function rowsFromText(source: string, columns: readonly PasteColumn[]): P
         values[column.name] = { kind: "null" };
         continue;
       }
-      const problem = field.text === "" ? null : validate(column.kind, column.typeOid, field.text);
+      const problem = field.text === "" ? null : checkValue(column.kind, column, field.text);
       if (problem) {
         return {
           ok: false,

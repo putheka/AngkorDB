@@ -102,6 +102,7 @@ export function mockToolStatus(id: string): ToolStatus {
         detail: null,
         hint: null,
         position: null,
+        place: null,
       },
     };
   }

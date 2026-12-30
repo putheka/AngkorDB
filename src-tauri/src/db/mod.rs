@@ -24,6 +24,7 @@ pub mod activity;
 pub mod alter;
 pub mod attempt;
 pub mod backup;
+pub mod blame;
 pub mod changes;
 pub mod classify;
 pub mod config;

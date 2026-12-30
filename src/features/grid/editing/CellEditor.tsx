@@ -1,16 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { CalendarIcon } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import type { ColumnInfo } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import type { CellValue } from "@/features/grid/editing/changes";
-import {
-  editorKindOf,
-  normalize,
-  validate,
-  type EditorKind,
-} from "@/features/grid/editing/editorKind";
+import { checkValue } from "@/features/grid/editing/checkValue";
+import { editorKindOf, normalize, type EditorKind } from "@/features/grid/editing/editorKind";
 import { commands } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 
@@ -67,6 +63,9 @@ function fromPicker(kind: EditorKind, value: string): string {
     : localIsoWithOffset(new Date(withSeconds));
 }
 
+/** How long the typing has to rest before a half-written value is called wrong. */
+const TELL_AFTER = 500;
+
 const SINGLE_LINE: EditorKind[] = [
   "integer",
   "decimal",
@@ -81,7 +80,8 @@ const SINGLE_LINE: EditorKind[] = [
  * The popup for editing one cell, picked by the column's type: a text box (or a taller one for
  * text and JSON), a True / False choice, a list for enums, a UUID with "Generate", dates with
  * "Now" and a picker. Every kind can also set NULL (⌘⌫) or DEFAULT. Enter saves, Esc cancels,
- * and clicking away saves when the text is valid and was changed.
+ * and clicking away saves what was changed. A value the server would refuse is told here
+ * (ANG-192); Enter once more keeps it, to be put right later.
  */
 export function CellEditor({
   connectionId,
@@ -114,6 +114,22 @@ export function CellEditor({
   );
   const dirty = text !== startText;
 
+  const problem = useMemo(
+    () => (kind === "bool" || isEnum ? null : checkValue(kind, column, normalize(kind, text))),
+    [kind, isEnum, column, text],
+  );
+  /** The text that was looked at: nobody wants to hear that "20" is not a date yet. */
+  const [rested, setRested] = useState<string | null>(typed === undefined ? startText : null);
+  /** The text Enter was pressed on: pressing it again keeps it. */
+  const [warned, setWarned] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setRested(text), TELL_AFTER);
+    return () => clearTimeout(timer);
+  }, [text]);
+  // An empty box that was empty before is just not filled in yet.
+  const told = problem !== null && (rested === text || warned === text) && (dirty || text !== "");
+  const message = error ?? (told ? problem : null);
+
   // Closing moves focus to the grid, which looks like "clicked away" to onBlur. Whatever
   // closes the editor first (save or cancel) is the only thing that counts.
   const finished = useRef(false);
@@ -144,13 +160,11 @@ export function CellEditor({
   }, [isEnum]);
 
   const save = (value: string) => {
-    const normalized = normalize(kind, value);
-    const problem = validate(kind, column.typeOid, normalized);
-    if (problem) {
-      setError(problem);
+    if (problem !== null && warned !== value) {
+      setWarned(value);
       return;
     }
-    onCommit({ kind: "value", text: normalized });
+    onCommit({ kind: "value", text: normalize(kind, value) });
   };
 
   const setNull = () => {
@@ -190,13 +204,13 @@ export function CellEditor({
     }
   };
 
-  // Clicking outside saves a changed, valid text. Anything else just closes.
+  // Clicking outside keeps a changed text, also a wrong one: it is marked in the grid, and what
+  // was typed is not lost. An emptied number or date was more likely given up on.
   const onBlur = (e: React.FocusEvent) => {
     if (e.relatedTarget instanceof Node && root.current?.contains(e.relatedTarget)) return;
     if (isEnum || kind === "bool") return onCancel();
-    const normalized = normalize(kind, text);
-    if (dirty && validate(kind, column.typeOid, normalized) === null) {
-      onCommit({ kind: "value", text: normalized });
+    if (dirty && !(problem !== null && text.trim() === "")) {
+      onCommit({ kind: "value", text: normalize(kind, text) });
     } else onCancel();
   };
 
@@ -282,7 +296,10 @@ export function CellEditor({
             current.kind === "null" ? "NULL" : current.kind === "default" ? "DEFAULT" : ""
           }
           aria-label={column.name}
+          aria-invalid={message !== null}
+          aria-describedby={message === null ? undefined : "cell-problem"}
           className={cn(
+            message !== null && "border-danger focus-visible:border-danger",
             "w-full resize-y rounded-md border border-input bg-transparent px-2 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40",
             kind === "json" && "font-mono text-xs",
           )}
@@ -300,16 +317,22 @@ export function CellEditor({
             current.kind === "null" ? "NULL" : current.kind === "default" ? "DEFAULT" : ""
           }
           aria-label={column.name}
+          aria-invalid={message !== null}
+          aria-describedby={message === null ? undefined : "cell-problem"}
           className={cn(
+            message !== null && "border-danger focus-visible:border-danger",
             "h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40",
             (kind === "integer" || kind === "decimal") && "text-right tabular-nums",
           )}
         />
       )}
 
-      {error && (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
+      {message && (
+        <p id="cell-problem" role="alert" className="text-xs text-danger">
+          {message}
+          {error === null && warned === text && (
+            <span className="text-muted-foreground"> Press ↵ again to keep it anyway.</span>
+          )}
         </p>
       )}
 

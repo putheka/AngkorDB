@@ -1,3 +1,4 @@
+use crate::models::changes::ChangePlace;
 use serde::{Serialize, Serializer};
 use tokio_postgres::error::ErrorPosition;
 
@@ -73,6 +74,8 @@ pub enum AppError {
         /// "Change 2 of 5 (update row id = 7)".
         what: String,
         source: Box<AppError>,
+        /// For edits of a table: the cell.
+        place: Option<Box<ChangePlace>>,
     },
 }
 
@@ -114,7 +117,7 @@ impl AppError {
                 (None, Some(cause)) => format!("{e}: {cause}"),
                 (None, None) => e.to_string(),
             },
-            Self::Change { what, source } => {
+            Self::Change { what, source, .. } => {
                 format!("{what} failed: {} — nothing was saved.", source.message())
             }
             other => other.to_string(),
@@ -139,7 +142,7 @@ impl AppError {
         self.db_error().map(|db| db.code().code())
     }
 
-    fn db_error(&self) -> Option<&tokio_postgres::error::DbError> {
+    pub(crate) fn db_error(&self) -> Option<&tokio_postgres::error::DbError> {
         match self {
             Self::Postgres(e) => e.as_db_error(),
             Self::Change { source, .. } => source.db_error(),
@@ -172,6 +175,8 @@ pub struct AppErrorPayload {
     pub hint: Option<String>,
     /// 1-based character offset into the submitted SQL.
     pub position: Option<u32>,
+    /// Where in the staged edits the failed one is.
+    pub place: Option<ChangePlace>,
 }
 
 impl From<&AppError> for AppErrorPayload {
@@ -196,6 +201,10 @@ impl From<&AppError> for AppErrorPayload {
                     Some(ErrorPosition::Original(p)) => Some(*p),
                     _ => None,
                 }),
+            place: match err {
+                AppError::Change { place, .. } => place.as_deref().cloned(),
+                _ => None,
+            },
         }
     }
 }
@@ -254,7 +263,7 @@ mod tests {
         let json = serde_json::to_string(&AppError::ConnectionNotFound("abc".into())).unwrap();
         assert_eq!(
             json,
-            r#"{"code":"CONNECTION_NOT_FOUND","message":"connection not found: abc","pgCode":null,"detail":null,"hint":null,"position":null}"#
+            r#"{"code":"CONNECTION_NOT_FOUND","message":"connection not found: abc","pgCode":null,"detail":null,"hint":null,"position":null,"place":null}"#
         );
     }
 }

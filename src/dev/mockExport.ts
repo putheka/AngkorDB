@@ -73,6 +73,7 @@ export function mockExportStatus(id: string): ExportStatus {
         detail: null,
         hint: null,
         position: null,
+        place: null,
       },
     };
   }

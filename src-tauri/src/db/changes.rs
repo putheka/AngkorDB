@@ -18,12 +18,12 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, Row};
 
-use crate::db::introspect;
 use crate::db::rows::{find_column, quote_ident, relation};
+use crate::db::{blame, introspect};
 use crate::error::{AppError, AppResult};
 use crate::models::changes::{
-    ApplyResult, CellValue, RowRef, TableChanges, TextRow, UndoData, UndoDelete, UndoInsert,
-    UndoUpdate,
+    ApplyResult, CellValue, ChangeKind, ChangePlace, RowRef, TableChanges, TextRow, UndoData,
+    UndoDelete, UndoInsert, UndoUpdate,
 };
 use crate::models::schema::{ColumnIdentity, ColumnInfo, RowIdentity, TableDescription};
 
@@ -477,12 +477,22 @@ pub async fn apply_changes(
                 Err(AppError::Change {
                     what: "Committing".into(),
                     source: Box::new(e.into()),
+                    place: None,
                 })
             }
         },
-        Err(e) => {
+        Err(mut e) => {
             // Also on a failed statement: an aborted transaction must not go back to the pool.
             let _ = client.batch_execute("ROLLBACK").await;
+            if let AppError::Change {
+                source,
+                place: Some(place),
+                ..
+            } = &mut e
+                && let Some(said) = source.db_error()
+            {
+                blame::explain(client, &desc, changes, said, place).await;
+            }
             Err(e)
         }
     }
@@ -560,7 +570,11 @@ async fn run_all(
 ) -> AppResult<Done> {
     let mut result = ApplyResult::default();
     let (mut updated, mut inserted, mut deleted) = (Vec::new(), Vec::new(), Vec::new());
+    // Of each kind, how many came before: they run one kind after another.
+    let mut before = [0_u32; 3];
     for (i, statement) in statements.iter().enumerate() {
+        let index = before[statement.kind as usize];
+        before[statement.kind as usize] += 1;
         let what = format!(
             "Change {} of {} ({})",
             i + 1,
@@ -570,6 +584,16 @@ async fn run_all(
         let fail = |source: AppError| AppError::Change {
             what: what.clone(),
             source: Box::new(source),
+            place: Some(Box::new(ChangePlace {
+                kind: match statement.kind {
+                    Kind::Delete => ChangeKind::Delete,
+                    Kind::Update => ChangeKind::Update,
+                    Kind::Insert => ChangeKind::Insert,
+                },
+                index,
+                columns: Vec::new(),
+                rule: None,
+            })),
         };
         let params: Vec<(&(dyn ToSql + Sync), Type)> = statement
             .params

@@ -38,6 +38,13 @@ import {
   toggleDeleted,
   type CellValue,
 } from "@/features/grid/editing/changes";
+import {
+  findProblems,
+  problemKey,
+  refusalText,
+  refusedCells,
+  type Problem,
+} from "@/features/grid/editing/problems";
 import { PreviewDialog } from "@/features/grid/editing/PreviewDialog";
 import { useCommitChanges } from "@/features/grid/editing/useCommit";
 import { useGenerateDialog } from "@/stores/generateDialog";
@@ -55,7 +62,7 @@ import { useWelcome } from "@/stores/welcome";
 import { useRowCount, useTableColumns, useTableRows } from "@/features/grid/useTableData";
 import { blockingError, errorDetails, errorMessage } from "@/lib/errors";
 import { useShortcut } from "@/features/shortcuts/registry";
-import { commands } from "@/lib/ipc";
+import { commands, isAppError } from "@/lib/ipc";
 import { lazyNamed } from "@/lib/lazyNamed";
 import { useLayoutStore } from "@/stores/layout";
 import type { TableTab } from "@/stores/tabs";
@@ -162,6 +169,43 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
     },
     [page, overrides],
   );
+  // What will not be saved the way it is: seen beforehand, and said by the server (ANG-192).
+  const problems = useMemo(
+    () => findProblems(changes, described.data?.columns ?? []),
+    [changes, described.data],
+  );
+  const refusal = commit.error;
+  const refused = useMemo(
+    () =>
+      isAppError(refusal) && refusal.place
+        ? refusedCells(changes, refusal.place, refusalText(refusal))
+        : [],
+    [changes, refusal],
+  );
+  /** Where a problem is in the grid; `null` when its row is on another page. */
+  const targetOf = useCallback(
+    ({ row }: Problem): RowTarget | null => {
+      if (row.kind === "new") return row;
+      const at = refs.findIndex((ref) => ref !== null && keyOf(ref) === row.key);
+      return at === -1 ? null : { kind: "page", row: at };
+    },
+    [refs],
+  );
+  const marks = useMemo(() => {
+    const all = new Map<string, string>();
+    for (const problem of [...problems, ...refused]) {
+      // A value that was not given yet is no mistake; it is only listed in the review.
+      const target = problem.sure ? targetOf(problem) : null;
+      if (target) all.set(problemKey(target, problem.column), problem.message);
+    }
+    return all;
+  }, [problems, refused, targetOf]);
+  const [goTo, setGoTo] = useState<{ target: RowTarget; column: string } | null>(null);
+  const showProblem = (problem: Problem | undefined) => {
+    const target = problem && targetOf(problem);
+    if (target) setGoTo({ target, column: problem.column });
+  };
+
   const editing = useMemo<GridEditing | undefined>(() => {
     if (!page || !described.data || readOnly || writing) return undefined;
     const change = useChangesStore.getState().change;
@@ -172,6 +216,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
       overrides,
       newRows: changes.inserts,
       deleted,
+      problems: marks,
       onEdit: (target, column, value) => {
         if (target.kind === "new") {
           change(tab.id, (c) => setNewCell(c, target.id, column, value));
@@ -228,6 +273,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
     tab.id,
     changes.inserts,
     deleted,
+    marks,
     pageValue,
   ]);
   const summary = useMemo(() => summarize(changes), [changes]);
@@ -350,25 +396,46 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
     null,
   );
   const approving = useRef(false);
-  const requestCommit = useCallback(async () => {
-    const staged = useChangesStore.getState().byTab[tab.id] ?? EMPTY_CHANGES;
-    const pendingNow = summarize(staged);
-    if (pendingNow.total === 0 || approving.current || committingRef.current) return;
-    approving.current = true;
-    setApproval(null);
-    try {
-      const approved = await approve({
-        title: `Save changes to ${connectionName}?`,
-        lines: [describePending(pendingNow), `in ${tab.schema}.${tab.name}`],
-        reason: `save changes to ${connectionName}`,
-      });
-      if (approved) commitNow();
-    } catch (error) {
-      setApproval({ changes: staged, error });
-    } finally {
-      approving.current = false;
-    }
-  }, [approve, commitNow, connectionName, tab.id, tab.schema, tab.name]);
+  const catalog = described.data?.columns;
+  /** `reviewed`: what is known to be wrong was seen, and it is to be sent all the same. */
+  const requestCommit = useCallback(
+    async (reviewed: boolean) => {
+      const staged = useChangesStore.getState().byTab[tab.id] ?? EMPTY_CHANGES;
+      const pendingNow = summarize(staged);
+      if (pendingNow.total === 0 || approving.current || committingRef.current) return;
+      if (!reviewed && findProblems(staged, catalog ?? []).some((p) => p.sure)) {
+        setPreviewOpen(true);
+        return;
+      }
+      approving.current = true;
+      setApproval(null);
+      try {
+        const approved = await approve({
+          title: `Save changes to ${connectionName}?`,
+          lines: [describePending(pendingNow), `in ${tab.schema}.${tab.name}`],
+          reason: `save changes to ${connectionName}`,
+        });
+        if (approved) {
+          commitNow(undefined, {
+            // To the cell it is about, if that is on this page.
+            onError: (error) => {
+              if (!isAppError(error) || !error.place) return;
+              const [first] = refusedCells(staged, error.place, refusalText(error));
+              const target = first && targetOf(first);
+              if (!target) return;
+              setPreviewOpen(false);
+              setGoTo({ target, column: first.column });
+            },
+          });
+        }
+      } catch (error) {
+        setApproval({ changes: staged, error });
+      } finally {
+        approving.current = false;
+      }
+    },
+    [approve, catalog, commitNow, connectionName, tab.id, tab.schema, tab.name, targetOf],
+  );
 
   useEffect(() => {
     // Not while writing: the write itself drops the staged edits when it is done.
@@ -381,7 +448,8 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
     // An open cell editor holds an edit that isn't staged yet: closing it stages it.
     const active = document.activeElement;
     if (active instanceof HTMLElement && active.closest("[data-cell-editor]")) active.blur();
-    if (staged() > 0 && !committing) void requestCommit();
+    // With the review open, what is wrong has been seen.
+    if (staged() > 0 && !committing) void requestCommit(previewOpen);
   });
   useShortcut("table.preview", () => {
     if (staged() > 0) setPreviewOpen(true);
@@ -514,6 +582,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               focusFirstRow={focusRequested && !rows.isPlaceholderData}
               focusColumn={focusColumn}
               onFocused={clearRowFocus}
+              goTo={goTo}
               {...(foreignKeys ? { foreignKeys } : {})}
               {...(described.data ? { columnInfo: described.data.columns } : {})}
               filteredColumns={filteredColumns}
@@ -564,6 +633,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
                 pending: (
                   <PendingChip
                     text={`${describePending(summary)} not saved`}
+                    wrong={problems.filter((p) => p.sure).length}
                     keys={{
                       preview: "table.preview",
                       discard: "table.discard",
@@ -571,7 +641,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
                     }}
                     committing={committing}
                     onPreview={() => setPreviewOpen(true)}
-                    onCommit={() => void requestCommit()}
+                    onCommit={() => void requestCommit(false)}
                     onDiscard={() => {
                       useChangesStore.getState().discard(tab.id);
                       setPreviewOpen(false);
@@ -631,7 +701,14 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
         />
       )}
       {readOnly && page && <ReadOnlyBanner why={readOnly} onWayOut={leaveReadOnly} />}
-      {pending > 0 && failure !== null && failure !== undefined && <CommitError error={failure} />}
+      {pending > 0 && failure !== null && failure !== undefined && (
+        <CommitError
+          error={failure}
+          onShow={
+            refused.some((p) => targetOf(p) !== null) ? () => showProblem(refused[0]) : undefined
+          }
+        />
+      )}
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">{body}</div>
         {detailOpen && page && described.data && (
@@ -674,8 +751,13 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
         schema={tab.schema}
         table={tab.name}
         changes={tableChanges}
+        problems={problems}
+        onGoTo={(problem) => {
+          setPreviewOpen(false);
+          showProblem(problem);
+        }}
         committing={committing}
-        onCommit={() => void requestCommit()}
+        onCommit={() => void requestCommit(true)}
       />
     </div>
   );

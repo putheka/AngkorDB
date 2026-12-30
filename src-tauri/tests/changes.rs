@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 use angkordb_lib::db::changes::{apply_changes, current_rows, preview_changes};
 use angkordb_lib::db::rows::fetch_rows;
 use angkordb_lib::db::session::Session;
-use angkordb_lib::models::changes::{CellValue, RowInsert, RowRef, RowUpdate, TableChanges};
+use angkordb_lib::models::changes::{
+    CellValue, ChangeKind, RowInsert, RowRef, RowUpdate, TableChanges,
+};
 use angkordb_lib::models::rows::{RowPage, RowQuery};
 use common::open_or_skip;
 
@@ -1102,5 +1104,149 @@ async fn a_save_says_what_the_rows_were_and_became() {
         [Some(row(&["z", "y"]))]
     );
     drop(client);
+    cleanup(&session, schema).await;
+}
+
+/// `(columns, rule name, rule)` of a save that failed, and which change it was.
+fn blamed(
+    error: &angkordb_lib::error::AppError,
+) -> (ChangeKind, u32, Vec<String>, Option<(String, String)>) {
+    let place = angkordb_lib::error::AppErrorPayload::from(error)
+        .place
+        .unwrap_or_else(|| panic!("no place in {error:?}"));
+    (
+        place.kind,
+        place.index,
+        place.columns,
+        place.rule.map(|r| (r.name, r.definition)),
+    )
+}
+
+#[tokio::test]
+async fn a_refused_save_names_the_cell_and_the_rule() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let schema = "t_changes_blame";
+    scratch(
+        &session,
+        schema,
+        &format!(
+            "CREATE DOMAIN {schema}.percent AS int CONSTRAINT to_100 CHECK (VALUE <= 100);
+             CREATE TABLE {schema}.items (
+               id int PRIMARY KEY, qty int CONSTRAINT qty_positive CHECK (qty > 0),
+               code varchar(3), price numeric(4,2), share {schema}.percent, name text NOT NULL,
+               email text);
+             CREATE UNIQUE INDEX items_email ON {schema}.items (lower(email));
+             CREATE UNIQUE INDEX items_code ON {schema}.items (code);
+             CREATE TABLE {schema}.lines (
+               id int PRIMARY KEY, item int CONSTRAINT line_item REFERENCES {schema}.items);
+             INSERT INTO {schema}.items VALUES (1, 1, 'a', 1, 1, 'one'), (2, 2, 'b', 2, 2, 'two');
+             INSERT INTO {schema}.lines VALUES (1, 1);"
+        ),
+    )
+    .await;
+    let update = |pairs: &[(&str, CellValue)]| TableChanges {
+        // The first one is fine, so the second is the one to find.
+        updates: vec![
+            RowUpdate {
+                row: key("id", "1"),
+                values: values(&[("name", text("uno"))]),
+            },
+            RowUpdate {
+                row: key("id", "2"),
+                values: values(pairs),
+            },
+        ],
+        ..TableChanges::default()
+    };
+    let fine = ("name", text("dos"));
+
+    // (what is wrong, its column, the constraint)
+    let cases = [
+        (("qty", text("abc")), "qty", None),
+        (("qty", text("-1")), "qty", Some("qty_positive")),
+        (("code", text("abcd")), "code", None),
+        (("code", text("a")), "code", Some("items_code")),
+        (("price", text("100")), "price", None),
+        (("share", text("101")), "share", Some("to_100")),
+        (("name", CellValue::Null), "name", None),
+    ];
+    for (wrong, column, rule) in cases {
+        let pairs = if wrong.0 == "name" {
+            vec![wrong.clone()]
+        } else {
+            vec![fine.clone(), wrong.clone()]
+        };
+        let error = apply(&session, schema, "items", &update(&pairs))
+            .await
+            .unwrap_err();
+        let (kind, index, columns, found) = blamed(&error);
+        assert_eq!((kind, index), (ChangeKind::Update, 1), "{wrong:?}");
+        assert_eq!(columns, [column], "{wrong:?}: {error:?}");
+        assert_eq!(
+            found.as_ref().map(|f| f.0.as_str()),
+            rule,
+            "{wrong:?}: {error:?}"
+        );
+        if rule == Some("qty_positive") {
+            assert_eq!(found.unwrap().1, "CHECK ((qty > 0))");
+        }
+    }
+
+    // A new row that leaves out what the table needs.
+    let inserts = |pairs: &[(&str, CellValue)]| TableChanges {
+        inserts: vec![RowInsert {
+            values: values(pairs),
+        }],
+        ..TableChanges::default()
+    };
+    let error = apply(&session, schema, "items", &inserts(&[("id", text("3"))]))
+        .await
+        .unwrap_err();
+    let (kind, index, columns, _) = blamed(&error);
+    assert_eq!((kind, index), (ChangeKind::Insert, 0));
+    assert_eq!(columns, ["name"]);
+
+    // A key that points at nothing: the rule is of this table.
+    let error = apply(
+        &session,
+        schema,
+        "lines",
+        &inserts(&[("id", text("2")), ("item", text("9"))]),
+    )
+    .await
+    .unwrap_err();
+    let (_, _, columns, rule) = blamed(&error);
+    assert_eq!(columns, ["item"]);
+    assert_eq!(rule.unwrap().0, "line_item");
+
+    // A row others point at: that rule is of the other table, so no cell here is to blame.
+    let error = apply(
+        &session,
+        schema,
+        "items",
+        &TableChanges {
+            deletes: vec![key("id", "1")],
+            ..TableChanges::default()
+        },
+    )
+    .await
+    .unwrap_err();
+    let (kind, _, columns, rule) = blamed(&error);
+    assert_eq!(kind, ChangeKind::Delete);
+    assert!(columns.is_empty());
+    assert_eq!(rule.unwrap().0, "line_item");
+
+    // Nothing of all that was kept, and the connection is fit for use.
+    let good = apply(
+        &session,
+        schema,
+        "items",
+        &update(&[("qty", text(" 7 ")), fine.clone()]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(good.updated, 2);
     cleanup(&session, schema).await;
 }

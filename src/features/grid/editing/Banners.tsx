@@ -33,6 +33,8 @@ export function ReadOnlyBanner({
 interface PendingChipProps {
   /** "3 changes not saved". */
   text: string;
+  /** Values that will be refused the way they are. */
+  wrong?: number;
   /** Why it can't be saved yet. */
   blocked?: boolean;
   /** The keys to show on the buttons. */
@@ -50,6 +52,7 @@ interface PendingChipProps {
  */
 export function PendingChip({
   text,
+  wrong = 0,
   blocked = false,
   keys,
   committing,
@@ -64,7 +67,15 @@ export function PendingChip({
       className="flex min-w-0 items-center gap-1 rounded-md bg-warning-solid/15 py-0.5 pr-0.5 pl-2"
     >
       <PencilIcon className="size-3 shrink-0 text-warning" />
-      <span className="min-w-0 truncate tabular-nums">{text}</span>
+      <span className="min-w-0 truncate tabular-nums">
+        {wrong > 0 && (
+          <span className="font-medium text-danger">
+            {`${wrong} wrong ${wrong === 1 ? "value" : "values"}`}
+          </span>
+        )}
+        {wrong > 0 && ", "}
+        {text}
+      </span>
       <Button size="xs" variant="ghost" disabled={committing} onClick={onPreview}>
         Preview SQL
         {keys.preview && (
@@ -94,13 +105,26 @@ export function PendingChip({
 }
 
 /** Why the last save failed; nothing was written. Only there when it did fail. */
-export function CommitError({ error }: { error: unknown }) {
+export function CommitError({
+  error,
+  onShow,
+}: {
+  error: unknown;
+  onShow?: (() => void) | undefined;
+}) {
   return (
     <div
       role="alert"
       className="shrink-0 border-b border-destructive/20 bg-destructive/10 px-3 py-1.5 text-xs"
     >
-      <p className="font-medium text-destructive">{errorMessage(error)}</p>
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 font-medium text-destructive">{errorMessage(error)}</p>
+        {onShow && (
+          <Button size="xs" variant="ghost" onClick={onShow}>
+            Show the cell
+          </Button>
+        )}
+      </div>
       {errorDetails(error).map((line) => (
         <p key={line} className="text-muted-foreground">
           {line}

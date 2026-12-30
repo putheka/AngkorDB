@@ -157,7 +157,7 @@ fn errors_arrive_as_code_message_and_postgres_fields() {
         err,
         json!({
             "code": "VALIDATION", "message": "Host is required",
-            "pgCode": null, "detail": null, "hint": null, "position": null
+            "pgCode": null, "detail": null, "hint": null, "position": null, "place": null
         })
     );
 

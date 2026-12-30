@@ -19,6 +19,7 @@ const error = (code: string, message: string, pgCode: string | null = null): App
   detail: null,
   hint: null,
   position: null,
+  place: null,
 });
 
 const isAddress = (host: string) => /^[\d.]+$/.test(host) || host.includes(":");

@@ -86,6 +86,7 @@ export function mockImportStatus(id: string): ImportStatus {
         detail: null,
         hint: null,
         position: null,
+        place: null,
       },
       errors: [
         { at: "line 5", message: 'invalid input syntax for type integer: "abc" (column id)' },

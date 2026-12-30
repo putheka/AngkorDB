@@ -840,6 +840,7 @@ const handlers: Record<string, Handler> = {
             detail: null,
             hint: null,
             position: null,
+            place: null,
           },
         },
       };

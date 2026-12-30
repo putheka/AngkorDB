@@ -23,6 +23,8 @@ export function blockingError(query: { error: unknown; data: unknown }): unknown
 export function errorDetails(error: unknown): string[] {
   if (!isAppError(error)) return [];
   const lines: string[] = [];
+  const rule = error.place?.rule;
+  if (rule) lines.push(`${rule.name}: ${rule.definition}`);
   if (error.detail) lines.push(error.detail);
   if (error.hint) lines.push(`Hint: ${error.hint}`);
   return lines;

@@ -50,9 +50,10 @@ import {
 import { CellEditor, type Bounds } from "@/features/grid/editing/CellEditor";
 import type { CellValue, NewRow } from "@/features/grid/editing/changes";
 import { editorKindOf, isEditableColumn } from "@/features/grid/editing/editorKind";
+import { problemKey } from "@/features/grid/editing/problems";
 import { MONO_FONT, useChipColors, useGridTheme, type ChipColors } from "@/features/grid/gridTheme";
 import { chipTone, isStatusColumn, type ChipTone } from "@/features/grid/chips";
-import { drawBoolean, drawDateTime, drawItems } from "@/features/grid/cellDraw";
+import { drawBoolean, drawDateTime, drawItems, drawProblem } from "@/features/grid/cellDraw";
 import { CellFilters } from "@/features/grid/CellFilters";
 import { columnFacts, typeKind, usesMono } from "@/features/grid/columnHeader";
 import { arrayPreview, relativeTime, splitDateTime } from "@/features/grid/pretty";
@@ -136,6 +137,10 @@ type MenuTarget =
 /** A row of the grid: one the server sent (an index into this page) or one that is to be inserted. */
 export type RowTarget = { kind: "page"; row: number } | { kind: "new"; id: string };
 
+/** Until the grid has scrolled and been laid out again. */
+const SETTLE_MS = 150;
+
+const NO_PROBLEMS: ReadonlyMap<string, string> = new Map();
 const NO_SELECTION: GridSelection = {
   columns: CompactSelection.empty(),
   rows: CompactSelection.empty(),
@@ -154,6 +159,8 @@ export interface GridEditing {
   newRows: readonly NewRow[];
   /** Rows of this page (indexes) that are marked for deletion. */
   deleted: ReadonlySet<number>;
+  /** What is wrong with a staged value, by `problemKey`. */
+  problems: ReadonlyMap<string, string>;
   onEdit: (target: RowTarget, column: string, value: CellValue) => void;
   onRevert: (target: RowTarget, column: string) => void;
   onAddRow: () => void;
@@ -200,6 +207,8 @@ export interface DataGridProps {
   /** The column to select in that row, scrolled to; the first one if there is none. */
   focusColumn?: string | null;
   onFocused?: () => void;
+  /** A cell to select and scroll to; a new object asks again. */
+  goTo?: { target: RowTarget; column: string } | null;
   /** Columns that are (part of) a foreign key get an arrow; following it opens the referenced rows. */
   foreignKeys?: ForeignKeyNavigation;
   /** What the catalog says about the columns, when the rows come from a table. */
@@ -265,6 +274,7 @@ export function DataGrid({
   focusFirstRow,
   focusColumn,
   onFocused,
+  goTo = null,
   foreignKeys,
   columnInfo,
   filteredColumns,
@@ -312,6 +322,7 @@ export function DataGrid({
     return found && isEditableColumn(found) ? found : undefined;
   };
   const overrides = editing?.overrides;
+  const problems = editing?.problems ?? NO_PROBLEMS;
   const newRows = editing?.newRows ?? NO_NEW_ROWS;
   const deleted = editing?.deleted ?? NO_DELETED;
   /** Grid rows above the page: the rows that are to be inserted. */
@@ -370,6 +381,44 @@ export function DataGrid({
     if (focusAt > 0) revealing.current = requestAnimationFrame(() => reveal(0));
     onFocused?.();
   }, [focusing, focusAt, newCount, onActiveRowChange, onFocused]);
+
+  // Going to a cell. The grid scrolls to a newly selected one by itself, and scrolling right after
+  // that would come on top of it. Once it is at rest (and the bar with the error is there, which
+  // makes it lower) it is asked to have the cell in view, clear of the message at the bottom.
+  const [wentTo, setWentTo] = useState<typeof goTo>(null);
+  const goCol = goTo ? visible.findIndex((v) => v.column.name === goTo.column) : -1;
+  const goTarget = goTo?.target;
+  const goRow = !goTarget
+    ? -1
+    : goTarget.kind === "new"
+      ? newRows.findIndex((r) => r.id === goTarget.id)
+      : newCount + goTarget.row;
+  if (goTo && goTo !== wentTo) {
+    setWentTo(goTo);
+    if (goRow !== -1) {
+      const at = Math.max(0, goCol);
+      setSelection({
+        ...NO_SELECTION,
+        current: {
+          cell: [at, goRow],
+          range: { x: at, y: goRow, width: 1, height: 1 },
+          rangeStack: [],
+        },
+      });
+    }
+  }
+  useEffect(() => {
+    if (!wentTo || goRow === -1) return;
+    grid.current?.focus();
+    onActiveRowChange?.(goRow);
+    const timer = setTimeout(
+      () => grid.current?.scrollTo(Math.max(0, goCol), goRow, "both", 0, 2 * rowHeight),
+      SETTLE_MS,
+    );
+    return () => clearTimeout(timer);
+    // Once for each time it is asked, wherever the cell moves to after that.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wentTo]);
 
   // Widths the user hasn't set are worked out once, from the first page, and then kept: pages
   // must not change column widths under the reader.
@@ -535,10 +584,18 @@ export function DataGrid({
   );
   const fkColumns = foreignKeys?.columns;
   const drawCell = useMemo<DrawCellCallback | undefined>(() => {
-    if (deleted.size === 0 && !fkColumns?.size && rawValues) return undefined;
+    if (deleted.size === 0 && !fkColumns?.size && rawValues && problems.size === 0)
+      return undefined;
     return ({ ctx, cell, theme: cellTheme, rect, row, col }, drawContent) => {
       const column = visible[col]?.column.name;
       const gone = row >= newCount && deleted.has(row - newCount);
+      if (problems.size > 0 && column !== undefined && !gone) {
+        const created = newRows[row];
+        const target: RowTarget = created
+          ? { kind: "new", id: created.id }
+          : { kind: "page", row: row - newCount };
+        if (problems.has(problemKey(target, column))) drawProblem(ctx, rect, chipColors.danger);
+      }
       if (
         cell.kind === GridCellKind.Text &&
         cell.data !== "" &&
@@ -614,7 +671,17 @@ export function DataGrid({
       ctx.stroke();
       ctx.restore();
     };
-  }, [deleted, newCount, fkColumns, visible, chipColumns, chipColors, rawValues]);
+  }, [
+    deleted,
+    newCount,
+    newRows,
+    problems,
+    fkColumns,
+    visible,
+    chipColumns,
+    chipColors,
+    rawValues,
+  ]);
 
   /** Follow the key of a cell; a refusal ("NULL references nothing") shows as a notice. */
   const follow = (col: number, g: number) => {
@@ -662,6 +729,15 @@ export function DataGrid({
     const value = rows[row]?.[v.index] ?? null;
     return value === null ? { kind: "null" } : { kind: "value", text: value };
   };
+
+  /** What is wrong with the selected cell, if anything. */
+  const selectedProblem = (() => {
+    const [col, g] = selection.current?.cell ?? [-1, -1];
+    const column = visible[col]?.column.name;
+    const target = problems.size > 0 && g >= 0 ? targetAt(g) : null;
+    const message = target && column ? problems.get(problemKey(target, column)) : undefined;
+    return column && message ? { column, message } : null;
+  })();
 
   const isDeletedRow = (g: number) => g >= newCount && deleted.has(g - newCount);
   const refuseDeleted = (g: number) => {
@@ -887,6 +963,7 @@ export function DataGrid({
         name: column.name,
         kind: editorKindOf(found),
         typeOid: found.typeOid,
+        typeName: found.typeName,
         writable: isEditableColumn(found),
         hasDefault: found.defaultValue !== null || found.identity !== null,
       };
@@ -1137,6 +1214,15 @@ export function DataGrid({
             />
           )}
           {tip && <HeaderTooltip {...tip} />}
+          {!notice && !editor && selectedProblem && (
+            <p
+              role="status"
+              className="pointer-events-none absolute bottom-3 left-3 max-w-[60%] rounded-md border border-danger-solid/40 bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow"
+            >
+              <span className="font-medium text-danger">{selectedProblem.column}:</span>{" "}
+              {selectedProblem.message}
+            </p>
+          )}
           {notice && (
             <p
               role="status"

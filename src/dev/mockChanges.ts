@@ -30,6 +30,14 @@ function whereSql(ref: RowRef): { sql: string; name: string } {
   };
 }
 
+/** What the server would say to a value: `FAIL` is too long, and `-999` breaks a check. */
+function breaks(value: CellValue): string | null {
+  if (value.kind !== "value") return null;
+  if (value.text === "FAIL") return "value too long for type character varying(3)";
+  if (value.text === "-999") return 'new row violates check constraint "positive"';
+  return null;
+}
+
 interface Step {
   kind: "delete" | "update" | "insert";
   label: string;
@@ -80,9 +88,8 @@ function build(desc: TableDescription, changes: TableChanges): Step[] {
         if (!found) throw new Error("row changed or missing");
         const next = [...found];
         for (const [name, value] of Object.entries(values)) {
-          if (value.kind === "value" && value.text === "FAIL") {
-            throw new Error("value too long for type character varying(3)");
-          }
+          const reason = breaks(value);
+          if (reason) throw new Error(reason);
           next[column(desc, name)[0]] = value.kind === "value" ? value.text : null;
         }
         return rows.map((r, i) => (i === at ? next : r));
@@ -106,9 +113,8 @@ function build(desc: TableDescription, changes: TableChanges): Step[] {
         const row: Row = desc.columns.map((c, i) => {
           const value = values[c.name];
           if (value?.kind === "value") {
-            if (value.text === "FAIL") {
-              throw new Error("value too long for type character varying(3)");
-            }
+            const reason = breaks(value);
+            if (reason) throw new Error(reason);
             return value.text;
           }
           return i === 0 && desc.identity.kind === "primaryKey" ? String(serial) : null;
@@ -190,10 +196,29 @@ export function createChangeHandlers(
           rows = step.run(rows);
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
+          const change = args["changes"] as TableChanges;
+          const index = steps.slice(0, i).filter((s) => s.kind === step.kind).length;
+          const values =
+            step.kind === "update"
+              ? change.updates[index]?.values
+              : step.kind === "insert"
+                ? change.inserts[index]?.values
+                : undefined;
+          const at = Object.entries(values ?? {}).find(([, v]) => breaks(v))?.[0];
           throw appError(
             "CHANGE_FAILED",
             `Change ${i + 1} of ${steps.length} (${step.label}) failed: ${reason} — nothing was saved.`,
-            reason.startsWith("value too long") ? { pgCode: "22001" } : {},
+            {
+              pgCode: reason.startsWith("value too long") ? "22001" : null,
+              place: {
+                kind: step.kind,
+                index,
+                columns: at ? [at] : [],
+                rule: reason.includes("check constraint")
+                  ? { name: "positive", definition: `CHECK ((${at ?? ""} > 0))` }
+                  : null,
+              },
+            },
           );
         }
         if (step.kind === "update") result.updated++;

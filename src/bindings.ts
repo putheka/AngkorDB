@@ -479,6 +479,8 @@ export type AppError = {
 	hint: string | null,
 	/**  1-based character offset into the submitted SQL. */
 	position: number | null,
+	/**  Where in the staged edits the failed one is. */
+	place: ChangePlace | null,
 };
 
 export type AppInfo = {
@@ -559,6 +561,13 @@ export type BackupRequest = {
 	noOwner: boolean,
 };
 
+/**  A constraint, or a unique index. */
+export type BrokenRule = {
+	name: string,
+	/**  As PostgreSQL prints it: `CHECK ((qty > 0))`, `UNIQUE (email)`. */
+	definition: string,
+};
+
 /**  A table by name. */
 export type CascadeTable = {
 	schema: string,
@@ -581,6 +590,18 @@ export type CellValue = { kind: "value"; text: string } |
 { kind: "null" } | 
 /**  The keyword `DEFAULT`: the column's own default (a serial, `now()`, …). */
 { kind: "default" };
+
+export type ChangeKind = "delete" | "update" | "insert";
+
+/**  Where in a change set the one that failed is. */
+export type ChangePlace = {
+	kind: ChangeKind,
+	/**  Its place in `TableChanges::deletes`, `updates` or `inserts`. */
+	index: number,
+	/**  The columns the error is about; empty when that can't be told. */
+	columns: string[],
+	rule: BrokenRule | null,
+};
 
 /**  A part of a check that is simple enough to generate values for. */
 export type CheckRule = 

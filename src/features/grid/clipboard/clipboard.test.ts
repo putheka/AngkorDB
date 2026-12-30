@@ -175,10 +175,24 @@ test("parsing: CRLF, trailing newline, blank lines, quotes", () => {
 });
 
 const pasteColumns: PasteColumn[] = [
-  { name: "id", kind: "integer", typeOid: 20, writable: false, hasDefault: true },
-  { name: "code", kind: "text", typeOid: 25, writable: true, hasDefault: false },
-  { name: "qty", kind: "integer", typeOid: 23, writable: true, hasDefault: true },
-  { name: "note", kind: "text", typeOid: 25, writable: true, hasDefault: false },
+  {
+    name: "id",
+    kind: "integer",
+    typeOid: 20,
+    typeName: "bigint",
+    writable: false,
+    hasDefault: true,
+  },
+  { name: "code", kind: "text", typeOid: 25, typeName: "text", writable: true, hasDefault: false },
+  {
+    name: "qty",
+    kind: "integer",
+    typeOid: 23,
+    typeName: "integer",
+    writable: true,
+    hasDefault: true,
+  },
+  { name: "note", kind: "text", typeOid: 25, typeName: "text", writable: true, hasDefault: false },
 ];
 
 test("paste maps fields to columns by position", () => {

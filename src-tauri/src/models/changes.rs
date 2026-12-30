@@ -64,6 +64,35 @@ impl TableChanges {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ChangeKind {
+    Delete,
+    Update,
+    Insert,
+}
+
+/// A constraint, or a unique index.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokenRule {
+    pub name: String,
+    /// As PostgreSQL prints it: `CHECK ((qty > 0))`, `UNIQUE (email)`.
+    pub definition: String,
+}
+
+/// Where in a change set the one that failed is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangePlace {
+    pub kind: ChangeKind,
+    /// Its place in `TableChanges::deletes`, `updates` or `inserts`.
+    pub index: u32,
+    /// The columns the error is about; empty when that can't be told.
+    pub columns: Vec<String>,
+    pub rule: Option<BrokenRule>,
+}
+
 /// What a committed change set did.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

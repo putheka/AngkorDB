@@ -87,6 +87,7 @@ pub async fn apply_checked(
         return Err(AppError::Change {
             what: "Committing".into(),
             source: Box::new(e.into()),
+            place: None,
         });
     }
     Ok(DiagramApplyResult {

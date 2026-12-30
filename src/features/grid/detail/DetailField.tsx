@@ -18,7 +18,8 @@ import { FkPicker } from "@/features/grid/detail/FkPicker";
 import { JsonEditor } from "@/features/grid/detail/JsonEditor";
 import type { ForeignKeyGroup } from "@/features/grid/foreignKeys";
 import type { CellValue } from "@/features/grid/editing/changes";
-import { editorKindOf, normalize, validate } from "@/features/grid/editing/editorKind";
+import { checkValue } from "@/features/grid/editing/checkValue";
+import { editorKindOf, normalize } from "@/features/grid/editing/editorKind";
 import { commands } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 
@@ -209,7 +210,7 @@ function TextField({
       setError(null);
       return;
     }
-    const problem = validateText?.(draft) ?? validate(kind, column.typeOid, draft);
+    const problem = validateText?.(draft) ?? checkValue(kind, column, draft);
     if (problem) return setError(problem);
     onChange({ kind: "value", text: normalize(kind, draft) });
     setDraft(null);

@@ -47,7 +47,15 @@ const failure: StatementResult = {
   notices: [],
   outcome: {
     kind: "error",
-    error: { code: "QUERY", message: "no", detail: null, hint: null, pgCode: null, position: null },
+    error: {
+      code: "QUERY",
+      message: "no",
+      detail: null,
+      hint: null,
+      pgCode: null,
+      position: null,
+      place: null,
+    },
     offset: null,
   },
 };
