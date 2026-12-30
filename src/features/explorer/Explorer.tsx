@@ -41,8 +41,8 @@ import {
   SchemaLine,
 } from "@/features/explorer/rows";
 import { lineStartingWith } from "@/features/focus/order";
-import { useTableViews } from "@/features/grid/tableViews";
-import { openSavedQuery } from "@/features/query/history/openSavedQuery";
+import type { ObjectActionId } from "@/features/objects/objectActions";
+import { useObjectActions } from "@/features/objects/useObjectActions";
 import { openSearch } from "@/features/search/searchTabs";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { useShortcutLabel } from "@/features/shortcuts/labels";
@@ -59,8 +59,6 @@ import { blockingError, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { useBackupDialog } from "@/stores/backupDialog";
 import { useCurrentDatabase } from "@/stores/currentDatabase";
-import { useGenerateDialog } from "@/stores/generateDialog";
-import { useImportDialog } from "@/stores/importDialog";
 import { useLayoutStore } from "@/stores/layout";
 import { useObjectDialog } from "@/stores/objectDialog";
 import { usePaletteStore } from "@/stores/palette";
@@ -219,19 +217,10 @@ export function Explorer() {
     overscan: 12,
   });
 
-  /** The SQL that defines a function or view, in a query tab to read and edit. */
-  const openDefinition = (object: DbObject) => {
-    if (!activeId) return;
+  const objectActions = useObjectActions(activeId ?? "", setProblem);
+  const runAction = (id: ObjectActionId, object: DbObject) => {
     setProblem(null);
-    commands
-      .objectDefinition(activeId, object.kind, object.schema, object.name, object.oid)
-      .then((definition) => {
-        // Another connection may have come to the front meanwhile: this SQL is not for it.
-        if (useSessionStore.getState().activeConnectionId === activeId) {
-          openSavedQuery(definition.sql);
-        }
-      })
-      .catch((error: unknown) => setProblem(errorMessage(error)));
+    objectActions.run(id, object);
   };
 
   const openObject = (object: DbObject, pin: boolean) => {
@@ -239,9 +228,9 @@ export function Explorer() {
       openTable({ schema: object.schema, name: object.name, kind: object.kind }, pin);
       useLayoutStore.getState().closeDrawer();
     } else if (pin && (object.kind === "function" || object.kind === "procedure")) {
-      openDefinition(object);
+      runAction("definition", object);
     } else if (pin && (object.kind === "sequence" || object.kind === "enumType")) {
-      setDialog({ kind: "details", object });
+      runAction("details", object);
     }
   };
 
@@ -524,12 +513,10 @@ export function Explorer() {
         );
       case "object": {
         const { object } = row;
-        const table = { schema: object.schema, table: object.name };
         return (
           <ObjectRow
             row={row}
             isActive={isFrontTab(row)}
-            writable={writable}
             isCursor={cursor}
             onPin={() => {
               setCursorKey(row.key);
@@ -539,21 +526,11 @@ export function Explorer() {
               select();
               openObject(object, false);
             }}
-            onStructure={() => {
+            actions={objectActions.actionsOf(object)}
+            onAction={(id) => {
               setCursorKey(row.key);
-              openObject(object, true);
-              useTableViews
-                .getState()
-                .update(tableTabId(object.schema, object.name), { mode: "structure" });
+              runAction(id, object);
             }}
-            onAction={(action) => {
-              if (action === "export") setDialog({ kind: "export", object });
-              else if (action === "import") useImportDialog.getState().open(table);
-              else if (action === "generate") useGenerateDialog.getState().open(table);
-              else setDialog({ kind: "action", action, object });
-            }}
-            onDefinition={() => openDefinition(object)}
-            onDetails={() => setDialog({ kind: "details", object })}
           />
         );
       }

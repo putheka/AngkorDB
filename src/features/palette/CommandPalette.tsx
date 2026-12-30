@@ -1,5 +1,5 @@
 import { XIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { use, useMemo, useState } from "react";
 
 import type { DbObject } from "@/bindings";
 import {
@@ -10,6 +10,10 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command";
+import type { ObjectActionId } from "@/features/objects/objectActions";
+import { useObjectActions } from "@/features/objects/useObjectActions";
+import { ActionList } from "@/features/palette/ActionList";
+import { ChosenObject } from "@/features/palette/chosenObject";
 import { ColumnResults } from "@/features/palette/ColumnResults";
 import { DatabaseResults } from "@/features/palette/DatabaseResults";
 import {
@@ -36,8 +40,11 @@ import { useAllObjects } from "@/features/palette/useAllObjects";
 import { entriesAbout, useEntries, type Entry } from "@/features/palette/useEntries";
 import { Highlighted } from "@/features/sidebar/Highlighted";
 import { OBJECT_ICONS } from "@/features/sidebar/objectIcons";
+import { isOpenable } from "@/features/sidebar/treeRows";
 import { useSwitchDatabase } from "@/features/sidebar/useSchema";
 import { errorMessage } from "@/lib/errors";
+import { notify } from "@/lib/notify";
+import { useBrowserStore } from "@/stores/browser";
 import { usePaletteStore } from "@/stores/palette";
 import { tableTabId, useTabsStore } from "@/stores/tabs";
 
@@ -86,6 +93,19 @@ function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: stri
   const setScope = usePaletteStore((s) => s.open);
   const close = usePaletteStore((s) => s.close);
 
+  // Tab on an object: what can be done with it, in place of the results.
+  const [acting, setActing] = useState<DbObject | null>(null);
+  const actions = useObjectActions(connectionId, (message) =>
+    // The search is closed by then.
+    notify("That did not work", { description: message, failed: true }),
+  );
+  const run = (id: ObjectActionId, object: DbObject) => {
+    close();
+    // The sidebar follows, as it does when an object is opened from here.
+    if (id === "open" || id === "structure") useBrowserStore.getState().setSchema(object.schema);
+    actions.run(id, object);
+  };
+
   const type = (text: string) => {
     const next = readScope(scope, text);
     setQuery(next.query);
@@ -100,13 +120,39 @@ function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: stri
       onClose={close}
       // The first Escape empties the box, the next one closes.
       onEscape={() => {
-        if (query === "") return false;
-        type("");
+        if (acting) setActing(null);
+        else if (query === "") return false;
+        else type("");
         return true;
       }}
     >
       {/* Made anew for another scope: the first result is the chosen one again. */}
-      <PreviewedCommand key={scope} connectionId={connectionId} shouldFilter={false} loop>
+      <PreviewedCommand
+        key={scope}
+        connectionId={connectionId}
+        shouldFilter={false}
+        loop
+        instead={
+          acting && (
+            <ActionList
+              object={acting}
+              actions={actions.actionsOf(acting)}
+              onRun={(id) => run(id, acting)}
+              onBack={() => setActing(null)}
+            />
+          )
+        }
+        onChosenKey={(e, object) => {
+          const has = (id: ObjectActionId) => actions.actionsOf(object).some((a) => a.id === id);
+          // Tab from the text; on a button it goes to the next one, as everywhere.
+          if (e.key === "Tab" && !e.shiftKey && e.target instanceof HTMLInputElement) {
+            setActing(object);
+          } else if (e.key === "Enter" && e.metaKey) run("query", object);
+          else if (e.key === "Enter" && e.altKey && has("structure")) run("structure", object);
+          else return false;
+          return true;
+        }}
+      >
         <CommandInput
           value={query}
           onValueChange={type}
@@ -149,8 +195,7 @@ function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: stri
           </p>
         )}
         <div className="flex items-center gap-3 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
-          <span>↑↓ move</span>
-          <span>↵ open</span>
+          <Keys />
           <span>esc {query === "" ? "close" : "clear"}</span>
           {scope === "all" ? (
             <span className="ml-auto flex items-center gap-1">
@@ -171,6 +216,26 @@ function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: stri
         </div>
       </PreviewedCommand>
     </PaletteFrame>
+  );
+}
+
+/** The keys that do something with the chosen row. */
+function Keys() {
+  const object = use(ChosenObject);
+  if (!object) {
+    return (
+      <>
+        <span>↑↓ move</span>
+        <span>↵ open</span>
+      </>
+    );
+  }
+  return (
+    <>
+      <span>↵ open</span>
+      <span>⇥ actions</span>
+      <span>{isOpenable(object.kind) ? "⌥↵ structure" : "⌘↵ new query"}</span>
+    </>
   );
 }
 

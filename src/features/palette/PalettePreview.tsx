@@ -9,10 +9,11 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
 
-import type { ColumnInfo, ConnectionConfig } from "@/bindings";
+import type { ColumnInfo, ConnectionConfig, DbObject } from "@/bindings";
 import { Command } from "@/components/ui/command";
 import { EnvTag } from "@/features/connections/EnvTag";
 import { ENVIRONMENTS } from "@/features/connections/environment";
@@ -20,8 +21,9 @@ import { SAFE_MODE_INFO } from "@/features/connections/safeMode";
 import { useConnections } from "@/features/connections/useConnections";
 import { typeKind } from "@/features/grid/columnHeader";
 import { TYPE_PATHS } from "@/features/grid/headerDraw";
+import { ChosenObject } from "@/features/palette/chosenObject";
 import { PREVIEW_FROM, PREVIEW_WIDTH } from "@/features/palette/place";
-import { previewSql, subjectOf, type Subject } from "@/features/palette/preview";
+import { objectOf, previewSql, subjectOf, type Subject } from "@/features/palette/preview";
 import { useAllObjects } from "@/features/palette/useAllObjects";
 import { useSavedQueries } from "@/features/query/history/useHistory";
 import { OBJECT_COLORS, OBJECT_ICONS } from "@/features/sidebar/objectIcons";
@@ -46,15 +48,45 @@ const COPIED_MS = 1200;
 export function PreviewedCommand({
   connectionId,
   children,
+  instead,
+  onChosenKey,
   ...props
-}: { connectionId: string } & ComponentProps<typeof Command>) {
+}: {
+  connectionId: string;
+  /** Shown in place of the list, which keeps its text and its chosen row until it is back. */
+  instead: ReactNode;
+  /** A key pressed while an object is chosen. `true`: it did something. */
+  onChosenKey: (event: KeyboardEvent, object: DbObject) => boolean;
+} & ComponentProps<typeof Command>) {
   const [value, setValue] = useState("");
+  const { objects } = useAllObjects(connectionId);
+  const object = useMemo(() => objectOf(value, objects), [value, objects]);
+  const list = useRef<HTMLDivElement>(null);
+  const hidden = Boolean(instead);
+  const wasHidden = useRef(false);
+  useEffect(() => {
+    if (wasHidden.current && !hidden) {
+      list.current?.querySelector("input")?.focus();
+      list.current?.querySelector("[data-selected=true]")?.scrollIntoView({ block: "nearest" });
+    }
+    wasHidden.current = hidden;
+  }, [hidden]);
   const wide = useWide();
   return (
     <>
-      <Command {...props} value={value} onValueChange={setValue}>
-        {children}
+      <Command
+        {...props}
+        ref={list}
+        value={value}
+        onValueChange={setValue}
+        className={cn(hidden && "hidden")}
+        onKeyDown={(e) => {
+          if (object && onChosenKey(e, object)) e.preventDefault();
+        }}
+      >
+        <ChosenObject value={object}>{children}</ChosenObject>
       </Command>
+      {instead}
       {wide && <PalettePreview connectionId={connectionId} value={value} onKeep={setValue} />}
     </>
   );

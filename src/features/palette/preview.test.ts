@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ConnectionConfig, DbObject, SavedQuery } from "../../bindings.ts";
-import { previewSql, subjectOf } from "./preview.ts";
+import { objectOf, previewSql, subjectOf } from "./preview.ts";
 
 const object = (oid: number, name: string, kind: DbObject["kind"] = "table"): DbObject => ({
   oid,
@@ -77,4 +77,15 @@ test("everything else has no preview", () => {
 test("a very long script is cut", () => {
   assert.equal(previewSql("SELECT 1"), "SELECT 1");
   assert.equal(previewSql("x".repeat(1e6)).length, 4001);
+});
+
+test("a row stands for an object when something can be done with it", () => {
+  const name = (value: string) => objectOf(value, known.objects)?.name ?? null;
+  assert.equal(name("hit:table:1"), "orders");
+  assert.equal(name("column:public.orders.id"), "orders");
+  // It has no preview, but its source can be opened.
+  assert.equal(name("hit:function:3"), "greet");
+  for (const value of ["", "command:x", "query:7", "connection:a:b", "hit:table:3"]) {
+    assert.equal(name(value), null, value);
+  }
 });

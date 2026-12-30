@@ -64,6 +64,14 @@ export function subjectOf(value: string, { objects, queries, connections }: Know
   }
 }
 
+/** The table, view, function, … a row of the results stands for, with everything it can do. */
+export function objectOf(value: string, objects: readonly DbObject[]): DbObject | null {
+  const subject = subjectOf(value, { objects, queries: [], connections: [] });
+  if (subject?.kind === "table") return subject.object;
+  const rest = value.slice(value.indexOf(":") + 1);
+  return objects.find((o) => rest === `${o.kind}:${o.oid}`) ?? null;
+}
+
 /** More than fits the preview; colouring a script of megabytes would hold up the search. */
 const SQL_SHOWN = 4000;
 
