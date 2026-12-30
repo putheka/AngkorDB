@@ -32,6 +32,7 @@ import { useObjects } from "@/features/sidebar/useSchema";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { pickFolder, pickSavePath } from "@/lib/pickFile";
+import { revealFile } from "@/lib/revealFile";
 import { cn } from "@/lib/utils";
 
 /** What the dialog starts from. */
@@ -170,15 +171,6 @@ export function ExportDialog({ connectionId, seed, onClose }: Props) {
 
   async function stop() {
     if (exportId) await commands.cancelExport(exportId);
-  }
-
-  async function reveal(file: string) {
-    try {
-      const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
-      await revealItemInDir(file);
-    } catch {
-      // No Finder here (a plain browser).
-    }
   }
 
   const finished = status.data && status.data.state !== "running" ? status.data : null;
@@ -424,7 +416,7 @@ export function ExportDialog({ connectionId, seed, onClose }: Props) {
                     </span>
                     <button
                       type="button"
-                      onClick={() => void reveal(file)}
+                      onClick={() => void revealFile(file)}
                       className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                     >
                       Show in Finder

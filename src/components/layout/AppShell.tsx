@@ -8,6 +8,7 @@ import { TabToolbar } from "@/components/layout/TabToolbar";
 import { TitleBar } from "@/components/layout/TitleBar";
 import { useTabShortcuts } from "@/features/tabs/useTabShortcuts";
 import { QuitConfirmDialog } from "@/features/settings/quitConfirm";
+import { Toasts } from "@/components/Toasts";
 import { UpdateBanner } from "@/features/updates/UpdateBanner";
 import { useLaunchUpdateCheck } from "@/features/updates/useLaunchUpdateCheck";
 import { commands } from "@/lib/ipc";
@@ -220,6 +221,7 @@ export function AppShell() {
       </Suspense>
       <QuitConfirmDialog />
       <UpdateBanner />
+      <Toasts />
       <FileDropZone />
     </div>
   );

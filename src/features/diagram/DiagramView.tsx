@@ -58,6 +58,8 @@ import {
 import { EDIT_ROW, TableCard, type TableNode } from "@/features/diagram/TableCard";
 import { useWriteApproval } from "@/features/safety/approval";
 import { errorMessage } from "@/lib/errors";
+import { notify } from "@/lib/notify";
+import { fileName, revealFile } from "@/lib/revealFile";
 import { commands } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { diagramTabId, useTabsStore } from "@/stores/tabs";
@@ -641,7 +643,7 @@ function Centered({ children }: { children: ReactNode }) {
 function ExportButton({ schema, cards, links }: { schema: string; cards: Card[]; links: Link[] }) {
   const flow = useReactFlow<TableNode, Edge>();
   const [state, setState] = useState<
-    { kind: "idle" } | { kind: "busy" } | { kind: "done" | "failed"; text: string }
+    { kind: "idle" } | { kind: "busy" } | { kind: "failed"; text: string }
   >({ kind: "idle" });
 
   async function save(format: ImageFormat) {
@@ -653,13 +655,10 @@ function ExportButton({ schema, cards, links }: { schema: string; cards: Card[];
         setState({ kind: "idle" });
         return;
       }
-      setState({ kind: "done", text: `Saved ${file.slice(file.lastIndexOf("/") + 1)}` });
-      try {
-        const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
-        await revealItemInDir(file);
-      } catch {
-        // No Finder here (a plain browser).
-      }
+      setState({ kind: "idle" });
+      notify(`Saved ${fileName(file)}`, {
+        action: { label: "Show in Finder", onClick: () => void revealFile(file) },
+      });
     } catch (e) {
       setState({ kind: "failed", text: errorMessage(e) });
     }
@@ -667,13 +666,10 @@ function ExportButton({ schema, cards, links }: { schema: string; cards: Card[];
 
   return (
     <>
-      {(state.kind === "done" || state.kind === "failed") && (
+      {state.kind === "failed" && (
         <span
-          role={state.kind === "failed" ? "alert" : "status"}
-          className={cn(
-            "max-w-64 truncate rounded-md border bg-background px-2 py-1 text-xs",
-            state.kind === "failed" ? "text-destructive" : "text-muted-foreground",
-          )}
+          role="alert"
+          className="max-w-64 truncate rounded-md border bg-background px-2 py-1 text-xs text-destructive"
           title={state.text}
         >
           {state.text}

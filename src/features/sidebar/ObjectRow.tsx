@@ -16,13 +16,10 @@ import { useSessionStore } from "@/stores/session";
 import { isPinned, togglePin } from "@/features/sidebar/pinList";
 import { usePins } from "@/features/sidebar/pins";
 import { isOpenable, type TreeRow } from "@/features/sidebar/treeRows";
+import { copyAndNotify } from "@/lib/notify";
 import { formatCompact, formatRowCount } from "@/lib/format";
 import { qualifiedName } from "@/lib/sql";
 import { cn } from "@/lib/utils";
-
-function copy(text: string) {
-  void navigator.clipboard.writeText(text).catch(() => undefined);
-}
 
 interface ObjectRowProps {
   row: Extract<TreeRow, { type: "object" }>;
@@ -148,8 +145,15 @@ export function ObjectRow({
         {object.kind === "enumType" && (
           <ContextMenuItem onSelect={onDetails}>Values…</ContextMenuItem>
         )}
-        <ContextMenuItem onSelect={() => copy(object.name)}>Copy name</ContextMenuItem>
-        <ContextMenuItem onSelect={() => copy(qualifiedName(object.schema, object.name))}>
+        <ContextMenuItem onSelect={() => copyAndNotify(object.name, object.name)}>
+          Copy name
+        </ContextMenuItem>
+        <ContextMenuItem
+          onSelect={() => {
+            const name = qualifiedName(object.schema, object.name);
+            copyAndNotify(name, name);
+          }}
+        >
           Copy as schema.name
         </ContextMenuItem>
         <ContextMenuSeparator />

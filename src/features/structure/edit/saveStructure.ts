@@ -4,6 +4,7 @@ import { EMPTY_EDITS } from "@/features/structure/edit/structureEdits";
 import { refreshData } from "@/features/grid/useTableData";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
+import { notify } from "@/lib/notify";
 import { queryClient } from "@/lib/queryClient";
 import type { TableTab } from "@/stores/tabs";
 
@@ -40,5 +41,6 @@ export async function saveStructureStaged(
     return message;
   }
   store.setNotice(tab.id, null);
+  notify(`Saved the structure of ${tab.name}`);
   return null;
 }

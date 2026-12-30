@@ -38,6 +38,8 @@ import { approveChangingSql } from "@/features/safety/approveSql";
 import { useWriteApproval } from "@/features/safety/approval";
 import { useShortcut } from "@/features/shortcuts/registry";
 import { errorMessage } from "@/lib/errors";
+import { notify } from "@/lib/notify";
+import { fileName, revealFile } from "@/lib/revealFile";
 import { commands } from "@/lib/ipc";
 import { pickSavePath } from "@/lib/pickFile";
 import { queryClient } from "@/lib/queryClient";
@@ -212,7 +214,10 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
       if (chosen === null) return;
       const path = /\.(md|markdown)$/i.test(chosen) ? chosen : `${chosen}.md`;
       await commands.saveNotebookMarkdown(path, notebookToMarkdown(book));
-      patch(tab.id, { notice: `Exported to ${path}.` });
+      patch(tab.id, { notice: null });
+      notify(`Exported ${fileName(path)}`, {
+        action: { label: "Show in Finder", onClick: () => void revealFile(path) },
+      });
     } catch (error) {
       patch(tab.id, { notice: `Not exported: ${errorMessage(error)}` });
     }

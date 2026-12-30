@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { SaveQueryDraft } from "@/features/query/history/saveDraft";
 import { useSaveQuery } from "@/features/query/history/useHistory";
+import { notify } from "@/lib/notify";
 import { errorMessage } from "@/lib/errors";
 
 interface Props {
@@ -43,7 +44,12 @@ export function SaveQueryDialog({ draft, connectionId, connectionName, folders, 
         folder,
         sql: draft.sql,
       },
-      { onSuccess: onClose },
+      {
+        onSuccess: () => {
+          onClose();
+          notify(`Saved ${name.trim()}`);
+        },
+      },
     );
   };
 

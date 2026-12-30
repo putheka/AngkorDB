@@ -1,7 +1,9 @@
 import { useChangesStore } from "@/features/grid/editing/changeStore";
 import { EMPTY_CHANGES, toTableChanges } from "@/features/grid/editing/changes";
+import { describeSaved } from "@/features/grid/editing/describeSaved";
 import { refreshData } from "@/features/grid/useTableData";
 import { commands } from "@/lib/ipc";
+import { notify } from "@/lib/notify";
 import type { TableTab } from "@/stores/tabs";
 
 /**
@@ -20,5 +22,7 @@ export async function saveStaged(connectionId: string, tab: TableTab) {
   );
   await refreshData(connectionId);
   useChangesStore.getState().discard(tab.id);
+  const { title, description } = describeSaved(result);
+  notify(title, { description });
   return result;
 }
