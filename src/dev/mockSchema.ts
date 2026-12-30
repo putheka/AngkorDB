@@ -233,6 +233,7 @@ export function mockDescribeTable(schema: string, table: string): TableDescripti
     name: table,
     kind: spec.kind,
     comment: spec.comment ?? null,
+    sizeBytes: listed.rowEstimate === null ? null : Math.ceil(listed.rowEstimate / 60) * 8192,
     columns: buildColumns(schema, spec),
     identity:
       listed.kind === "materializedView"

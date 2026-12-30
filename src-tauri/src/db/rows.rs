@@ -446,6 +446,7 @@ mod tests {
             name: "users".into(),
             kind: ObjectKind::Table,
             comment: None,
+            size_bytes: None,
             columns: vec![
                 column("id", "bigint"),
                 column("na\"me", "text"),

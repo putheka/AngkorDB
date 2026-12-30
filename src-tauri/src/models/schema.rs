@@ -240,6 +240,9 @@ pub struct TableDescription {
     pub name: String,
     pub kind: ObjectKind,
     pub comment: Option<String>,
+    /// With its indexes and TOAST data, as of the last VACUUM or ANALYZE: the exact size locks
+    /// the table for a moment. `None` for views, and before the first one.
+    pub size_bytes: Option<f64>,
     pub columns: Vec<ColumnInfo>,
     pub identity: RowIdentity,
 }

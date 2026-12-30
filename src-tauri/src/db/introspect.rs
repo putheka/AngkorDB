@@ -319,8 +319,15 @@ pub async fn describe_table(
 ) -> AppResult<TableDescription> {
     let relation = client
         .query_opt(
-            "SELECT c.oid, c.relkind::text, obj_description(c.oid, 'pg_class')
+            "SELECT c.oid, c.relkind::text, obj_description(c.oid, 'pg_class'),
+                    CASE WHEN c.relkind IN ('r', 'm') AND c.relpages > 0 THEN
+                         ((c.relpages::int8 + coalesce(t.relpages, 0)
+                           + coalesce((SELECT sum(i.relpages)
+                                         FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid
+                                        WHERE x.indrelid IN (c.oid, c.reltoastrelid)), 0))
+                          * current_setting('block_size')::int8)::float8 END
                FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+               LEFT JOIN pg_class t ON t.oid = c.reltoastrelid
               WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind IN ('r', 'p', 'f', 'v', 'm')",
             &[&schema, &table],
         )
@@ -358,6 +365,7 @@ pub async fn describe_table(
         name: table.to_owned(),
         kind,
         comment: relation.get(2),
+        size_bytes: relation.get(3),
         columns,
         identity: decide_identity(kind, primary_key, unique_index),
     })

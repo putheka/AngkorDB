@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { ColorTag, ConnectionConfig } from "@/bindings";
+import type { ConnectionConfig } from "@/bindings";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,7 +21,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ColorDot } from "@/features/connections/ColorDot";
-import { environmentTag, isCareful } from "@/features/connections/environment";
+import { EnvTag } from "@/features/connections/EnvTag";
+import { isCareful } from "@/features/connections/environment";
 import { useLink } from "@/features/connections/link/linkStore";
 import { SAFE_MODE_INFO } from "@/features/connections/safeMode";
 import { useConnections } from "@/features/connections/useConnections";
@@ -31,24 +32,6 @@ import { useCurrentDatabase } from "@/stores/currentDatabase";
 import { usePaletteStore } from "@/stores/palette";
 import { useSessionStore } from "@/stores/session";
 import { useTabsStore } from "@/stores/tabs";
-
-const TAG_STYLE: Record<ColorTag, string> = {
-  none: "bg-muted text-muted-foreground",
-  green: "bg-success-solid/15 text-success",
-  yellow: "bg-warning-solid/20 text-warning",
-  red: "bg-danger-solid/15 text-danger ring-1 ring-danger-solid/50 ring-inset",
-};
-
-/** The group in capitals, coloured like the connection; a dot when it has no group. */
-function EnvTag({ connection }: { connection: ConnectionConfig }) {
-  const tag = environmentTag(connection);
-  if (!tag) return <ColorDot color={connection.color} className="size-2" />;
-  return (
-    <span className={cn("shrink-0 rounded px-1.5 text-[10px] font-semibold", TAG_STYLE[tag.color])}>
-      {tag.label}
-    </span>
-  );
-}
 
 /** Nothing can be written on this connection: said in words, beside where it runs. */
 function ReadOnlyTag({ className }: { className?: string }) {

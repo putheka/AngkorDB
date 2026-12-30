@@ -247,6 +247,7 @@ async fn describes_every_kind_of_column_in_users() {
         Some("Every tricky Postgres type in one place")
     );
     assert_eq!(users.columns.len(), 23);
+    assert!(users.size_bytes.is_none_or(|size| size >= 8192.0));
     assert!(
         users
             .columns
@@ -399,6 +400,7 @@ async fn views_and_materialized_views_are_described_and_read_only() {
 
     let view = describe(&session, "public", "user_order_totals").await;
     assert_eq!(view.kind, ObjectKind::View);
+    assert_eq!(view.size_bytes, None);
     let names: Vec<_> = view.columns.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["user_id", "email", "orders", "total_spent"]);
     assert!(matches!(&view.identity, RowIdentity::ReadOnly { reason } if reason.contains("Views")));
@@ -473,6 +475,25 @@ async fn identity_edge_cases_and_odd_names_in_a_scratch_schema() {
         .await
         .unwrap();
     drop(client);
+
+    // One page of the table and two of its index, once it was analyzed.
+    assert_eq!(
+        describe(&session, schema, "parent_a").await.size_bytes,
+        None
+    );
+    session
+        .meta()
+        .await
+        .unwrap()
+        .batch_execute(&format!(
+            "INSERT INTO {schema}.parent_a VALUES (1); ANALYZE {schema}.parent_a;"
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        describe(&session, schema, "parent_a").await.size_bytes,
+        Some(3.0 * 8192.0)
+    );
 
     // Never analyzed → no estimate (not -1, not 0).
     let objects = introspect::list_objects(&session.meta().await.unwrap(), schema)

@@ -3,7 +3,6 @@ import { useMemo, useState } from "react";
 
 import type { DbObject } from "@/bindings";
 import {
-  Command,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -21,6 +20,7 @@ import {
   type Match,
 } from "@/features/palette/items";
 import { PaletteFrame } from "@/features/palette/PaletteFrame";
+import { PreviewedCommand } from "@/features/palette/PalettePreview";
 import { openObject } from "@/features/palette/openObject";
 import {
   mergeHits,
@@ -106,7 +106,7 @@ function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: stri
       }}
     >
       {/* Made anew for another scope: the first result is the chosen one again. */}
-      <Command key={scope} shouldFilter={false} loop>
+      <PreviewedCommand key={scope} connectionId={connectionId} shouldFilter={false} loop>
         <CommandInput
           value={query}
           onValueChange={type}
@@ -169,7 +169,7 @@ function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: stri
             query === "" && <span className="ml-auto">⌫ search everything</span>
           )}
         </div>
-      </Command>
+      </PreviewedCommand>
     </PaletteFrame>
   );
 }

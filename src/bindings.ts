@@ -2213,6 +2213,11 @@ export type TableDescription = {
 	name: string,
 	kind: ObjectKind,
 	comment: string | null,
+	/**
+	 *  With its indexes and TOAST data, as of the last VACUUM or ANALYZE: the exact size locks
+	 *  the table for a moment. `None` for views, and before the first one.
+	 */
+	sizeBytes: number | null,
 	columns: ColumnInfo[],
 	identity: RowIdentity,
 };
