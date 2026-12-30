@@ -20,6 +20,7 @@ import {
 import { pickTab } from "@/features/query/resultTabs";
 import { ResultsPane } from "@/features/query/ResultsPane";
 import { SqlEditor, type RunMode, type SqlEditorHandle } from "@/features/query/SqlEditor";
+import { dropRun, finishMarks, NO_MARKS, startMarks } from "@/features/query/statementMarks";
 import { canCommit, holdsTransaction, TRANSACTION_LOST } from "@/features/query/transaction";
 import { approveChangingSql } from "@/features/safety/approveSql";
 import { useShortcut } from "@/features/shortcuts/registry";
@@ -105,14 +106,20 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
       }
 
       update({ running: true, startedAt: Date.now(), runError: null });
+      const id = nextRunId();
+      // Read when they are changed: the text, and the marks with it, may be edited meanwhile.
+      const marks = () => useQueryViews.getState().views[tab.id]?.marks ?? NO_MARKS;
       try {
+        const spans = await commands.splitSql(sql);
+        update({ marks: startMarks(marks(), id, base, sql, spans) });
         const result = await commands.runQuery(connectionId, tab.id, sql);
         // What was run is in the history now.
         void queryClient.invalidateQueries({ queryKey: historyKey });
         update({
           running: false,
           startedAt: null,
-          lastRun: { id: nextRunId(), result, base, sql },
+          lastRun: { id, result, base, sql },
+          marks: finishMarks(marks(), id, result.statements),
           resultTab: pickTab(result.statements),
           transaction: result.transaction.state,
           transactionLost: result.transaction.lost,
@@ -123,7 +130,12 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
           showError(base + failed.outcome.offset, failed.outcome.error, sql);
         }
       } catch (error) {
-        update({ running: false, startedAt: null, runError: errorMessage(error) });
+        update({
+          running: false,
+          startedAt: null,
+          runError: errorMessage(error),
+          marks: dropRun(marks(), id),
+        });
       }
     },
     [connectionId, tab.id, update, safeMode, connectionName, approve, queryClient, showError],
@@ -318,6 +330,23 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     });
   };
 
+  const goToError = (index: number) => {
+    const statement = view.lastRun?.result.statements[index];
+    if (view.lastRun && statement?.outcome.kind === "error" && statement.outcome.offset !== null) {
+      showError(
+        view.lastRun.base + statement.outcome.offset,
+        statement.outcome.error,
+        view.lastRun.sql,
+      );
+      editor.current?.focus();
+    }
+  };
+  /** Rows have a tab of their own; anything else is told in Messages. */
+  const openResult = (index: number) => {
+    const rows = view.lastRun?.result.statements[index]?.outcome.kind === "rows";
+    update({ resultTab: rows ? { kind: "result", index } : { kind: "messages" } });
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       {exportSql !== null && (
@@ -364,6 +393,16 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
               onSelectionChange={(selection) => update({ selection })}
               onRun={(mode) => void onRun(mode)}
               completion={completion}
+              margin={{
+                marks: view.marks,
+                onMarksChange: (marks) => update({ marks }),
+                shown: view.resultTab.kind === "result" ? view.resultTab.index : null,
+                onRun: (from, to) => {
+                  const { text } = editor.current?.snapshot() ?? { text: view.text };
+                  void run(text.slice(from, to), from);
+                },
+                onOpen: openResult,
+              }}
               onFormatError={(message) => update({ runError: message })}
             />
           </div>
@@ -433,21 +472,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
                     editor.current?.focus();
                   }
                 }}
-                onGoToError={(index) => {
-                  const statement = view.lastRun?.result.statements[index];
-                  if (
-                    view.lastRun &&
-                    statement?.outcome.kind === "error" &&
-                    statement.outcome.offset !== null
-                  ) {
-                    showError(
-                      view.lastRun.base + statement.outcome.offset,
-                      statement.outcome.error,
-                      view.lastRun.sql,
-                    );
-                    editor.current?.focus();
-                  }
-                }}
+                onGoToError={goToError}
               />
             </div>
           </div>

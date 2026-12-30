@@ -14,6 +14,18 @@ pub struct TextRange {
     pub end: u32,
 }
 
+/// One statement of a text, for the editor's margin. UTF-16 offsets like [`TextRange`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StatementSpan {
+    pub start: u32,
+    /// Where its code starts: after the comments in front of it.
+    pub code: u32,
+    pub end: u32,
+    /// One past its `;`, or the same as `end` when it has none.
+    pub terminated_end: u32,
+}
+
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum StatementOutcome {

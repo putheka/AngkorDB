@@ -33,6 +33,60 @@ export const editorTheme = EditorView.theme({
     border: "none",
   },
   ".cm-lineNumbers .cm-gutterElement": { padding: "0 8px 0 12px", minWidth: "36px" },
+  // The statements' own column, between the numbers and the text.
+  ".cm-sql-state .cm-gutterElement": {
+    width: "22px",
+    display: "flex",
+    justifyContent: "center",
+    borderRight: "2px solid transparent",
+  },
+  ".cm-sql-state .cm-gutterElement.cm-sql-current": { borderRightColor: "var(--app-accent)" },
+  ".cm-sql-mark": {
+    position: "relative",
+    width: "16px",
+    height: "1.6em",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ".cm-sql-mark[data-action]": { cursor: "pointer" },
+  ".cm-sql-shape": {
+    width: "14px",
+    height: "14px",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "2.25",
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+  },
+  ".cm-sql-shape-done": { color: "var(--success)" },
+  ".cm-sql-shape-failed": { color: "var(--danger)" },
+  ".cm-sql-shape-running": { color: "var(--info)" },
+  ".cm-sql-mark-edited .cm-sql-shape": { color: "var(--muted-foreground)" },
+  // The one whose result is in front.
+  ".cm-sql-mark-shown .cm-sql-shape": {
+    borderRadius: "4px",
+    backgroundColor: "color-mix(in oklab, currentColor 22%, transparent)",
+  },
+  // Play takes the mark's place under the pointer: a click there runs the statement.
+  ".cm-sql-shape-play": {
+    position: "absolute",
+    fill: "currentColor",
+    color: "var(--app-accent)",
+    opacity: "0",
+  },
+  ".cm-sql-state .cm-gutterElement:hover .cm-sql-shape-play": { opacity: "1" },
+  ".cm-sql-state .cm-gutterElement:hover [data-action=run] .cm-sql-shape:not(.cm-sql-shape-play)": {
+    opacity: "0",
+  },
+  ".cm-sql-said": {
+    marginLeft: "2em",
+    color: "var(--muted-foreground)",
+    fontFamily: "var(--font-sans)",
+    fontSize: "11px",
+    pointerEvents: "none",
+    userSelect: "none",
+  },
   ".cm-activeLine": { backgroundColor: "color-mix(in oklab, var(--accent) 45%, transparent)" },
   ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--foreground)" },
   ".cm-selectionBackground": {

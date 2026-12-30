@@ -22,6 +22,8 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 import { vim } from "@replit/codemirror-vim";
+import { marginField, setMarks, statementMargin } from "@/features/query/statementMargin";
+import type { Marks } from "@/features/query/statementMarks";
 import { sqlAutocomplete } from "@/features/query/completion/source";
 import type { SchemaIndex } from "@/features/query/completion/suggest";
 import { editorTheme, highlightStyle } from "@/features/query/editorTheme";
@@ -29,11 +31,19 @@ import { errorMarks, setError, type ErrorNote } from "@/features/query/errorNote
 import { FormatError, formatSql } from "@/features/query/format";
 import { FONT_CHOICES } from "@/features/query/prefs";
 import { bindingsOf } from "@/features/shortcuts/bindings";
+import { commands } from "@/lib/ipc";
 import { COMMANDS } from "@/features/shortcuts/commands";
 import { toCodeMirrorKey } from "@/features/shortcuts/keys";
 import { useShortcuts } from "@/stores/shortcuts";
 import { useEditorPrefs } from "@/stores/editorPrefs";
-import { useEffect, useImperativeHandle, useRef, type CSSProperties, type Ref } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type Ref,
+} from "react";
 
 export type RunMode = "current" | "all";
 
@@ -82,6 +92,17 @@ export interface SqlEditorHandle {
   snapshot: () => { text: string; from: number; to: number };
 }
 
+export interface EditorMargin {
+  /** What became of the statements; the marks move with the text. */
+  marks: Marks;
+  onMarksChange: (marks: Marks) => void;
+  /** The statement of the last run whose result is in front. */
+  shown: number | null;
+  /** A click: run that statement, or show what it gave. */
+  onRun: (from: number, to: number) => void;
+  onOpen: (index: number) => void;
+}
+
 interface SqlEditorProps {
   ref?: Ref<SqlEditorHandle>;
   initialText: string;
@@ -92,6 +113,8 @@ interface SqlEditorProps {
   onRun: (mode: RunMode) => void;
   /** The schema to complete names from (ANG-30); `null` until it has loaded. */
   completion: SchemaIndex | null;
+  /** The statements' column. Without it there is none (a notebook cell runs as a whole). */
+  margin?: EditorMargin;
   /** The text could not be formatted; this says why. */
   onFormatError?: (message: string) => void;
 }
@@ -118,14 +141,23 @@ export function SqlEditor({
   onSelectionChange,
   onRun,
   completion,
+  margin,
   onFormatError,
 }: SqlEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // The editor is created once; these always point at the latest props.
-  const callbacks = useRef({ onTextChange, onSelectionChange, onRun, completion, onFormatError });
-  useEffect(() => {
-    callbacks.current = { onTextChange, onSelectionChange, onRun, completion, onFormatError };
+  const latest = {
+    onTextChange,
+    onSelectionChange,
+    onRun,
+    completion,
+    margin,
+    onFormatError,
+  };
+  const callbacks = useRef(latest);
+  useLayoutEffect(() => {
+    callbacks.current = latest;
   });
 
   // The preferences (ANG-34). The parts CodeMirror owns are swapped in place, without recreating
@@ -255,6 +287,15 @@ export function SqlEditor({
         sqlAutocomplete(() => callbacks.current.completion),
         syntaxHighlighting(highlightStyle),
         errorMarks,
+        margin
+          ? statementMargin({
+              marks: margin.marks,
+              shown: margin.shown,
+              split: (text) => commands.splitSql(text),
+              onRun: (from, to) => callbacks.current.margin?.onRun(from, to),
+              onOpen: (index) => callbacks.current.margin?.onOpen(index),
+            })
+          : [],
         editorTheme,
         // The app's own shortcuts come before vim, which would swallow ⌘-keys in normal mode.
         // Their keys are the registry's, so changing one applies to the open editors too.
@@ -262,6 +303,10 @@ export function SqlEditor({
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) callbacks.current.onTextChange(update.state.doc.toString());
+          const moved = update.state.field(marginField, false)?.marks;
+          const before = update.startState.field(marginField, false)?.marks;
+          const known = callbacks.current.margin;
+          if (moved && moved !== before && moved !== known?.marks) known?.onMarksChange(moved);
           if (update.selectionSet || update.docChanged) {
             const { anchor, head } = update.state.selection.main;
             callbacks.current.onSelectionChange({ anchor, head });
@@ -278,6 +323,19 @@ export function SqlEditor({
     // Created once per mount. The text and selection it starts with are the saved ones.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const marks = margin?.marks;
+  const shown = margin?.shown ?? null;
+  // Marks from a run (they may have changed while another tab was in front).
+  useLayoutEffect(() => {
+    const editor = view.current;
+    if (!editor) return;
+    const now = editor.state.field(marginField, false);
+    if (!now || !marks) return;
+    if (now.marks !== marks || now.shown !== shown) {
+      editor.dispatch({ effects: setMarks.of({ marks, shown }) });
+    }
+  }, [marks, shown]);
 
   // Shortcuts the person changes while the editor is open.
   const overrides = useShortcuts((s) => s.overrides);

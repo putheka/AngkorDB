@@ -15,8 +15,10 @@ pub struct Statement {
     /// The same two positions in UTF-16 code units.
     pub utf16_start: u32,
     pub utf16_end: u32,
+    /// Where its code starts: after the comments in front of it.
+    pub utf16_code: u32,
     /// One past the closing `;` (or the end, when there is none).
-    utf16_terminated_end: u32,
+    pub utf16_terminated_end: u32,
 }
 
 fn is_ident(c: char) -> bool {
@@ -41,24 +43,24 @@ pub fn split(sql: &str) -> Vec<Statement> {
     let mut out = Vec::new();
     let mut start: Option<usize> = None; // char index of the first thing in this statement
     let mut last_end = 0; // char index one past the last thing in it
-    let mut has_code = false; // something besides comments
+    let mut code: Option<usize> = None; // the first thing in it that is not a comment
     let mut i = 0;
 
-    let mut finish =
-        |start: &mut Option<usize>, last_end: usize, has_code: &mut bool, terminated_end: usize| {
-            if let Some(s) = start.take()
-                && *has_code
-            {
-                out.push(Statement {
-                    start: byte_at(s),
-                    end: byte_at(last_end),
-                    utf16_start: utf16_at[s],
-                    utf16_end: utf16_at[last_end],
-                    utf16_terminated_end: utf16_at[terminated_end],
-                });
-            }
-            *has_code = false;
-        };
+    let mut finish = |start: &mut Option<usize>,
+                      last_end: usize,
+                      code: &mut Option<usize>,
+                      terminated_end: usize| {
+        if let (Some(s), Some(c)) = (start.take(), code.take()) {
+            out.push(Statement {
+                start: byte_at(s),
+                end: byte_at(last_end),
+                utf16_start: utf16_at[s],
+                utf16_end: utf16_at[last_end],
+                utf16_code: utf16_at[c],
+                utf16_terminated_end: utf16_at[terminated_end],
+            });
+        }
+    };
 
     while i < n {
         let Some(c) = ch(i) else { break };
@@ -67,7 +69,7 @@ pub fn split(sql: &str) -> Vec<Statement> {
             continue;
         }
         if c == ';' {
-            finish(&mut start, last_end, &mut has_code, i + 1);
+            finish(&mut start, last_end, &mut code, i + 1);
             i += 1;
             continue;
         }
@@ -111,10 +113,12 @@ pub fn split(sql: &str) -> Vec<Statement> {
 
         start.get_or_insert(i);
         last_end = end;
-        has_code |= is_code;
+        if is_code {
+            code.get_or_insert(i);
+        }
         i = end;
     }
-    finish(&mut start, last_end, &mut has_code, last_end);
+    finish(&mut start, last_end, &mut code, last_end);
     out
 }
 
@@ -201,6 +205,29 @@ mod tests {
             texts("SELECT 1;\n  SELECT 2 ;SELECT 3"),
             ["SELECT 1", "SELECT 2", "SELECT 3"]
         );
+    }
+
+    #[test]
+    fn code_starts_after_the_comments_in_front() {
+        let sql = "-- 😀 first\nSELECT 1;\n/* b */ SELECT 2 -- tail\n;";
+        let at: Vec<&str> = split(sql)
+            .iter()
+            .map(|s| {
+                let units: Vec<u16> = sql.encode_utf16().collect();
+                assert!(s.utf16_start < s.utf16_code);
+                let rest = String::from_utf16_lossy(&units[s.utf16_code as usize..]);
+                if rest.starts_with("SELECT 1") {
+                    "one"
+                } else if rest.starts_with("SELECT 2") {
+                    "two"
+                } else {
+                    "?"
+                }
+            })
+            .collect();
+        assert_eq!(at, ["one", "two"]);
+        let plain = split("SELECT 1");
+        assert_eq!(plain[0].utf16_start, plain[0].utf16_code);
     }
 
     #[test]

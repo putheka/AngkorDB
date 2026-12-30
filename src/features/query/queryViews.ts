@@ -3,6 +3,7 @@ import { create } from "zustand";
 
 import type { ExplainRun, QueryRun, StatementOutcome, TxState } from "@/bindings";
 import { pickTab, type ResultTab } from "@/features/query/resultTabs";
+import { NO_MARKS, type Marks } from "@/features/query/statementMarks";
 import { commands } from "@/lib/ipc";
 import { useSessionStore } from "@/stores/session";
 import { useTabsStore } from "@/stores/tabs";
@@ -49,6 +50,8 @@ export interface QueryView {
   /** When the current run started (`Date.now()`), for the timer. */
   startedAt: number | null;
   lastRun: LastRun | null;
+  /** What became of each statement, where it is in the text now. */
+  marks: Marks;
   /** Which result is in front. */
   resultTab: ResultTab;
   /** The plan of the last Explain / Analyze. */
@@ -76,6 +79,7 @@ export const DEFAULT_QUERY_VIEW: QueryView = {
   running: false,
   startedAt: null,
   lastRun: null,
+  marks: NO_MARKS,
   resultTab: pickTab([]),
   plan: null,
   pinned: [],

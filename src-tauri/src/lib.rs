@@ -146,6 +146,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::query::query_tab_transaction,
             commands::query::close_query_tab,
             commands::query::statement_at,
+            commands::query::split_sql,
             commands::history::list_history,
             commands::history::delete_history_entry,
             commands::history::clear_history,

@@ -12,6 +12,7 @@ import type {
   WriteEstimate,
   StatementOutcome,
   StatementResult,
+  StatementSpan,
   TextRange,
   TransactionStatus,
   TxState,
@@ -20,26 +21,20 @@ import { recordHistory } from "@/dev/mockHistory";
 import { BIG_SCAN_PLAN, JOIN_PLAN, UPDATE_PLAN, planWithoutActuals } from "@/dev/planFixtures";
 import { mockTableData } from "@/dev/mockRows";
 import { appError, sleep, type Handler } from "@/dev/mockSupport";
+import { spanAt } from "@/features/query/statementMarks";
 
 const MAX_ROWS = 10_000;
 
-interface Span {
-  start: number;
-  end: number;
-  /** One past the `;`. */
-  terminatedEnd: number;
-}
-
 /** Statements of `sql`: `;` ends one unless inside quotes, a dollar-quoted body or a comment. */
-export function splitStatements(sql: string): Span[] {
-  const spans: Span[] = [];
+export function splitStatements(sql: string): StatementSpan[] {
+  const spans: StatementSpan[] = [];
   let start = -1;
   let lastEnd = 0;
-  let hasCode = false;
+  let codeAt = -1;
   const finish = (terminatedEnd: number) => {
-    if (start >= 0 && hasCode) spans.push({ start, end: lastEnd, terminatedEnd });
+    if (codeAt >= 0) spans.push({ start, code: codeAt, end: lastEnd, terminatedEnd });
     start = -1;
-    hasCode = false;
+    codeAt = -1;
   };
 
   let i = 0;
@@ -98,7 +93,7 @@ export function splitStatements(sql: string): Span[] {
     }
     if (start < 0) start = i;
     lastEnd = end;
-    hasCode ||= code;
+    if (code && codeAt < 0) codeAt = i;
     i = end;
   }
   finish(lastEnd);
@@ -107,21 +102,7 @@ export function splitStatements(sql: string): Span[] {
 
 /** The statement the cursor is in: the one it touches, else the one above, else the first. */
 export function statementAt(sql: string, cursor: number): TextRange | null {
-  const spans = splitStatements(sql);
-  let previous: Span | undefined;
-  let found: Span | undefined;
-  for (const span of spans) {
-    if (cursor < span.start) {
-      found = previous ?? span;
-      break;
-    }
-    if (cursor <= span.terminatedEnd) {
-      found = span;
-      break;
-    }
-    previous = span;
-  }
-  found ??= previous;
+  const found = spanAt(splitStatements(sql), cursor);
   return found ? { start: found.start, end: found.end } : null;
 }
 
@@ -292,7 +273,7 @@ const WRITES = ["INSERT", "UPDATE", "DELETE", "TRUNCATE", "MERGE", "CALL", "DO",
 const SCHEMA_CHANGES = ["CREATE", "ALTER", "DROP", "GRANT", "REVOKE", "COMMENT", "VACUUM"];
 
 /** The first word decides; the real classifier (Rust) looks deeper, e.g. into CTEs. */
-function classifyStatement(sql: string, span: Span): StatementClass {
+function classifyStatement(sql: string, span: StatementSpan): StatementClass {
   const text = sql.slice(span.start, span.end);
   const command = (
     /^(?:\s|--[^\n]*\n?|\/\*[\s\S]*?\*\/)*([A-Za-z]+)/.exec(text)?.[1] ?? ""
@@ -497,6 +478,8 @@ export function createQueryHandlers(requireOpen: (id: string) => void): Record<s
     },
 
     statement_at: (args) => statementAt(String(args["sql"]), Number(args["cursor"])),
+
+    split_sql: (args) => splitStatements(String(args["sql"])),
 
     classify_sql: (args): StatementClass[] => {
       const sql = String(args["sql"]);

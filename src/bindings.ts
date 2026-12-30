@@ -362,6 +362,11 @@ export const commands = {
 	 */
 	statementAt: (sql: string, cursor: number, options?: InvokeOptions) => __TAURI_INVOKE<TextRange | null>("statement_at", { sql, cursor }, options),
 	/**
+	 *  Where every statement of `sql` is, for the marks in the editor's margin. Split like a run
+	 *  splits it, so a mark is always on what would run; no connection needed.
+	 */
+	splitSql: (sql: string, options?: InvokeOptions) => __TAURI_INVOKE<StatementSpan[]>("split_sql", { sql }, options),
+	/**
 	 *  Statements that were run, newest first. Every word of `query` must be in the statement.
 	 *  `connection_id: None` looks across all connections.
 	 */
@@ -2033,6 +2038,16 @@ export type StatementResult = {
 	 *  skipping", … In the order they arrived.
 	 */
 	notices: Notice[],
+};
+
+/**  One statement of a text, for the editor's margin. UTF-16 offsets like [`TextRange`]. */
+export type StatementSpan = {
+	start: number,
+	/**  Where its code starts: after the comments in front of it. */
+	code: number,
+	end: number,
+	/**  One past its `;`, or the same as `end` when it has none. */
+	terminatedEnd: number,
 };
 
 export type StepStatus = "ok" | "failed" | 

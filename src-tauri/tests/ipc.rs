@@ -1029,6 +1029,15 @@ fn statement_at_needs_no_connection() {
             .unwrap(),
         json!(null)
     );
+    // Every statement, with where its code starts and where its `;` ends.
+    assert_eq!(
+        ipc.call("split_sql", json!({ "sql": "-- 😀\nSELECT 1 ;\nSELECT 2" }))
+            .unwrap(),
+        json!([
+            { "start": 0, "code": 6, "end": 14, "terminatedEnd": 16 },
+            { "start": 17, "code": 17, "end": 25, "terminatedEnd": 25 },
+        ])
+    );
     // Closing the tab of a connection that isn't open is not an error.
     assert_eq!(
         ipc.call(

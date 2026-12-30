@@ -5,7 +5,9 @@ use tauri::State;
 use crate::db::{explain, query, script};
 use crate::error::AppResult;
 use crate::models::explain::ExplainRun;
-use crate::models::query::{QueryRun, StatementOutcome, TextRange, TransactionStatus};
+use crate::models::query::{
+    QueryRun, StatementOutcome, StatementSpan, TextRange, TransactionStatus,
+};
 use crate::state::AppState;
 use crate::storage::history;
 
@@ -126,6 +128,22 @@ pub async fn close_query_tab(
         session.close_tab(&tab_id).await;
     }
     Ok(())
+}
+
+/// Where every statement of `sql` is, for the marks in the editor's margin. Split like a run
+/// splits it, so a mark is always on what would run; no connection needed.
+#[tauri::command]
+#[specta::specta]
+pub fn split_sql(sql: String) -> Vec<StatementSpan> {
+    script::split(&sql)
+        .iter()
+        .map(|s| StatementSpan {
+            start: s.utf16_start,
+            code: s.utf16_code,
+            end: s.utf16_end,
+            terminated_end: s.utf16_terminated_end,
+        })
+        .collect()
 }
 
 /// The statement of `sql` that `cursor` (a UTF-16 offset) is in, or `None` if the text holds

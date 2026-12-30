@@ -1,4 +1,4 @@
-import type { StatementOutcome } from "@/bindings";
+import type { StatementOutcome } from "../../bindings.ts";
 
 const number = new Intl.NumberFormat("en-US");
 
