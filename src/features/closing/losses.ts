@@ -3,7 +3,7 @@
  * imports (unit-tested in Node).
  */
 
-export type LossKind = "rows" | "structure" | "notebook" | "transaction" | "diagram";
+export type LossKind = "rows" | "structure" | "notebook" | "transaction" | "diagram" | "job";
 
 /** One thing that would be lost: the edits of a table, a notebook, an open transaction, … */
 export interface Loss {
@@ -33,7 +33,7 @@ export const dropAll = (losses: readonly Loss[]): Choices =>
 export const wordsFor = (kind: LossKind): Record<Choice, string> =>
   kind === "transaction"
     ? { keep: "Commit", drop: "Roll back" }
-    : { keep: "Save", drop: "Discard" };
+    : { keep: "Save", drop: kind === "job" ? "Stop" : "Discard" };
 
 /** The losses of each tab together, tabs in the order they came. */
 export function byTab(losses: readonly Loss[]): { tabId: string; title: string; losses: Loss[] }[] {
@@ -57,7 +57,7 @@ export interface Step {
  * 1. Notebooks are saved: their file picker can still be cancelled, with nothing else done yet.
  * 2. Transactions end. One of them may hold locks that saving a table would wait for.
  * 3. Rows, then structure: the edits of rows name columns that the structure may rename or drop.
- * 4. What is thrown away goes last, when everything that could fail has worked.
+ * 4. What is thrown away or stopped goes last, when everything that could fail has worked.
  */
 export function stepsOf(losses: readonly Loss[], choices: Choices): Step[] {
   const rank = ({ loss, choice }: Step): number => {
@@ -76,18 +76,21 @@ const short = (verb: string) => verb.replace(/ (this|these) .*$| (database|conne
 /** What the main button will do: "Save all and close", "Save 2, discard 1 and quit". */
 export function mainLabel(losses: readonly Loss[], choices: Choices, verb: string): string {
   const steps = stepsOf(losses, choices);
-  const words = wordsFor(
-    steps.every((s) => s.loss.kind === "transaction") ? "transaction" : "rows",
-  );
-  const kept = steps.filter((s) => s.choice === "keep").length;
-  const dropped = steps.length - kept;
-  const all = steps.length > 1 ? " all" : "";
+  const work = steps.filter((s) => s.loss.kind !== "job");
+  const words = wordsFor(work.every((s) => s.loss.kind === "transaction") ? "transaction" : "rows");
+  const kept = work.filter((s) => s.choice === "keep").length;
+  const parts = (
+    [
+      [words.keep, kept],
+      [words.drop, work.length - kept],
+      [wordsFor("job").drop, steps.length - work.length],
+    ] as const
+  ).filter(([, count]) => count > 0);
+  const [only] = parts;
   const what =
-    dropped === 0
-      ? `${words.keep}${all}`
-      : kept === 0
-        ? `${words.drop}${all}`
-        : `${words.keep} ${kept}, ${words.drop.toLowerCase()} ${dropped}`;
+    only && parts.length === 1
+      ? `${only[0]}${only[1] > 1 ? " all" : ""}`
+      : parts.map(([word, count], i) => `${i > 0 ? word.toLowerCase() : word} ${count}`).join(", ");
   return `${what} and ${short(verb)}`;
 }
 

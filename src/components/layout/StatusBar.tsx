@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { ConnectionStatus } from "@/components/layout/ConnectionMenu";
 import { useConnections } from "@/features/connections/useConnections";
+import { JobsButton } from "@/features/jobs/JobsButton";
 import { commands } from "@/lib/ipc";
 import { useSessionStore } from "@/stores/session";
 
@@ -18,6 +19,7 @@ export function StatusBar() {
         {open} of {connections.length} connected
       </span>
       <ConnectionStatus />
+      <JobsButton />
       <span className="flex-1" />
       {server && (
         <span className="shrink-0 tabular-nums max-[40rem]:hidden">PostgreSQL {server}</span>

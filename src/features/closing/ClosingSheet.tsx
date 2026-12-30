@@ -75,6 +75,7 @@ function Body({
   const [failure, setFailure] = useState<{ id: string | null; error: unknown } | null>(null);
 
   const left = losses.filter((l) => done[l.id] === undefined);
+  const onlyJobs = losses.every((l) => l.kind === "job");
   const savesNothing = stepsOf(left, choices).every((s) => s.choice === "drop");
 
   const go = async (chosen: Choices) => {
@@ -100,13 +101,17 @@ function Body({
   return (
     <>
       <AlertDialogHeader>
-        <AlertDialogTitle>Save your work before you {verb}?</AlertDialogTitle>
+        <AlertDialogTitle>
+          {onlyJobs ? `Stop what is running and ${verb}?` : `Save your work before you ${verb}?`}
+        </AlertDialogTitle>
         <AlertDialogDescription>
           {left.length < losses.length
             ? "Not everything worked. What is ticked is done, and stays done if you cancel."
-            : losses.length === 1
-              ? "This would be lost otherwise."
-              : `These ${losses.length} would be lost otherwise. Nothing happens to them until you press a button below.`}
+            : onlyJobs
+              ? "Cancel to let it finish."
+              : losses.length === 1
+                ? "This would be lost otherwise."
+                : `These ${losses.length} would be lost otherwise. Nothing happens to them until you press a button below.`}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <ul className="flex max-h-72 flex-col gap-3 overflow-y-auto text-xs">

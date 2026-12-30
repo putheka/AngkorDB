@@ -7,6 +7,8 @@ import { describePending } from "@/features/grid/editing/changes";
 import { saveStaged } from "@/features/grid/editing/saveStaged";
 import { dirtyTabs } from "@/features/grid/editing/unsaved";
 import { dirtyNotebooks, saveNotebook } from "@/features/notebook/notebookDocs";
+import { describeStop, titleOf } from "@/features/jobs/jobModel";
+import { runningJobs, stopAndWait } from "@/features/jobs/jobs";
 import { useQueryViews } from "@/features/query/queryViews";
 import { transactionTabs } from "@/features/query/openTransactions";
 import { approveWrite } from "@/features/safety/approval";
@@ -16,6 +18,17 @@ import { useStructureEditStore } from "@/features/structure/edit/structureEditSt
 import { commands } from "@/lib/ipc";
 import { queryClient } from "@/lib/queryClient";
 import { tabTitle, useTabsStore } from "@/stores/tabs";
+
+/** The running jobs that would be stopped, of one connection or of all of them. */
+export const jobLosses = (connectionId?: string): Loss[] =>
+  runningJobs(connectionId).map((job) => ({
+    id: `job:${job.id}`,
+    kind: "job",
+    tabId: `job:${job.id}`,
+    title: titleOf(job),
+    detail: describeStop(job),
+    canKeep: false,
+  }));
 
 /** Everything that would be lost with the tabs, in tab order; `only` limits it to some tabs. */
 export function lossesOf(only?: readonly string[]): Loss[] {
@@ -137,6 +150,10 @@ export async function run(connectionId: string, { loss, choice }: Step): Promise
       if (choice === "keep") await commands.commitQueryTab(connectionId, tabId);
       else await commands.rollbackQueryTab(connectionId, tabId).catch(() => undefined);
       useQueryViews.getState().update(tabId, { transaction: "idle", transactionLost: false });
+      return true;
+    case "job":
+      // One that ended by itself in the meantime, or can't be asked any more, is no reason to stay.
+      await stopAndWait(loss.id.slice("job:".length)).catch(() => undefined);
       return true;
     case "diagram":
       return true;

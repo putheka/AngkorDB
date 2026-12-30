@@ -183,9 +183,10 @@ impl AppState {
     }
 
     /// The page of a window reports how many of its tabs have unsaved edits. The window's edited
-    /// dot follows.
-    pub fn set_unsaved_changes(&self, label: &str, count: u32) {
-        self.windows.set_unsaved(label, count);
+    /// dot follows. `running` jobs hold back quitting and closing like edits do, without the dot.
+    pub fn set_unsaved_changes(&self, label: &str, count: u32, running: u32) {
+        self.windows
+            .set_unsaved(label, count.saturating_add(running));
         self.hooks(|h| (h.set_edited)(label, count > 0));
     }
 

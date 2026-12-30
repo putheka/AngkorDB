@@ -25,8 +25,9 @@ export const commands = {
 	/**
 	 *  The page of a window says how many of its tabs have staged edits. While any window has some,
 	 *  quitting asks first, closing that window asks, and the window shows the macOS "edited" dot.
+	 *  With `running` jobs in the background both ask as well.
 	 */
-	setUnsavedChanges: (label: string, count: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_unsaved_changes", { label, count }, options),
+	setUnsavedChanges: (label: string, count: number, running: number | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_unsaved_changes", { label, count, running }, options),
 	/**
 	 *  Go on quitting. Called by the page of a window once the person has decided about its unsaved
 	 *  edits; other windows with edits are asked next, then the app exits.

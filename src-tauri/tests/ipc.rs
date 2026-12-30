@@ -1484,6 +1484,22 @@ fn unsaved_changes_are_remembered_and_drive_the_window_hooks() {
     assert_eq!(quits.load(Ordering::SeqCst), 1);
     assert_eq!(asked.lock().unwrap().len(), 1);
 
+    // A job in the background holds back quitting like edits do, without the dot.
+    dots.lock().unwrap().clear();
+    ipc.call(
+        "set_unsaved_changes",
+        json!({ "label": "main", "count": 0, "running": 1 }),
+    )
+    .unwrap();
+    assert_eq!(*dots.lock().unwrap(), [("main".to_owned(), false)]);
+    assert_eq!(state.unsaved_changes(), 1);
+    ipc.call(
+        "set_unsaved_changes",
+        json!({ "label": "main", "count": 0, "running": 0 }),
+    )
+    .unwrap();
+    assert_eq!(state.unsaved_changes(), 0);
+
     // Closing a window is its own hook, and its edits stop counting.
     ipc.call(
         "set_unsaved_changes",
@@ -2419,6 +2435,61 @@ fn the_process_list_through_ipc() {
         )
         .unwrap();
     assert_eq!(gone, json!(false));
+}
+
+#[test]
+fn an_export_goes_on_when_the_connection_switches_database() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("slow.ndjson");
+    let mut form = config("Dev", "localhost", 54329);
+    form["user"] = json!("angkor");
+    form["database"] = json!("angkordb_dev");
+    let saved = ipc
+        .call(
+            "save_connection",
+            json!({ "config": form, "password": { "kind": "set", "value": "angkor" } }),
+        )
+        .unwrap();
+    let id = saved["id"].as_str().unwrap();
+    ipc.call("connect_connection", json!({ "id": id })).unwrap();
+    let job = ipc
+        .call(
+            "start_export",
+            json!({ "connectionId": id, "request": {
+                "source": { "kind": "query", "name": null,
+                    "sql": "SELECT n, pg_sleep(0.2) IS NULL AS late FROM generate_series(1, 5) n" },
+                "format": { "kind": "json", "ndjson": true },
+                "path": path } }),
+        )
+        .unwrap();
+    let status = || ipc.call("export_status", json!({ "id": job })).unwrap();
+    let state = || status()["state"].as_str().unwrap().to_owned();
+    // It is under way: it has a connection of its own.
+    for _ in 0..100 {
+        if status()["current"].is_string() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(state(), "running", "{}", status());
+    ipc.call(
+        "switch_database",
+        json!({ "connectionId": id, "database": "postgres" }),
+    )
+    .unwrap();
+    assert_eq!(state(), "running", "{}", status());
+    for _ in 0..100 {
+        if state() != "running" {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(state(), "done", "{}", status());
+    assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 5);
 }
 
 #[test]

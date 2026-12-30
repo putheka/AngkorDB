@@ -89,6 +89,14 @@ test("the button says what it will do", () => {
   assert.equal(mainLabel(mixed, defaultChoices(mixed), "quit"), "Save 3, discard 1 and quit");
   assert.equal(mainLabel(all, dropAll(all), "switch database"), "Discard all and switch");
   assert.equal(mainLabel(all, defaultChoices(all), "leave this connection"), "Save all and leave");
+  const job = loss("job", "import", false);
+  assert.equal(mainLabel([job], defaultChoices([job]), "quit"), "Stop and quit");
+  assert.equal(mainLabel([job, job], defaultChoices([job]), "quit"), "Stop all and quit");
+  const busy = [open, job];
+  assert.equal(
+    mainLabel(busy, defaultChoices(busy), "disconnect"),
+    "Commit 1, stop 1 and disconnect",
+  );
   assert.equal(dropLabel([open]), "Roll back");
   assert.equal(dropLabel([open, rows]), "Discard all");
 });

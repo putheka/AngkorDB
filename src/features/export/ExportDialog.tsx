@@ -1,7 +1,7 @@
 import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, Loader2Icon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import type { ExportSource, Filter, SortSpec } from "@/bindings";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
   type ExportForm,
   type FormatKind,
 } from "@/features/export/exportOptions";
+import { track, useWatchJob } from "@/features/jobs/jobs";
 import { useObjects } from "@/features/sidebar/useSchema";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
@@ -86,18 +87,8 @@ export function ExportDialog({ connectionId, seed, onClose }: Props) {
   const running =
     exportId !== null && (status.data === undefined || status.data.state === "running");
 
-  // Closing the dialog while it writes stops the export.
-  const live = useRef({ exportId, running });
-  useEffect(() => {
-    live.current = { exportId, running };
-  });
-  useEffect(
-    () => () => {
-      const { exportId: id, running: busy } = live.current;
-      if (id && busy) void commands.cancelExport(id);
-    },
-    [],
-  );
+  // It goes on when this is closed, in the jobs list.
+  useWatchJob(exportId);
 
   const set = (patch: Partial<ExportForm>) => setForm((f) => ({ ...f, ...patch }));
   const problem = formProblem(form);
@@ -155,13 +146,19 @@ export function ExportDialog({ connectionId, seed, onClose }: Props) {
     setStarting(true);
     setStartError(null);
     try {
-      setExportId(
-        await commands.startExport(connectionId, {
-          source: source(),
-          format: toFormat(form),
-          path,
-        }),
-      );
+      const id = await commands.startExport(connectionId, {
+        source: source(),
+        format: toFormat(form),
+        path,
+      });
+      const what =
+        seed.kind === "query"
+          ? "a query result"
+          : several
+            ? `${ticked.length} tables of ${seed.schema}`
+            : baseName;
+      track({ id, kind: "export", what, connectionId });
+      setExportId(id);
     } catch (error) {
       setStartError(error);
     } finally {
@@ -397,8 +394,8 @@ export function ExportDialog({ connectionId, seed, onClose }: Props) {
               {finished?.state === "done" && <CheckIcon className="size-4 text-success" />}
               <span>
                 {finished?.state === "done" && "Done · "}
-                {finished?.state === "cancelled" && "Cancelled · "}
-                {finished?.state === "failed" && "Stopped · "}
+                {finished?.state === "cancelled" && "Stopped · "}
+                {finished?.state === "failed" && "Failed · "}
                 {progress?.text ?? "Starting…"}
               </span>
             </p>
@@ -452,9 +449,14 @@ export function ExportDialog({ connectionId, seed, onClose }: Props) {
               </Button>
             </>
           ) : running ? (
-            <Button type="button" variant="outline" onClick={() => void stop()}>
-              Cancel export
-            </Button>
+            <>
+              <Button type="button" variant="outline" onClick={() => void stop()}>
+                Stop
+              </Button>
+              <Button type="button" onClick={onClose}>
+                Run in background
+              </Button>
+            </>
           ) : (
             <>
               <Button type="button" onClick={onClose}>

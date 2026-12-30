@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 
-import { lossesOf } from "@/features/closing/collect";
+import { jobLosses, lossesOf } from "@/features/closing/collect";
 import { guardUnsaved } from "@/features/closing/guard";
 import { usePendingDiagrams } from "@/features/diagram/edit/pendingStore";
 import { useUnsavedTabCount } from "@/features/grid/editing/unsaved";
+import { useJobs } from "@/features/jobs/jobs";
 import { useDirtyNotebookCount } from "@/features/notebook/notebookDocs";
 import { useOpenTransactionCount } from "@/features/query/openTransactions";
 import { useQuitConfirm } from "@/stores/quitConfirm";
@@ -22,6 +23,7 @@ const CLOSE_REQUESTED = "window-close-requested";
  *
  * - Tells Rust how many tabs of this window have staged edits or an open transaction. Rust shows the window's "edited" dot, and holds
  *   back ⌘Q and the close button while there are any.
+ * - Tells it how many jobs run in the background: they hold back the same, without the dot.
  * - Answers when Rust holds one back: the same question as for closing a tab, then quits.
  * - In a browser (dev mode), the browser's own "leave this page?" question on reload.
  */
@@ -30,10 +32,11 @@ export function useUnsavedSync() {
   const pendingDiagrams = usePendingDiagrams((s) => Object.keys(s.byTab).length);
   const notebooks = useDirtyNotebookCount();
   const count = useUnsavedTabCount() + useOpenTransactionCount() + pendingDiagrams + notebooks;
+  const running = useJobs((s) => s.jobs.filter((job) => job.state === "running").length);
   useEffect(() => {
     // No native app behind the page in browser dev mode: nothing to tell.
-    commands.setUnsavedChanges(windowLabel(), count).catch(() => undefined);
-  }, [count]);
+    commands.setUnsavedChanges(windowLabel(), count, running).catch(() => undefined);
+  }, [count, running]);
 
   // "Confirm on quit" (ANG-53): Rust holds back every quit while it is on.
   const confirmOnQuit = useGeneral((s) => s.confirmOnQuit);
@@ -43,7 +46,7 @@ export function useUnsavedSync() {
 
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (lossesOf().length === 0) return;
+      if (lossesOf().length + jobLosses().length === 0) return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -63,8 +66,8 @@ export function useUnsavedSync() {
       const connectionId = useSessionStore.getState().activeConnectionId;
       // With edits the dialog above asked already; "Confirm on quit" asks the plain question
       // only when there was nothing to save.
-      const hadEdits = lossesOf().length > 0;
-      if (!(await guardUnsaved(connectionId, "quit"))) return;
+      const hadEdits = lossesOf().length + jobLosses().length > 0;
+      if (!(await guardUnsaved(connectionId, "quit", undefined, "all"))) return;
       if (
         hadEdits ||
         !useGeneral.getState().confirmOnQuit ||
@@ -76,7 +79,7 @@ export function useUnsavedSync() {
     });
     on(CLOSE_REQUESTED, async () => {
       const connectionId = useSessionStore.getState().activeConnectionId;
-      if (await guardUnsaved(connectionId, "close this window")) {
+      if (await guardUnsaved(connectionId, "close this window", undefined, "all")) {
         await commands.closeWindow(windowLabel());
       }
     });

@@ -31,10 +31,16 @@ pub fn app_info() -> AppInfo {
 
 /// The page of a window says how many of its tabs have staged edits. While any window has some,
 /// quitting asks first, closing that window asks, and the window shows the macOS "edited" dot.
+/// With `running` jobs in the background both ask as well.
 #[tauri::command]
 #[specta::specta]
-pub fn set_unsaved_changes(state: State<'_, AppState>, label: String, count: u32) {
-    state.set_unsaved_changes(&label, count);
+pub fn set_unsaved_changes(
+    state: State<'_, AppState>,
+    label: String,
+    count: u32,
+    running: Option<u32>,
+) {
+    state.set_unsaved_changes(&label, count, running.unwrap_or(0));
 }
 
 /// Go on quitting. Called by the page of a window once the person has decided about its unsaved

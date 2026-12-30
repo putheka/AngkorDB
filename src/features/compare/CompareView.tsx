@@ -29,6 +29,7 @@ import {
 import { runOf, useCompareRuns } from "@/features/compare/compareRuns";
 import type { CompareSpec } from "@/features/compare/compareSetup";
 import { useConnections } from "@/features/connections/useConnections";
+import { track } from "@/features/jobs/jobs";
 import { openTableWhere } from "@/features/grid/fkNavigation";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
@@ -103,6 +104,14 @@ export function CompareView({
     await stop();
     try {
       const id = await commands.startDataCompare(connectionId, toRequest(spec));
+      track({
+        id,
+        kind: "compare",
+        what: `${spec.source.table} with ${spec.target.table}`,
+        connectionId,
+        otherConnectionId: spec.target.connectionId,
+        tabId,
+      });
       useCompareRuns.getState().update(tabId, { connectionId, compareId: id, chip: null });
     } catch (e) {
       setProblem(errorMessage(e));

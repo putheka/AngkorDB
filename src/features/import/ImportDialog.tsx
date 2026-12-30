@@ -1,7 +1,7 @@
 import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { ImportPreview, NewColumn } from "@/bindings";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useConnections } from "@/features/connections/useConnections";
-import { refreshData } from "@/features/grid/useTableData";
 import {
   DELIMITERS,
   autoMapping,
@@ -34,7 +33,7 @@ import {
 } from "@/features/import/importOptions";
 import { confirmationMatches, needsTypedConfirmation } from "@/features/objects/createTable";
 import { useWriteApproval } from "@/features/safety/approval";
-import { refreshSchema } from "@/features/sidebar/useSchema";
+import { track, useWatchJob } from "@/features/jobs/jobs";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { pickDataFile } from "@/lib/pickFile";
@@ -124,27 +123,8 @@ export function ImportDialog({ connectionId, seed, onClose }: Props) {
   const running = jobId !== null && (status.data === undefined || status.data.state === "running");
   const finished = status.data && status.data.state !== "running" ? status.data : null;
 
-  // What the import changed is read again once it is over.
-  const refreshed = useRef(false);
-  useEffect(() => {
-    if (finished && !refreshed.current) {
-      refreshed.current = true;
-      void refreshSchema(connectionId);
-      void refreshData(connectionId);
-    }
-  }, [finished, connectionId]);
-  // Closing the dialog while it imports stops it, and nothing is kept.
-  const live = useRef({ jobId, running });
-  useEffect(() => {
-    live.current = { jobId, running };
-  });
-  useEffect(
-    () => () => {
-      const { jobId: id, running: busy } = live.current;
-      if (id && busy) void commands.cancelImport(id);
-    },
-    [],
-  );
+  // It goes on when this is closed, in the jobs list.
+  useWatchJob(jobId);
 
   async function choose() {
     try {
@@ -179,7 +159,15 @@ export function ImportDialog({ connectionId, seed, onClose }: Props) {
         reason: `import a file into ${targetName} on ${connectionName}`,
       });
       if (!approved) return;
-      setJobId(await commands.startImport(connectionId, request));
+      const id = await commands.startImport(connectionId, request);
+      track({
+        id,
+        kind: "import",
+        what: `${path.slice(path.lastIndexOf("/") + 1)} into ${targetName}`,
+        connectionId,
+        table: { schema: seed.schema, name: targetName },
+      });
+      setJobId(id);
     } catch (error) {
       setStartError(error);
     } finally {
@@ -507,8 +495,8 @@ export function ImportDialog({ connectionId, seed, onClose }: Props) {
                       ? `, ${Math.round(finished.rowsSkipped ?? 0).toLocaleString("en-US")} skipped`
                       : ""
                   } · `}
-                {finished?.state === "cancelled" && "Cancelled, nothing was kept · "}
-                {finished?.state === "failed" && "Stopped, nothing was kept · "}
+                {finished?.state === "cancelled" && "Stopped, nothing was kept · "}
+                {finished?.state === "failed" && "Failed, nothing was kept · "}
                 {progress?.text ?? "Starting…"}
               </span>
             </p>
@@ -557,13 +545,18 @@ export function ImportDialog({ connectionId, seed, onClose }: Props) {
               </Button>
             </>
           ) : running ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => jobId && void commands.cancelImport(jobId)}
-            >
-              Cancel import
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => jobId && void commands.cancelImport(jobId)}
+              >
+                Stop
+              </Button>
+              <Button type="button" onClick={onClose}>
+                Run in background
+              </Button>
+            </>
           ) : (
             <Button type="button" onClick={onClose}>
               Close

@@ -21,6 +21,7 @@ import {
   type SearchForm,
 } from "@/features/search/searchModel";
 import { tabState, useSearchTabs } from "@/features/search/searchTabs";
+import { track } from "@/features/jobs/jobs";
 import { OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import { useObjects } from "@/features/sidebar/useSchema";
 import { errorMessage } from "@/lib/errors";
@@ -97,6 +98,13 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
     await stopAll();
     try {
       const id = await commands.startValueSearch(connectionId, toRequest(schema, form));
+      track({
+        id,
+        kind: "search",
+        what: `“${form.value.trim()}” in ${schema}`,
+        connectionId,
+        tabId,
+      });
       useSearchTabs.getState().update(tabId, { connectionId, searchId: id, retries: [] });
     } catch (e) {
       setProblem(errorMessage(e));
@@ -109,6 +117,13 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
         connectionId,
         toRequest(schema, form, { tables: [table], tableTimeoutMs: RETRY_TIMEOUT_MS }),
       );
+      track({
+        id,
+        kind: "search",
+        what: `“${form.value.trim()}” in ${table}`,
+        connectionId,
+        tabId,
+      });
       useSearchTabs.getState().update(tabId, {
         connectionId,
         retries: [...tabState(tabId).retries.filter((r) => r.table !== table), { id, table }],

@@ -33,7 +33,8 @@ import {
 import { useConnections } from "@/features/connections/useConnections";
 import { confirmationMatches, needsTypedConfirmation } from "@/features/objects/createTable";
 import { useWriteApproval } from "@/features/safety/approval";
-import { refreshSchema, useDatabases } from "@/features/sidebar/useSchema";
+import { useDatabases } from "@/features/sidebar/useSchema";
+import { track, useWatchJob } from "@/features/jobs/jobs";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { pickBackup, pickFolder, pickSavePath } from "@/lib/pickFile";
@@ -95,24 +96,12 @@ function Body({
   const running = jobId !== null && (status.data === undefined || status.data.state === "running");
   const finished = status.data && status.data.state !== "running" ? status.data : null;
 
-  const live = useRef({ jobId, running });
-  useEffect(() => {
-    live.current = { jobId, running };
-  });
-  useEffect(
-    () => () => {
-      const { jobId: id, running: busy } = live.current;
-      if (id && busy) void commands.cancelTool(id);
-    },
-    [],
-  );
+  // It goes on when this is closed, in the jobs list.
+  useWatchJob(jobId);
   const logEnd = useRef<HTMLDivElement>(null);
   useEffect(() => {
     logEnd.current?.scrollIntoView?.({ block: "end" });
   }, [status.data?.lines]);
-  useEffect(() => {
-    if (finished?.state === "done") void refreshSchema(connectionId);
-  }, [finished?.state, connectionId]);
 
   const color = connection?.color ?? "none";
   const dropping = mode === "restore" && !restoreForm.intoNew && restoreForm.clean;
@@ -177,12 +166,12 @@ function Body({
     setStartError(null);
     try {
       if (mode === "backup") {
-        setJobId(
-          await commands.startBackup(
-            connectionId,
-            toBackupRequest(backupForm, path, toolsDir, null),
-          ),
+        const id = await commands.startBackup(
+          connectionId,
+          toBackupRequest(backupForm, path, toolsDir, null),
         );
+        track({ id, kind: "backup", what: database, connectionId });
+        setJobId(id);
       } else {
         const approved = await approve({
           title: `Restore ${path.slice(path.lastIndexOf("/") + 1)} into ${targetName} on ${connectionName}?`,
@@ -194,9 +183,17 @@ function Body({
           reason: `restore a backup into ${targetName} on ${connectionName}`,
         });
         if (!approved) return;
-        setJobId(
-          await commands.startRestore(connectionId, toRestoreRequest(restoreForm, path, toolsDir)),
+        const id = await commands.startRestore(
+          connectionId,
+          toRestoreRequest(restoreForm, path, toolsDir),
         );
+        track({
+          id,
+          kind: "restore",
+          what: `${path.slice(path.lastIndexOf("/") + 1)} into ${targetName}`,
+          connectionId,
+        });
+        setJobId(id);
       }
     } catch (error) {
       setStartError(error);
@@ -514,8 +511,8 @@ function Body({
               {finished?.state === "done" && <CheckIcon className="size-4 text-success" />}
               <span>
                 {finished?.state === "done" && "Done · "}
-                {finished?.state === "cancelled" && "Cancelled · "}
-                {finished?.state === "failed" && "Stopped · "}
+                {finished?.state === "cancelled" && "Stopped · "}
+                {finished?.state === "failed" && "Failed · "}
                 {status.data ? progressText(status.data, mode === "backup") : "Starting…"}
               </span>
             </p>
@@ -565,13 +562,18 @@ function Body({
               </Button>
             </>
           ) : running ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => jobId && void commands.cancelTool(jobId)}
-            >
-              Cancel
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => jobId && void commands.cancelTool(jobId)}
+              >
+                Stop
+              </Button>
+              <Button type="button" onClick={onClose}>
+                Run in background
+              </Button>
+            </>
           ) : (
             <Button type="button" onClick={onClose}>
               Close

@@ -1,7 +1,7 @@
 import { BusyLabel } from "@/components/BusyLabel";
 import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { GenerateStatus, GeneratorPlan, PlanColumn } from "@/bindings";
 import { Button } from "@/components/ui/button";
@@ -38,10 +38,9 @@ import {
   type ColumnChoice,
   type ParentChoice,
 } from "@/features/generate/rowGenerator";
-import { refreshData } from "@/features/grid/useTableData";
 import { useWriteApproval } from "@/features/safety/approval";
-import { refreshSchema } from "@/features/sidebar/useSchema";
 import { NumField, SpecOptions } from "@/features/generate/SpecOptions";
+import { track, useWatchJob } from "@/features/jobs/jobs";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { qualifiedName, quoteIdent } from "@/lib/sql";
@@ -130,27 +129,8 @@ function Editor({
   const running = jobId !== null && (status.data === undefined || status.data.state === "running");
   const finished = status.data && status.data.state !== "running" ? status.data : null;
 
-  // What the write changed is read again once it is over.
-  const refreshed = useRef<string | null>(null);
-  useEffect(() => {
-    if (finished && jobId && refreshed.current !== jobId) {
-      refreshed.current = jobId;
-      void refreshSchema(connectionId);
-      void refreshData(connectionId);
-    }
-  }, [finished, jobId, connectionId]);
-  // Closing the dialog while it writes stops it, and nothing is kept.
-  const live = useRef({ jobId, running });
-  useEffect(() => {
-    live.current = { jobId, running };
-  });
-  useEffect(
-    () => () => {
-      const { jobId: id, running: busy } = live.current;
-      if (id && busy) void commands.cancelGenerate(id);
-    },
-    [],
-  );
+  // It goes on when this is closed, in the jobs list.
+  useWatchJob(jobId);
 
   const guess = useMemo(() => guessPlan(plan, now), [plan, now]);
   const resolved = useMemo(() => resolve(guess, form), [guess, form]);
@@ -199,14 +179,20 @@ function Editor({
         reason: `add generated rows to ${plan.table} on ${connectionName}`,
       });
       if (!approved) return;
-      setJobId(
-        await commands.startGenerate(connectionId, {
-          schema: plan.schema,
-          table: plan.table,
-          columns: shown.names,
-          rows,
-        }),
-      );
+      const id = await commands.startGenerate(connectionId, {
+        schema: plan.schema,
+        table: plan.table,
+        columns: shown.names,
+        rows,
+      });
+      track({
+        id,
+        kind: "generate",
+        what: plan.table,
+        connectionId,
+        table: { schema: plan.schema, name: plan.table },
+      });
+      setJobId(id);
     } catch (error) {
       setStartError(error);
     } finally {
@@ -484,9 +470,14 @@ function WriteProgress({
       </div>
       <DialogFooter>
         {running ? (
-          <Button type="button" variant="outline" onClick={onStop}>
-            Stop
-          </Button>
+          <>
+            <Button type="button" variant="outline" onClick={onStop}>
+              Stop
+            </Button>
+            <Button type="button" onClick={onClose}>
+              Run in background
+            </Button>
+          </>
         ) : (
           <>
             {status?.state !== "done" && (

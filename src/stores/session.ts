@@ -61,10 +61,10 @@ export const useSessionStore = create<SessionState>()((set, get) => {
    * tabs), keep what is open for next time, clear what the screen holds for it. `false` when the
    * person chose to stay.
    */
-  async function leaveFront(verb: string): Promise<boolean> {
+  async function leaveFront(verb: string, jobs?: "these"): Promise<boolean> {
     const id = get().activeConnectionId;
     if (!id) return true;
-    if (!(await guardUnsaved(id, verb))) return false;
+    if (!(await guardUnsaved(id, verb, undefined, jobs))) return false;
     // A switch is not "start over": the tabs come back when the connection does.
     await saveWorkspaceNow(id);
     usePaletteStore.getState().close();
@@ -168,7 +168,11 @@ export const useSessionStore = create<SessionState>()((set, get) => {
     closeConnection: async (id) => {
       if (!get().openIds.includes(id)) return true;
       const wasFront = id === get().activeConnectionId;
-      if (wasFront && !(await leaveFront("disconnect"))) return false;
+      // Another connection than the front one has no tabs here, but it can have jobs running.
+      const go = wasFront
+        ? await leaveFront("disconnect", "these")
+        : await guardUnsaved(id, "disconnect", [], "these");
+      if (!go) return false;
       const next = wasFront ? frontAfterClose(get().openIds, id) : get().activeConnectionId;
       set((s) => {
         const versions = Object.fromEntries(
