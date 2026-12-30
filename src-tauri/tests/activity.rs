@@ -159,6 +159,73 @@ async fn who_blocks_whom_and_on_what() {
 }
 
 #[tokio::test]
+async fn in_a_chain_of_three_only_the_first_waits_for_nobody() {
+    let Some(dev) = open_or_skip().await else {
+        return;
+    };
+    let admin = dev.meta().await.unwrap();
+    let table = format!("angkordb_chain_{}", std::process::id());
+    admin
+        .batch_execute(&format!(
+            "DROP TABLE IF EXISTS {table}; CREATE TABLE {table} (id int); INSERT INTO {table} VALUES (1), (2)"
+        ))
+        .await
+        .unwrap();
+    let mut chain = Vec::new();
+    for tab in ["chain1", "chain2", "chain3"] {
+        let client: Arc<Client> = dev.tab_client(tab).await.unwrap();
+        let pid = pid_of(&client).await;
+        chain.push((client, pid));
+    }
+    let update = |id: u8| format!("UPDATE {table} SET id = id WHERE id = {id}");
+    let (first, second, third) = (&chain[0], &chain[1], &chain[2]);
+    first
+        .0
+        .batch_execute(&format!("BEGIN; {}", update(1)))
+        .await
+        .unwrap();
+    // The second holds row 2 and waits for row 1; the third waits for row 2.
+    second
+        .0
+        .batch_execute(&format!("BEGIN; {}", update(2)))
+        .await
+        .unwrap();
+    let (client, sql) = (Arc::clone(&second.0), update(1));
+    let waits_for_first =
+        tokio::spawn(async move { client.batch_execute(&format!("{sql}; COMMIT")).await });
+    let (client, sql) = (Arc::clone(&third.0), update(2));
+    let waits_for_second = tokio::spawn(async move { client.batch_execute(&sql).await });
+
+    let blocked_by = |backends: &[Backend], pid: u32| {
+        backends
+            .iter()
+            .find(|b| b.pid == pid)
+            .map(|b| b.blocked_by.clone())
+            .unwrap_or_default()
+    };
+    let (one, two, three) = (first.1, second.1, third.1);
+    let backends = wait_for(&admin, "two are blocked", |b| {
+        !blocked_by(b, two).is_empty() && !blocked_by(b, three).is_empty()
+    })
+    .await;
+    assert_eq!(blocked_by(&backends, one), Vec::<u32>::new());
+    assert_eq!(blocked_by(&backends, two), vec![one]);
+    assert_eq!(blocked_by(&backends, three), vec![two]);
+
+    // Stopping the first frees both.
+    assert!(signal(&admin, one, Signal::Terminate).await.unwrap());
+    waits_for_first.await.unwrap().unwrap();
+    waits_for_second.await.unwrap().unwrap();
+    admin
+        .batch_execute(&format!("DROP TABLE {table}"))
+        .await
+        .unwrap();
+    for tab in ["chain2", "chain3"] {
+        dev.close_tab(tab).await;
+    }
+}
+
+#[tokio::test]
 async fn the_connection_the_list_is_read_with_is_refused() {
     let Some(dev) = open_or_skip().await else {
         return;

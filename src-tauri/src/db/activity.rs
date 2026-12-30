@@ -3,7 +3,7 @@
 use tokio_postgres::Client;
 
 use crate::error::{AppError, AppResult};
-use crate::models::activity::{Backend, Signal};
+use crate::models::activity::{Activity, Backend, Signal};
 
 /// How much of a query is sent: enough to read, not enough to flood the list.
 const QUERY_CHARS: i32 = 4000;
@@ -55,6 +55,25 @@ pub async fn list(client: &Client) -> AppResult<Vec<Backend>> {
             is_self: row.get(13),
         })
         .collect())
+}
+
+const SERVER_SQL: &str = "
+SELECT current_setting('max_connections')::int,
+       coalesce(sum(blks_hit), 0)::float8,
+       coalesce(sum(blks_read), 0)::float8
+  FROM pg_stat_database";
+
+/// [`list`], with how full the server is and how much it finds in its cache.
+pub async fn read(client: &Client) -> AppResult<Activity> {
+    let (backends, server) = tokio::try_join!(list(client), async {
+        Ok(client.query_one(SERVER_SQL, &[]).await?)
+    })?;
+    Ok(Activity {
+        backends,
+        max_connections: u32::try_from(server.get::<_, i32>(0)).unwrap_or(0),
+        blocks_hit: server.get(1),
+        blocks_read: server.get(2),
+    })
 }
 
 /// Cancel the query of a backend, or close its connection. `false`: there was no such backend

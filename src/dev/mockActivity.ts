@@ -1,5 +1,5 @@
 /** A small, living process list for the in-browser mock: durations tick, stopping works. */
-import type { Backend } from "@/bindings";
+import type { Activity, Backend } from "@/bindings";
 import { appError } from "@/dev/mockSupport";
 
 interface MockBackend extends Omit<Backend, "stateSecs" | "transactionSecs"> {
@@ -131,7 +131,7 @@ function initial(): MockBackend[] {
 
 let backends = initial();
 
-export function mockListActivity(): Backend[] {
+function listBackends(): Backend[] {
   const now = Date.now();
   return backends.map(({ since, transactionSince, ...rest }) => ({
     ...rest,
@@ -139,6 +139,15 @@ export function mockListActivity(): Backend[] {
     transactionSecs: transactionSince === null ? null : (now - transactionSince) / 1000,
     blockedBy: [...rest.blockedBy],
   }));
+}
+
+let blocksHit = 48_200_000;
+let blocksRead = 310_000;
+
+export function mockListActivity(): Activity {
+  blocksHit += 4000 + Math.random() * 3000;
+  blocksRead += Math.random() * 120;
+  return { backends: listBackends(), maxConnections: 100, blocksHit, blocksRead };
 }
 
 /** What happens to the ones that waited for `pid` once it is gone: they go through, and finish. */

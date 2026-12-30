@@ -4,20 +4,20 @@ use tauri::State;
 
 use crate::db::activity;
 use crate::error::{AppError, AppResult};
-use crate::models::activity::{Backend, Signal};
+use crate::models::activity::{Activity, Signal};
 use crate::models::connection::SafeMode;
 use crate::state::AppState;
 
-/// Every client connection of the server. Reading only, so it works on a read-only connection.
+/// Every client connection of the server, and how busy it is. Reading only, so it works on a read-only connection.
 #[tauri::command]
 #[specta::specta]
 pub async fn list_activity(
     state: State<'_, AppState>,
     connection_id: String,
-) -> AppResult<Vec<Backend>> {
+) -> AppResult<Activity> {
     let session = state.session(&connection_id).await?;
     let client = session.meta().await?;
-    activity::list(&client).await
+    activity::read(&client).await
 }
 
 /// Stop the query a backend runs (`pg_cancel_backend`). `false`: it was gone already.

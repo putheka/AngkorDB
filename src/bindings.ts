@@ -6,8 +6,8 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	/**  Every client connection of the server. Reading only, so it works on a read-only connection. */
-	listActivity: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<Backend[]>("list_activity", { connectionId }, options),
+	/**  Every client connection of the server, and how busy it is. Reading only, so it works on a read-only connection. */
+	listActivity: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<Activity>("list_activity", { connectionId }, options),
 	/**  Stop the query a backend runs (`pg_cancel_backend`). `false`: it was gone already. */
 	cancelBackend: (connectionId: string, pid: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_backend", { connectionId, pid }, options),
 	/**
@@ -392,6 +392,19 @@ export const commands = {
 };
 
 /* Types */
+/**  The process list with the numbers of the whole server, read at the same time (ANG-218). */
+export type Activity = {
+	backends: Backend[],
+	/**  `max_connections`. */
+	maxConnections: number,
+	/**
+	 *  Blocks found in the cache, and blocks that had to be read, since the server's statistics
+	 *  were last reset. Two readings tell the share of the time in between.
+	 */
+	blocksHit: number | null,
+	blocksRead: number | null,
+};
+
 export type AddColumn = {
 	name: string,
 	/**  As SQL: `text`, `numeric(10,2)`, `timestamp with time zone`, `public.my_enum`, `int[]`. */

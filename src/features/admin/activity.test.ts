@@ -4,12 +4,14 @@ import { test } from "node:test";
 
 import type { Backend } from "../../bindings.ts";
 import {
+  describeBlocker,
   describeWait,
   formatSeconds,
   type LockNode,
   lockTree,
   oneLine,
   orphanWaiters,
+  roughly,
   visibleBackends,
 } from "./activity.ts";
 
@@ -174,4 +176,50 @@ test("durations and long queries", () => {
   assert.equal(formatSeconds(-3), "0 ms");
   assert.equal(oneLine("SELECT\n   a,\n\tb  FROM t"), "SELECT a, b FROM t");
   assert.equal(oneLine("x".repeat(500), 10), `${"x".repeat(9)}…`);
+});
+
+test("the one that frees the most comes first, and says so in a sentence", () => {
+  const rows = [
+    backend(1, { transactionSecs: 900 }),
+    backend(2, { blockedBy: [1] }),
+    backend(3902, { state: "idle in transaction", stateSecs: 612, transactionSecs: 640 }),
+    backend(4520, { blockedBy: [3902], stateSecs: 31 }),
+    backend(4533, { blockedBy: [4520], stateSecs: 12 }),
+  ];
+  const [first, second] = lockTree(rows);
+  assert.equal(
+    describeBlocker(first as LockNode),
+    "3902 (app, psql) has been idle in a transaction for 10 min and blocks 2 others",
+  );
+  assert.equal(
+    describeBlocker(second as LockNode),
+    "1 (app, psql) has been running a query for 1 s and blocks 1 other",
+  );
+  const hidden = { user: null, application: "", state: null, stateSecs: null };
+  assert.equal(
+    describeBlocker({ backend: backend(7, hidden), waiters: [], waiting: 1 }),
+    "7 blocks 1 other",
+  );
+});
+
+test("times are said roughly", () => {
+  assert.deepEqual([0.2, 59.9, 60, 3599, 3600, 11_100].map(roughly), [
+    "1 s",
+    "59 s",
+    "1 min",
+    "59 min",
+    "1 h",
+    "3 h 5 min",
+  ]);
+});
+
+test("only locks: those who wait and those who hold them up, idle or not", () => {
+  const rows = [
+    backend(1, { state: "idle" }), // holds an advisory lock
+    backend(2, { blockedBy: [1] }),
+    backend(3),
+    backend(4, { state: "idle" }),
+  ];
+  const shown = visibleBackends(rows, { hideIdle: true, onlyLocks: true, text: "" });
+  assert.deepEqual(shown.map((b) => b.pid).sort(), [1, 2]);
 });

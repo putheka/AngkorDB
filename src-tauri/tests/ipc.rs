@@ -2389,7 +2389,12 @@ fn the_process_list_through_ipc() {
     let list = ipc
         .call("list_activity", json!({ "connectionId": id }))
         .unwrap();
-    let rows = list.as_array().unwrap();
+    // The numbers of the server come with it.
+    let connections = list["backends"].as_array().unwrap().len() as u64;
+    assert!(list["maxConnections"].as_u64().unwrap() >= connections);
+    assert!(list["blocksHit"].as_f64().unwrap() > 0.0, "{list}");
+    assert!(list["blocksRead"].as_f64().unwrap() >= 0.0);
+    let rows = list["backends"].as_array().unwrap();
     let me = rows
         .iter()
         .find(|r| r["isSelf"] == json!(true))

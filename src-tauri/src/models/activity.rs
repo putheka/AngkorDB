@@ -30,6 +30,19 @@ pub struct Backend {
     pub is_self: bool,
 }
 
+/// The process list with the numbers of the whole server, read at the same time (ANG-218).
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Activity {
+    pub backends: Vec<Backend>,
+    /// `max_connections`.
+    pub max_connections: u32,
+    /// Blocks found in the cache, and blocks that had to be read, since the server's statistics
+    /// were last reset. Two readings tell the share of the time in between.
+    pub blocks_hit: f64,
+    pub blocks_read: f64,
+}
+
 /// What to do to a backend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

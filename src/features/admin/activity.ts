@@ -5,6 +5,8 @@ import { formatDuration } from "../../lib/format.ts";
 export interface ActivityFilter {
   /** Hide connections that are doing nothing (`idle`). One waiting inside a transaction stays. */
   hideIdle: boolean;
+  /** Only connections that wait for a lock or hold others up. */
+  onlyLocks?: boolean;
   text: string;
 }
 
@@ -14,20 +16,29 @@ export const isBlocked = (b: Backend) => b.blockedBy.length > 0;
 
 const rank = (b: Backend) => (b.state === "active" ? 0 : isInTransaction(b) ? 1 : 2);
 
+/** What is running first, the longest first; then open transactions; then the rest. */
+export const compareBackends = (a: Backend, b: Backend) =>
+  rank(a) - rank(b) || (b.stateSecs ?? 0) - (a.stateSecs ?? 0) || a.pid - b.pid;
+
 /** The rows to draw: this app's own list connection left out, the longest waiters first. */
 export function visibleBackends(rows: readonly Backend[], filter: ActivityFilter): Backend[] {
   const needle = filter.text.trim().toLowerCase();
-  return rows
-    .filter((b) => !b.isSelf)
-    .filter((b) => !(filter.hideIdle && isIdle(b)))
-    .filter(
-      (b) =>
-        needle === "" ||
-        [String(b.pid), b.user, b.application, b.database, b.client, b.state, b.query].some((v) =>
-          v?.toLowerCase().includes(needle),
-        ),
-    )
-    .sort((a, b) => rank(a) - rank(b) || (b.stateSecs ?? 0) - (a.stateSecs ?? 0) || a.pid - b.pid);
+  const blockers = new Set(rows.flatMap((b) => b.blockedBy));
+  return (
+    rows
+      .filter((b) => !b.isSelf)
+      // An idle connection can still hold others up, with an advisory lock.
+      .filter((b) => !(filter.hideIdle && isIdle(b) && !blockers.has(b.pid)))
+      .filter((b) => !filter.onlyLocks || isBlocked(b) || blockers.has(b.pid))
+      .filter(
+        (b) =>
+          needle === "" ||
+          [String(b.pid), b.user, b.application, b.database, b.client, b.state, b.query].some((v) =>
+            v?.toLowerCase().includes(needle),
+          ),
+      )
+      .sort(compareBackends)
+  );
 }
 
 /** `850 ms`, `12 s`, `3 min 5 s`; `—` when the server did not say. */
@@ -53,7 +64,7 @@ export interface LockNode {
 
 /**
  * Who blocks whom. The roots are the connections that block someone and wait for nobody: ending
- * those frees the rest. A connection that waits for several is drawn once, under the one it
+ * those frees the rest, so the one that frees the most comes first. A connection that waits for several is drawn once, under the one it
  * queues directly behind (the latest to start waiting); `waiting` counts it for all of them.
  */
 export function lockTree(rows: readonly Backend[]): LockNode[] {
@@ -97,14 +108,41 @@ export function lockTree(rows: readonly Backend[]): LockNode[] {
   });
   return rows
     .filter((b) => waitersOf.has(b.pid) && visible(b).length === 0)
-    .sort((a, b) => (b.transactionSecs ?? 0) - (a.transactionSecs ?? 0) || a.pid - b.pid)
-    .map((b) => build(b, new Set()));
+    .map((b) => build(b, new Set()))
+    .sort(
+      (a, b) =>
+        b.waiting - a.waiting ||
+        (b.backend.transactionSecs ?? 0) - (a.backend.transactionSecs ?? 0) ||
+        a.backend.pid - b.backend.pid,
+    );
 }
 
 /** Connections that wait for something that is not in the list (a blocker the list can't show). */
 export function orphanWaiters(rows: readonly Backend[]): Backend[] {
   const pids = new Set(rows.map((b) => b.pid));
   return rows.filter((b) => b.blockedBy.length > 0 && b.blockedBy.every((p) => !pids.has(p)));
+}
+
+/** `45 s`, `10 min`, `3 h 5 min`: as one would say it. */
+export function roughly(secs: number): string {
+  if (secs < 60) return `${Math.max(1, Math.floor(secs))} s`;
+  const minutes = Math.floor(secs / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h${minutes % 60 > 0 ? ` ${minutes % 60} min` : ""}`;
+}
+
+/** What a connection that holds others up is doing, in one sentence. */
+export function describeBlocker({ backend: b, waiting }: LockNode): string {
+  const who = [b.user, b.application].filter(Boolean).join(", ");
+  const time = b.stateSecs === null ? "" : ` for ${roughly(b.stateSecs)}`;
+  const doing = isInTransaction(b)
+    ? `has been idle in a transaction${time} and `
+    : b.state === "active"
+      ? `has been running a query${time} and `
+      : b.state === "idle"
+        ? `has been idle${time} and `
+        : "";
+  return `${b.pid}${who && ` (${who})`} ${doing}blocks ${waiting} ${waiting === 1 ? "other" : "others"}`;
 }
 
 /** The query on one line, cut to `max` characters, for a table cell. */
