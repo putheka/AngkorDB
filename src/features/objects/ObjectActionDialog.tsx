@@ -3,6 +3,7 @@ import { AlertTriangleIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { DbObject, ObjectOperation } from "@/bindings";
+import { HoldButton } from "@/components/HoldButton";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,6 +19,7 @@ import { useConnections } from "@/features/connections/useConnections";
 import { confirmationMatches, needsTypedConfirmation } from "@/features/objects/createTable";
 import { runObjectOperation } from "@/features/objects/runObjectOperation";
 import { SqlText } from "@/features/query/SqlText";
+import { TypeToConfirm } from "@/features/safety/TypeToConfirm";
 import { useWriteApproval } from "@/features/safety/approval";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
@@ -82,7 +84,8 @@ export function ObjectActionDialog({ connectionId, action, object, onClose }: Pr
     retry: false,
   });
 
-  const ready = !!preview.data && (!mustType || confirmationMatches(typed, object.name));
+  const matches = confirmationMatches(typed, object.name);
+  const ready = !!preview.data && (!mustType || matches);
   const title =
     action === "rename"
       ? `Rename ${object.name}`
@@ -100,8 +103,9 @@ export function ObjectActionDialog({ connectionId, action, object, onClose }: Pr
           ? "Refresh"
           : "Drop";
 
-  const run = async () => {
-    if (!ready || running) return;
+  /** `held`: the button was held down, so nothing has to be typed. */
+  const run = async (held = false) => {
+    if (running || !(ready || (held && preview.data))) return;
     setRunning(true);
     setError(null);
     try {
@@ -260,19 +264,13 @@ export function ObjectActionDialog({ connectionId, action, object, onClose }: Pr
           )}
 
           {mustType && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="type-name">
-                This connection is marked red. Type <span className="font-mono">{object.name}</span>{" "}
-                to confirm.
-              </Label>
-              <Input
-                id="type-name"
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
+            <TypeToConfirm
+              id="type-name"
+              word={object.name}
+              hold={verb}
+              value={typed}
+              onChange={setTyped}
+            />
           )}
 
           {error !== null && (
@@ -290,13 +288,23 @@ export function ObjectActionDialog({ connectionId, action, object, onClose }: Pr
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              variant={destructive ? "destructive" : "default"}
-              disabled={!ready || running}
-            >
-              {running ? `${verb}…` : verb}
-            </Button>
+            {mustType && !matches ? (
+              <HoldButton
+                typeId="type-name"
+                disabled={!preview.data || running}
+                onConfirm={() => void run(true)}
+              >
+                {verb}
+              </HoldButton>
+            ) : (
+              <Button
+                type="submit"
+                variant={destructive ? "destructive" : "default"}
+                disabled={!ready || running}
+              >
+                {running ? `${verb}…` : verb}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

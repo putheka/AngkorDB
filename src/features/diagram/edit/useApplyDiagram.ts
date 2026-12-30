@@ -64,6 +64,7 @@ export function useApplyDiagram({
     try {
       const approved = await approve({
         title: `Change the tables of ${name}?`,
+        ruinous: built.statements.some((s) => s.destructive),
         lines: approvalLines(
           changesOf(edit.list),
           statements.length,

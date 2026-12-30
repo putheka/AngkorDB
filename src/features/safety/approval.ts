@@ -1,7 +1,8 @@
 import { useCallback } from "react";
 import { create } from "zustand";
 
-import type { SafeMode } from "@/bindings";
+import type { ConnectionConfig, SafeMode } from "@/bindings";
+import { isCareful } from "@/features/connections/environment";
 import { useConnections } from "@/features/connections/useConnections";
 import { commands, isAppError } from "@/lib/ipc";
 
@@ -20,13 +21,21 @@ export interface ApprovalRequest {
   title: string;
   /** What will happen, one line each. */
   lines: (string | ApprovalLine)[];
+  /** It throws data away for good (a drop, a write with no WHERE). See `approveWrite`. */
+  ruinous?: boolean;
   /** For the Touch ID sheet, which finishes "AngkorDB is trying to …": "save changes to Production". */
   reason: string;
 }
 
+/** A question on the screen. */
+export interface Question extends ApprovalRequest {
+  /** Yes takes holding the button, or typing this word. `null`: a click will do. */
+  hold: string | null;
+}
+
 interface ApprovalState {
-  request: ApprovalRequest | null;
-  ask: (request: ApprovalRequest) => Promise<boolean>;
+  request: Question | null;
+  ask: (request: Question) => Promise<boolean>;
   answer: (approved: boolean) => void;
 }
 
@@ -58,12 +67,23 @@ export const useApprovalStore = create<ApprovalState>()((set) => ({
  *   failure (no password set, too many tries) is thrown.
  * - **read-only**: yes. Nothing is stopped here: the server refuses the write.
  *
+ * What is `ruinous` on production takes more than a click (ANG-190): the button has to be held, or
+ * the name of the connection typed. That comes before the Touch ID sheet, never instead of it.
+ * With the safe mode off nothing is asked, as the person chose.
+ *
  * This guards against accidents. The app asks itself, so it is not a lock against someone with
  * access to the machine.
  */
-export async function approveWrite(mode: SafeMode, request: ApprovalRequest): Promise<boolean> {
-  if (mode === "confirm") return useApprovalStore.getState().ask(request);
+export async function approveWrite(
+  mode: SafeMode,
+  request: ApprovalRequest,
+  connection?: Pick<ConnectionConfig, "name" | "color">,
+): Promise<boolean> {
+  const hold = request.ruinous && connection && isCareful(connection) ? connection.name : null;
+  const ask = () => useApprovalStore.getState().ask({ ...request, hold });
+  if (mode === "confirm") return ask();
   if (mode === "touch-id") {
+    if (hold !== null && !(await ask())) return false;
     try {
       await commands.authenticateUser(request.reason);
       return true;
@@ -80,6 +100,9 @@ export function useWriteApproval(connectionId: string) {
   const { data: connections = [] } = useConnections();
   const connection = connections.find((c) => c.id === connectionId);
   const mode = connection?.safeMode ?? "off";
-  const approve = useCallback((request: ApprovalRequest) => approveWrite(mode, request), [mode]);
+  const approve = useCallback(
+    (request: ApprovalRequest) => approveWrite(mode, request, connection),
+    [mode, connection],
+  );
   return { mode, connection, name: connection?.name ?? "this database", approve };
 }

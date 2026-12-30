@@ -4,6 +4,7 @@ import { AlertTriangleIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { Role, RoleOperation } from "@/bindings";
+import { HoldButton } from "@/components/HoldButton";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,11 +14,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useConnections } from "@/features/connections/useConnections";
 import { confirmationMatches, needsTypedConfirmation } from "@/features/objects/createTable";
 import { SqlText } from "@/features/query/SqlText";
+import { TypeToConfirm } from "@/features/safety/TypeToConfirm";
 import { useWriteApproval } from "@/features/safety/approval";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
@@ -48,10 +49,12 @@ export function DropRoleDialog({ connectionId, role, roles, onClose }: Props) {
     retry: false,
   });
   const mustType = needsTypedConfirmation(color, true);
-  const ready = !!preview.data && !running && (!mustType || confirmationMatches(typed, role.name));
+  const matches = confirmationMatches(typed, role.name);
+  const ready = !!preview.data && !running && (!mustType || matches);
 
-  const run = async () => {
-    if (!ready || !preview.data) return;
+  /** `held`: the button was held down, so nothing has to be typed. */
+  const run = async (held = false) => {
+    if (running || !preview.data || !(ready || held)) return;
     setRunning(true);
     setError(null);
     try {
@@ -138,19 +141,13 @@ export function DropRoleDialog({ connectionId, role, roles, onClose }: Props) {
           )}
 
           {mustType && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="type-role">
-                This connection is marked red. Type <span className="font-mono">{role.name}</span>{" "}
-                to confirm.
-              </Label>
-              <Input
-                id="type-role"
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
+            <TypeToConfirm
+              id="type-role"
+              word={role.name}
+              hold="Drop role"
+              value={typed}
+              onChange={setTyped}
+            />
           )}
 
           {error !== null && (
@@ -168,11 +165,21 @@ export function DropRoleDialog({ connectionId, role, roles, onClose }: Props) {
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" variant="destructive" disabled={!ready}>
-              <BusyLabel busy={running} working="Working…">
+            {mustType && !matches ? (
+              <HoldButton
+                typeId="type-role"
+                disabled={!preview.data || running}
+                onConfirm={() => void run(true)}
+              >
                 Drop role
-              </BusyLabel>
-            </Button>
+              </HoldButton>
+            ) : (
+              <Button type="submit" variant="destructive" disabled={!ready}>
+                <BusyLabel busy={running} working="Working…">
+                  Drop role
+                </BusyLabel>
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

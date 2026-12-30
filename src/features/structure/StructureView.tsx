@@ -128,6 +128,7 @@ export function StructureView({ connectionId, tab, section, onSection }: Props) 
     try {
       const approved = await approve({
         title: `Change the structure of ${schema}.${table} on ${connectionName}?`,
+        ruinous: edits.droppedColumns.length > 0,
         lines: [describeEdits(edits)],
         reason: `change the structure of ${table} on ${connectionName}`,
       });

@@ -25,6 +25,7 @@ import { useConnections } from "@/features/connections/useConnections";
 import { confirmationMatches, needsTypedConfirmation } from "@/features/objects/createTable";
 import { runObjectOperation } from "@/features/objects/runObjectOperation";
 import { SqlText } from "@/features/query/SqlText";
+import { TypeToConfirm } from "@/features/safety/TypeToConfirm";
 import { useWriteApproval } from "@/features/safety/approval";
 import { useDatabases } from "@/features/sidebar/useSchema";
 import { errorDetails, errorMessage } from "@/lib/errors";
@@ -273,19 +274,7 @@ export function DatabaseDialog({ connectionId, mode, onClose }: Props) {
           )}
 
           {mustType && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="db-type-name">
-                This connection is marked red. Type <span className="font-mono">{dropName}</span> to
-                confirm.
-              </Label>
-              <Input
-                id="db-type-name"
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
+            <TypeToConfirm id="db-type-name" word={dropName} value={typed} onChange={setTyped} />
           )}
           {error !== null && (
             <div role="alert" className="text-xs">

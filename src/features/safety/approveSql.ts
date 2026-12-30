@@ -68,6 +68,7 @@ export async function approveChangingSql(
   const everyRow = changing.some((s) => s.missingWhere);
   return approve({
     title: `Run ${changing.length === 1 ? "a statement" : `${changing.length} statements`} that change${changing.length === 1 ? "s" : ""} ${connectionName}?`,
+    ruinous: changing.some((s) => s.ruinous),
     lines: more > 0 ? [...shown, `and ${more} more`] : shown,
     reason: `run SQL that changes ${connectionName}${everyRow ? ", with no WHERE: it can touch every row" : ""}`,
   });

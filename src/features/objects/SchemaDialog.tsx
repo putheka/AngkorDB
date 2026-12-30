@@ -3,6 +3,7 @@ import { AlertTriangleIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { ObjectOperation } from "@/bindings";
+import { HoldButton } from "@/components/HoldButton";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,6 +26,7 @@ import { useConnections } from "@/features/connections/useConnections";
 import { confirmationMatches, needsTypedConfirmation } from "@/features/objects/createTable";
 import { runObjectOperation } from "@/features/objects/runObjectOperation";
 import { SqlText } from "@/features/query/SqlText";
+import { TypeToConfirm } from "@/features/safety/TypeToConfirm";
 import { useWriteApproval } from "@/features/safety/approval";
 import { useSchemas } from "@/features/sidebar/useSchema";
 import { errorDetails, errorMessage } from "@/lib/errors";
@@ -81,13 +83,15 @@ export function SchemaDialog({ connectionId, mode, current, onClose }: Props) {
   });
 
   const mustType = needsTypedConfirmation(color, mode === "drop");
-  const ready = !!preview.data && (!mustType || confirmationMatches(typed, chosen));
+  const matches = confirmationMatches(typed, chosen);
+  const ready = !!preview.data && (!mustType || matches);
   const title =
     mode === "create" ? "New schema" : mode === "rename" ? "Rename a schema" : "Drop a schema";
   const verb = mode === "create" ? "Create" : mode === "rename" ? "Rename" : "Drop";
 
-  const run = async () => {
-    if (!ready || running) return;
+  /** `held`: the button was held down, so nothing has to be typed. */
+  const run = async (held = false) => {
+    if (running || !(ready || (held && preview.data))) return;
     setRunning(true);
     setError(null);
     try {
@@ -222,19 +226,13 @@ export function SchemaDialog({ connectionId, mode, current, onClose }: Props) {
             </pre>
           )}
           {mustType && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="schema-type-name">
-                This connection is marked red. Type <span className="font-mono">{chosen}</span> to
-                confirm.
-              </Label>
-              <Input
-                id="schema-type-name"
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
+            <TypeToConfirm
+              id="schema-type-name"
+              word={chosen}
+              hold="Drop"
+              value={typed}
+              onChange={setTyped}
+            />
           )}
           {error !== null && (
             <div role="alert" className="text-xs">
@@ -251,13 +249,23 @@ export function SchemaDialog({ connectionId, mode, current, onClose }: Props) {
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              variant={mode === "drop" ? "destructive" : "default"}
-              disabled={!ready || running}
-            >
-              {running ? `${verb}…` : verb}
-            </Button>
+            {mustType && !matches ? (
+              <HoldButton
+                typeId="schema-type-name"
+                disabled={!preview.data || running}
+                onConfirm={() => void run(true)}
+              >
+                Drop
+              </HoldButton>
+            ) : (
+              <Button
+                type="submit"
+                variant={mode === "drop" ? "destructive" : "default"}
+                disabled={!ready || running}
+              >
+                {running ? `${verb}…` : verb}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

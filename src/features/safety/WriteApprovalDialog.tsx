@@ -11,12 +11,21 @@ import {
 import { TriangleAlertIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { useApprovalStore, type ApprovalLine } from "@/features/safety/approval";
+import { HoldButton } from "@/components/HoldButton";
+import { confirmationMatches } from "@/features/objects/createTable";
+import { useApprovalStore, type ApprovalLine, type Question } from "@/features/safety/approval";
+import { TypeToConfirm } from "@/features/safety/TypeToConfirm";
+
+const TYPE_ID = "type-connection";
 
 /** The question of Confirm mode. Cancel is the default answer; Esc and clicking away say no. */
 export function WriteApprovalDialog() {
   const request = useApprovalStore((s) => s.request);
   const answer = useApprovalStore((s) => s.answer);
+  // Typed for one question; the next one starts empty.
+  const [entry, setTyped] = useState<{ request: Question; text: string } | null>(null);
+  const typed = entry !== null && entry.request === request ? entry.text : "";
+  const matches = confirmationMatches(typed, request?.hold ?? "");
 
   return (
     <AlertDialog open={request !== null} onOpenChange={(open) => !open && answer(false)}>
@@ -32,9 +41,31 @@ export function WriteApprovalDialog() {
             <li key={i}>{typeof line === "string" ? line : <Line line={line} />}</li>
           ))}
         </ul>
+        {request?.hold && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (matches) answer(true);
+            }}
+          >
+            <TypeToConfirm
+              id={TYPE_ID}
+              word={request.hold}
+              hold="Continue"
+              value={typed}
+              onChange={(text) => setTyped({ request, text })}
+            />
+          </form>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={() => answer(true)}>Continue</AlertDialogAction>
+          {request?.hold && !matches ? (
+            <HoldButton typeId={TYPE_ID} disabled={false} onConfirm={() => answer(true)}>
+              Continue
+            </HoldButton>
+          ) : (
+            <AlertDialogAction onClick={() => answer(true)}>Continue</AlertDialogAction>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

@@ -6,6 +6,8 @@ export interface ChangingStatement {
   start: number;
   text: string;
   missingWhere: boolean;
+  /** It throws data away: a drop, a truncate, or a write that can touch every row. */
+  ruinous: boolean;
   /** An UPDATE or DELETE: its rows can be estimated. */
   countable: boolean;
 }
@@ -23,6 +25,7 @@ export function changingStatements(
       start: s.range.start,
       text: sql.slice(s.range.start, s.range.end),
       missingWhere: s.missingWhere,
+      ruinous: s.missingWhere || s.command === "DROP" || s.command === "TRUNCATE",
       countable: s.command === "UPDATE" || s.command === "DELETE",
     }));
 }

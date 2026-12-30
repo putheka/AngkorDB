@@ -58,3 +58,25 @@ test("a statement without WHERE is shown even when it comes last", () => {
     [0, 3],
   );
 });
+
+test("a drop, a truncate and a write with no WHERE throw data away; the rest doesn't", () => {
+  const classes = (
+    [
+      ["DROP", "schema", false],
+      ["TRUNCATE", "write", false],
+      ["DELETE", "write", true],
+      ["DELETE", "write", false],
+      ["CREATE", "schema", false],
+    ] as const
+  ).map(([command, kind, missingWhere]) => ({
+    range: { start: 0, end: 1 },
+    kind,
+    command,
+    missingWhere,
+    unlocksWrites: false,
+  }));
+  assert.deepEqual(
+    changingStatements(0, "x", classes).map((s) => s.ruinous),
+    [true, true, true, false, false],
+  );
+});
