@@ -9,7 +9,6 @@ import {
   defaultSpec,
   fkKey,
   insertSql,
-  literal,
   kindsFor,
   newSeed,
   preview,
@@ -17,6 +16,7 @@ import {
   warnings,
   type GenerateForm,
 } from "./generateForm.ts";
+import { literal } from "../../lib/literal.ts";
 import { guessPlan } from "./guess.ts";
 
 const NOW = new Date("2026-06-15T00:00:00Z");

@@ -35,6 +35,7 @@ const index = buildIndex({
       column("manager_id"),
     ]),
     table("orders", [column("id"), column("user_id")]),
+    table("paths", [column("p", "path")]),
     table("order_items", [column("order_id"), column("line")]),
     table("Item Notes", [column("Order"), column("line")]),
   ],
@@ -45,7 +46,10 @@ const index = buildIndex({
     fk("users", ["manager_id"], "users", ["id"]),
     fk("Item Notes", ["Order", "line"], "order_items", ["order_id", "line"]),
   ],
-  enums: [{ typeName: "user_status", values: ["active", "it's off"] }],
+  enums: [
+    { typeName: "user_status", values: ["active", "it's off"] },
+    { typeName: "path", values: ["a\\'b"] },
+  ],
 });
 
 /** `|` is the cursor. */
@@ -122,6 +126,7 @@ test("a comparison with an enum offers its values, quoted once", () => {
     assert.deepEqual(offers(sql, "value"), [], sql);
   }
   const closed = contextOf("SELECT * FROM users WHERE status = 'ac|'");
+  assert.deepEqual(offers("SELECT * FROM paths WHERE p = |", "value"), ["E'a\\\\''b'"]);
   assert.ok(closed.kind === "value" && closed.closed && closed.prefix === "ac");
 });
 

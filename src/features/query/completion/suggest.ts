@@ -3,6 +3,7 @@
  * statement uses, functions. Pure functions over an index of the schema.
  */
 import type { CompletionSchema } from "../../../bindings.ts";
+import { literal } from "../../../lib/literal.ts";
 import type { CompletionContext, TableRef } from "./analyze.ts";
 import { BUILTIN_FUNCTIONS } from "./functions.ts";
 
@@ -311,7 +312,7 @@ function valuesOf(
     if (!values) continue;
     return values.map((value, i) => ({
       label: value,
-      insert: `'${value.replace(/'/g, "''")}'`,
+      insert: literal(value),
       type: "value",
       detail: found.typeName,
       // In the order of the type.

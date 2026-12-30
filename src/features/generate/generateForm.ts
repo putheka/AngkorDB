@@ -17,6 +17,7 @@ import {
   type GenerateInput,
   type ParentChoice,
 } from "./rowGenerator.ts";
+import { literal } from "../../lib/literal.ts";
 
 /** The most rows one run writes. */
 export const MAX_ROWS = 100_000;
@@ -177,15 +178,6 @@ export function preview(input: GenerateInput, count = PREVIEW_ROWS): Preview {
       return { ok: false, message: error.message, column: error.column };
     throw error;
   }
-}
-
-/**
- * A text literal that means the same whatever `standard_conforming_strings` is: with a
- * backslash it is an E-string with backslashes and quotes both doubled.
- */
-export function literal(text: string): string {
-  const quoted = text.replaceAll("'", "''");
-  return text.includes("\\") ? `E'${quoted.replaceAll("\\", "\\\\")}'` : `'${quoted}'`;
 }
 
 /**

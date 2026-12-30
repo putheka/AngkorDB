@@ -5,6 +5,7 @@
 import type { CellValue } from "../editing/changes.ts";
 import type { EditorKind } from "../editing/editorKind.ts";
 import { parseJson, stringifyJson } from "../../../lib/json.ts";
+import { literal } from "../../../lib/literal.ts";
 
 export type CopyFormat = "tsv" | "csv" | "json" | "markdown" | "insert" | "update";
 
@@ -56,7 +57,7 @@ export function sqlLiteral(cell: CellValue, kind: EditorKind): string {
   const value = cell.text;
   if (isNumeric(kind) && NUMBER.test(value)) return value;
   if (kind === "bool" && (value === "true" || value === "false")) return value;
-  return `'${value.replace(/'/g, "''")}'`;
+  return literal(value);
 }
 
 /** TSV fields with a tab, line break or quote in them are quoted, which Excel and Sheets read back. */
