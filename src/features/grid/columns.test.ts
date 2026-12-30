@@ -8,6 +8,7 @@ import {
   findColumns,
   matchColumns,
   sanitizeLayout,
+  toggleNamed,
   togglePinned,
   visibleColumns,
   withHidden,
@@ -95,10 +96,18 @@ test("pinning more than fits leaves room to scroll", () => {
   assert.equal(frozenCount([100], 0), 0);
 });
 
+test("a key with names beside it gets the room for them, once", () => {
+  const layout = { ...EMPTY_LAYOUT, widths: { user_id: 90, team_id: 300 } };
+  const shown = toggleNamed(toggleNamed(layout, "user_id"), "team_id");
+  assert.deepEqual(shown.named, ["user_id", "team_id"]);
+  assert.deepEqual(shown.widths, { user_id: 200, team_id: 300 });
+  assert.deepEqual(toggleNamed(shown, "user_id").named, ["team_id"]);
+});
+
 test("a layout from storage is cleaned", () => {
   assert.deepEqual(sanitizeLayout(null), EMPTY_LAYOUT);
   assert.deepEqual(
     sanitizeLayout({ order: ["a", 1], hidden: "no", widths: { a: 5, b: "x", c: 300.4 } }),
-    { order: ["a"], hidden: [], widths: { a: 20, c: 300 }, pinned: [] },
+    { order: ["a"], hidden: [], widths: { a: 20, c: 300 }, pinned: [], named: [] },
   );
 });

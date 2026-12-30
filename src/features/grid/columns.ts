@@ -8,9 +8,17 @@ export interface ColumnLayout {
   widths: Record<string, number>;
   /** Kept at the left edge while the rest scrolls. */
   pinned: string[];
+  /** Foreign keys that show the name of the row they point at beside the key. */
+  named: string[];
 }
 
-export const EMPTY_LAYOUT: ColumnLayout = { order: [], hidden: [], widths: {}, pinned: [] };
+export const EMPTY_LAYOUT: ColumnLayout = {
+  order: [],
+  hidden: [],
+  widths: {},
+  pinned: [],
+  named: [],
+};
 
 export interface VisibleColumn {
   /** Position in the result's `columns`, and in each row. */
@@ -94,6 +102,22 @@ export function togglePinned(layout: ColumnLayout, name: string): ColumnLayout {
   return { ...layout, pinned };
 }
 
+/** Wide enough for a key with a name beside it. */
+const NAMED_WIDTH = 200;
+
+/** Show the names of the rows a foreign key points at, or only the keys again. */
+export function toggleNamed(layout: ColumnLayout, name: string): ColumnLayout {
+  if (layout.named.includes(name)) {
+    return { ...layout, named: layout.named.filter((n) => n !== name) };
+  }
+  const width = Math.max(layout.widths[name] ?? 0, NAMED_WIDTH);
+  return {
+    ...layout,
+    named: [...layout.named, name],
+    widths: { ...layout.widths, [name]: width },
+  };
+}
+
 /** Room that stays free for scrolling however many columns are pinned. */
 const SCROLL_ROOM = 240;
 
@@ -130,6 +154,7 @@ export function sanitizeLayout(value: unknown): ColumnLayout {
     hidden: names(layout["hidden"]),
     widths,
     pinned: names(layout["pinned"]),
+    named: names(layout["named"]),
   };
 }
 

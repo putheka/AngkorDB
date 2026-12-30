@@ -7,12 +7,15 @@ import { findEverywhere } from "@/features/search/searchTabs";
 import type { ColumnLayout } from "@/features/grid/columns";
 import { readOnlyBecause } from "@/features/grid/editing/readOnly";
 import type { GridEditing, RowTarget } from "@/features/grid/DataGrid";
+import { LinkedRowCard } from "@/features/grid/linked/LinkedRowCard";
+import { useLinkedNames } from "@/features/grid/linked/useLinkedNames";
 import { FindableGrid } from "@/features/grid/find/FindableGrid";
 import { RowDetailPanel, type DetailRow } from "@/features/grid/detail/RowDetailPanel";
 import {
   foreignKeyColumns,
   foreignKeyGroups,
   groupOf,
+  tableLabel,
   type ForeignKeyGroup,
 } from "@/features/grid/foreignKeys";
 import { openTableWhere } from "@/features/grid/fkNavigation";
@@ -290,6 +293,11 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
     [described.data],
   );
   const fkColumns = useMemo(() => foreignKeyColumns(fkGroups), [fkGroups]);
+  const nameable = useMemo(
+    () => foreignKeyColumns(fkGroups.filter((g) => g.pairs.length === 1)),
+    [fkGroups],
+  );
+  const names = useLinkedNames(connectionId, fkGroups, layout.named, page);
   const incoming = useQuery({
     queryKey: ["schema", connectionId, "incoming", tab.schema, tab.name],
     queryFn: () => commands.listIncomingForeignKeys(connectionId, tab.schema, tab.name),
@@ -333,8 +341,28 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               if (group) await followGroup(group, (name) => textOf(g, name));
             },
             targetOf: (column: string) => groupOf(fkGroups, column)?.table,
+            pointsSomewhere: (g: number, column: string) =>
+              groupOf(fkGroups, column)?.pairs.every((p) => textOf(g, p.column) !== null) ?? false,
+            cardFor: (g: number, column: string, byKey: boolean, onOpen: () => void) => {
+              const group = groupOf(fkGroups, column);
+              const values = group?.pairs.flatMap((p) => textOf(g, p.column) ?? []) ?? [];
+              if (!group || values.length < group.pairs.length) return null;
+              return (
+                <LinkedRowCard
+                  key={JSON.stringify([group.constraint, values])}
+                  connectionId={connectionId}
+                  group={group}
+                  label={tableLabel(group.schema, group.table, tab.schema)}
+                  values={values}
+                  byKey={byKey}
+                  onOpen={onOpen}
+                />
+              );
+            },
+            nameable,
+            names,
           },
-    [fkColumns, fkGroups, followGroup, textOf],
+    [fkColumns, fkGroups, followGroup, textOf, connectionId, tab.schema, nameable, names],
   );
 
   const [activeRow, setActiveRow] = useState<number | null>(null);

@@ -560,6 +560,11 @@ fn schema_commands_need_an_open_connection() {
                     "filters": [], "rawWhere": null, "exact": false }),
         ),
         (
+            "linked_names",
+            json!({ "connectionId": "nope", "schema": "public", "table": "t",
+                    "key": "id", "name": "name", "values": [] }),
+        ),
+        (
             "list_enum_values",
             json!({ "connectionId": "nope", "typeOid": 16400 }),
         ),
@@ -1039,6 +1044,20 @@ fn fetch_and_count_rows_through_ipc() {
         )
         .unwrap();
     assert_eq!(count, json!({ "count": 0.0, "exact": true }));
+
+    let names = ipc
+        .call(
+            "linked_names",
+            json!({ "connectionId": id, "schema": "public", "table": "short_codes",
+                    "key": "code", "name": "label", "values": ["TH", "USA", "none"] }),
+        )
+        .unwrap();
+    let mut names = names.as_array().unwrap().clone();
+    names.sort_by_key(|pair| pair[0].as_str().map(str::to_owned));
+    assert_eq!(
+        names,
+        [json!(["TH", "Thailand"]), json!(["USA", "United States"])]
+    );
 
     // Errors keep their shape.
     let err = ipc

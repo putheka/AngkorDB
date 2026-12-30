@@ -224,6 +224,18 @@ export function createRowHandlers(requireOpen: (id: string) => void): Record<str
       return { count: Math.min(found, cap), capped: found > cap };
     },
 
+    linked_names: (args): [string, string | null][] => {
+      requireOpen(String(args["connectionId"]));
+      const desc = mockDescribeTable(String(args["schema"]), String(args["table"]));
+      const at = (name: unknown) => desc.columns.findIndex((c) => c.name === name);
+      const [key, name] = [at(args["key"]), at(args["name"])];
+      const wanted = new Set(args["values"] as string[]);
+      return tableRows(desc).flatMap((row): [string, string | null][] => {
+        const value = row[key];
+        return value && wanted.has(value) ? [[value, row[name] ?? null]] : [];
+      });
+    },
+
     count_rows: (args): RowCount => {
       requireOpen(String(args["connectionId"]));
       const desc = mockDescribeTable(String(args["schema"]), String(args["table"]));

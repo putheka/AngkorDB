@@ -52,23 +52,26 @@ export function FindableGrid({
   const timeZone = useGeneral((s) => s.timeZone);
   const overrides = editing?.overrides ?? NO_OVERRIDES;
   const newRows = editing?.newRows ?? NO_NEW_ROWS;
+  const names = props.foreignKeys?.names;
   // As text, so that a column that is only made wider doesn't start the search again.
   const shownKey = visibleColumns(columns, layout)
     .map((v) => v.index)
     .join(",");
   const source = useMemo<FindSource>(
     () => ({
-      columns: columns.map(({ name, typeName }) =>
-        temporalKind(typeName) === null
+      columns: columns.map(({ name, typeName }) => {
+        const called = names?.get(name);
+        if (called) return { name, shownAs: (text) => `${text} ${called.get(text) ?? ""}` };
+        return temporalKind(typeName) === null
           ? { name }
-          : { name, shownAs: (text) => formatTemporal(text, typeName, { dateFormat, timeZone }) },
-      ),
+          : { name, shownAs: (text) => formatTemporal(text, typeName, { dateFormat, timeZone }) };
+      }),
       rows,
       newRows,
       overrides,
       shown: shownKey === "" ? [] : shownKey.split(",").map(Number),
     }),
-    [columns, rows, newRows, overrides, shownKey, dateFormat, timeZone],
+    [columns, rows, newRows, overrides, shownKey, dateFormat, timeZone, names],
   );
 
   const go = (found: Found, index: number) => {
@@ -148,8 +151,8 @@ export function FindableGrid({
   useShortcut("grid.findNext", () => next(1), { enabled: open });
   useShortcut("grid.findPrevious", () => next(-1), { enabled: open });
 
-  const filterColumn = found?.matches[Math.max(0, at)]?.column;
-  const filterName = filterColumn === undefined ? undefined : columns[filterColumn]?.name;
+  const matched = found?.matches[Math.max(0, at)];
+  const filterName = matched && !matched.written ? columns[matched.column]?.name : undefined;
 
   return (
     <div ref={box} className="flex h-full min-h-0 flex-col">

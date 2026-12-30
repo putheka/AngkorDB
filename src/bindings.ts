@@ -197,6 +197,8 @@ export const commands = {
 	 *  false (instant); otherwise `count(*)`, which scans the table.
 	 */
 	countRows: (connectionId: string, schema: string, table: string, filters: Filter[], rawWhere: string | null, exact: boolean, options?: InvokeOptions) => __TAURI_INVOKE<RowCount>("count_rows", { connectionId, schema, table, filters, rawWhere, exact }, options),
+	/**  What the rows with these keys are called, to show beside a foreign key: `[key, name]` each. */
+	linkedNames: (connectionId: string, schema: string, table: string, key: string, name: string, values: string[], options?: InvokeOptions) => __TAURI_INVOKE<([string, string | null])[]>("linked_names", { connectionId, schema, table, key, name, values }, options),
 	/**  How many rows match `filters`, up to `cap` (so a table without an index can't make it slow). */
 	countMatching: (connectionId: string, schema: string, table: string, filters: Filter[], cap: number, options?: InvokeOptions) => __TAURI_INVOKE<LimitedCount>("count_matching", { connectionId, schema, table, filters, cap }, options),
 	/**

@@ -37,7 +37,13 @@ const table: SavedTable = {
   sort: [{ column: "created_at", dir: "desc" }],
   page: 2,
   pageSize: 100,
-  layout: { order: ["id", "name"], hidden: ["secret"], widths: { name: 240 }, pinned: ["id"] },
+  layout: {
+    order: ["id", "name"],
+    hidden: ["secret"],
+    widths: { name: 240 },
+    pinned: ["id"],
+    named: ["user_id"],
+  },
   filter: {
     open: true,
     drafts: [{ id: "d1", column: "name", op: "iLike", values: ["%a%"] }],
@@ -288,6 +294,7 @@ test("a table's sort, filter and layout are checked field by field", () => {
     hidden: [],
     widths: { a: 20, c: 300 },
     pinned: [],
+    named: [],
   });
   assert.equal(view?.filter.open, true);
   // The chips are what was in force, not what was typed and never applied.

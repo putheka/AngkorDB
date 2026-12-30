@@ -45,7 +45,7 @@ test("matches row by row, whatever the case, with staged values and new rows", (
 });
 
 test("a date is found as it is written and as it is stored", () => {
-  assert.deepEqual(run(source, "30 dec").matches, [{ row: 1, col: 2, column: 3 }]);
+  assert.deepEqual(run(source, "30 dec").matches, [{ row: 1, col: 2, column: 3, written: true }]);
   assert.deepEqual(run(source, "2026-12-30").matches, [{ row: 1, col: 2, column: 3 }]);
 });
 

@@ -20,6 +20,23 @@ pub async fn fetch_rows(
     rows::fetch_rows(&client, &query).await
 }
 
+/// What the rows with these keys are called, to show beside a foreign key: `[key, name]` each.
+#[tauri::command]
+#[specta::specta]
+pub async fn linked_names(
+    state: State<'_, AppState>,
+    connection_id: String,
+    schema: String,
+    table: String,
+    key: String,
+    name: String,
+    values: Vec<String>,
+) -> AppResult<Vec<(String, Option<String>)>> {
+    let session = state.session(&connection_id).await?;
+    let client = session.meta().await?;
+    rows::linked_names(&client, &schema, &table, &key, &name, &values).await
+}
+
 /// How many rows match `filters`, up to `cap` (so a table without an index can't make it slow).
 #[tauri::command]
 #[specta::specta]

@@ -15,7 +15,7 @@ import {
   type Item,
 } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { ColumnInfo, FilterOp, ResultColumn, SortSpec } from "@/bindings";
 import {
@@ -43,6 +43,7 @@ import {
   frozenCount,
   moveColumn,
   orderedNames,
+  toggleNamed,
   togglePinned,
   visibleColumns,
   type ColumnLayout,
@@ -64,6 +65,7 @@ import { CellFilters } from "@/features/grid/CellFilters";
 import { columnFacts, typeKind, usesMono } from "@/features/grid/columnHeader";
 import { arrayPreview, relativeTime, splitDateTime } from "@/features/grid/pretty";
 import { temporalKind } from "@/features/grid/temporal";
+import type { LinkedNames } from "@/features/grid/linked/useLinkedNames";
 import { drawColumnHeader } from "@/features/grid/headerDraw";
 import { HeaderTooltip } from "@/features/grid/HeaderTooltip";
 import { nextSort } from "@/features/grid/sort";
@@ -256,10 +258,52 @@ export interface ForeignKeyNavigation {
   onFollow: (row: number, column: string) => Promise<void>;
   /** Where the key leads, for the menu: `users`. */
   targetOf: (column: string) => string | undefined;
+  /** Whether the key of `row` has a value (all of them, for a key of several columns). */
+  pointsSomewhere: (row: number, column: string) => boolean;
+  /** A card with the row that the key of `row` points at. */
+  cardFor: (row: number, column: string, byKey: boolean, onOpen: () => void) => ReactNode;
+  /** Columns whose keys can have a name beside them. */
+  nameable: ReadonlySet<string>;
+  /** What the keys are called, by column, for those that show it. */
+  names: LinkedNames;
+}
+
+/** How long the pointer rests on a key before its card shows, and how long it has to reach it. */
+const CARD_REST_MS = 400;
+const CARD_LEAVE_MS = 200;
+/** A card without this much room under its cell stands above it. */
+const CARD_HEIGHT = 220;
+const CARD_WIDTH = 288;
+
+interface OpenCard {
+  col: number;
+  row: number;
+  byKey: boolean;
+  left: number;
+  /** From the top of the grid, or from its bottom when it stands above the cell. */
+  top?: number;
+  bottom?: number;
 }
 
 /** The part of an FK cell that follows the key when clicked, and where the arrow is drawn. */
 const ARROW_ZONE = 22;
+
+/** Its own component, so the row is looked up when it is shown and not by the grid. */
+function LinkedCard({
+  cardFor,
+  row,
+  column,
+  byKey,
+  onOpen,
+}: {
+  cardFor: ForeignKeyNavigation["cardFor"];
+  row: number;
+  column: string;
+  byKey: boolean;
+  onOpen: () => void;
+}) {
+  return cardFor(row, column, byKey, onOpen);
+}
 
 /**
  * Canvas grid for rows of text: NULL in grey italics, numbers right-aligned, booleans as
@@ -517,7 +561,53 @@ export function DataGrid({
     const ago = relativeTime(value, Date.now());
     return ago ? { name: ago, facts: [value], comment: null } : null;
   };
+
+  // The card of the row a foreign key points at: after a rest on the cell, or with Space.
+  const [card, setCard] = useState<OpenCard | null>(null);
+  const cardTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The pointer is in the card, which lies over other cells. */
+  const inCard = useRef(false);
+  useEffect(() => () => clearTimeout(cardTimer.current), []);
+  const closeCard = useCallback(() => {
+    clearTimeout(cardTimer.current);
+    inCard.current = false;
+    setCard(null);
+  }, []);
+  const linksSomewhere = (col: number, row: number) => {
+    const name = visible[col]?.column.name;
+    if (!name || !foreignKeys?.columns.has(name) || editor || menu) return false;
+    return foreignKeys.pointsSomewhere(row, name);
+  };
+  const openCard = (col: number, row: number, byKey: boolean) => {
+    const bounds = grid.current?.getBounds(col, row);
+    const box = wrapper.current?.getBoundingClientRect();
+    if (!bounds || !box) return;
+    hideTip();
+    const under = bounds.y - box.top + bounds.height;
+    const above = box.bottom - bounds.y;
+    const fits = box.height - under >= CARD_HEIGHT || under - bounds.height < CARD_HEIGHT;
+    setCard({
+      col,
+      row,
+      byKey,
+      left: Math.max(4, Math.min(bounds.x - box.left, box.width - CARD_WIDTH - 12)),
+      ...(fits ? { top: under } : { bottom: above }),
+    });
+  };
+  const hoverCard = (args: GridMouseEventArgs) => {
+    clearTimeout(cardTimer.current);
+    const [col, row] = args.kind === "cell" ? args.location : [-1, -1];
+    if (card && card.col === col && card.row === row) return;
+    if (args.kind === "cell" && linksSomewhere(col, row)) {
+      cardTimer.current = setTimeout(() => openCard(col, row, false), CARD_REST_MS);
+    } else if (card) {
+      cardTimer.current = setTimeout(closeCard, CARD_LEAVE_MS);
+    }
+  };
+
   const onItemHovered = (args: GridMouseEventArgs) => {
+    if (inCard.current) return;
+    hoverCard(args);
     hideTip();
     setHovered(args.kind === "cell" ? args.location[1] : null);
     if (args.kind !== "header" && args.kind !== "cell") return;
@@ -529,6 +619,7 @@ export function DataGrid({
     tipTimer.current = setTimeout(() => setTip({ ...content, left, top }), 600);
   };
 
+  const names = foreignKeys?.names;
   // Cells are built on first draw and reused while the rows, columns and edits stay the same.
   const cellCache = useRef<{
     rows: typeof rows;
@@ -537,6 +628,7 @@ export function DataGrid({
     info: typeof info;
     newRows: typeof newRows;
     display: typeof display;
+    names: typeof names;
     cells: Map<number, GridCell>;
   } | null>(null);
   const getCellContent = useCallback(
@@ -551,9 +643,10 @@ export function DataGrid({
         cache.overrides !== overrides ||
         cache.info !== info ||
         cache.newRows !== newRows ||
-        cache.display !== display
+        cache.display !== display ||
+        cache.names !== names
       ) {
-        cache = { rows, visible, overrides, info, newRows, display, cells: new Map() };
+        cache = { rows, visible, overrides, info, newRows, display, names, cells: new Map() };
         cellCache.current = cache;
       }
       const key = row * visible.length + col;
@@ -572,11 +665,13 @@ export function DataGrid({
             display,
           });
         }
+        // With names beside them, all the keys stand on the left.
+        if (names?.has(v.column.name)) cell = { ...cell, contentAlign: "left" };
         cache.cells.set(key, cell);
       }
       return cell;
     },
-    [visible, rows, overrides, info, newRows, newCount, display],
+    [visible, rows, overrides, info, newRows, newCount, display, names],
   );
 
   // New rows are green, rows to delete red with a line through the text.
@@ -613,8 +708,13 @@ export function DataGrid({
         !gone &&
         column !== undefined &&
         chipColumns.has(column);
+      const called =
+        cell.kind === GridCellKind.Text && column !== undefined && !gone
+          ? names?.get(column)?.get(cell.data)
+          : undefined;
       if (marks?.cells.has(row * columns.length + (visible[col]?.index ?? -1))) {
-        const text = cell.kind === GridCellKind.Text ? cell.displayData : "";
+        const written = cell.kind === GridCellKind.Text ? cell.displayData : "";
+        const text = called === undefined ? written : `${written} ${called}`;
         const right = cell.contentAlign === "right";
         const inset = isChip ? CHIP_TEXT : 0;
         drawFound(ctx, rect, cellTheme, { text, right, inset }, marks.needle, chipColors.warning);
@@ -644,7 +744,11 @@ export function DataGrid({
         }
       }
 
-      drawContent();
+      if (called !== undefined && cell.kind === GridCellKind.Text) {
+        // Clear of the arrow.
+        const room = { ...rect, width: rect.width - ARROW_ZONE };
+        drawDateTime(ctx, room, cellTheme, cell.displayData, called);
+      } else drawContent();
       if (cell.kind !== GridCellKind.Text) return;
       const right = cell.contentAlign === "right";
 
@@ -699,6 +803,7 @@ export function DataGrid({
     chipColors,
     rawValues,
     marks,
+    names,
     columns.length,
   ]);
 
@@ -823,6 +928,25 @@ export function DataGrid({
       openHeaderMenu(col);
       return;
     }
+    const plain = !command && !e.altKey && !e.shiftKey;
+    if (card && plain && (e.key === "Escape" || e.key === "Enter")) {
+      e.cancel();
+      e.preventDefault();
+      closeCard();
+      if (e.key === "Enter") follow(card.col, card.row);
+      return;
+    }
+    // Space on a key shows the row it points at; once more shows the details of this one.
+    if (e.key === " " && plain && !card) {
+      const [col, row] = selection.current?.cell ?? [-1, -1];
+      if (linksSomewhere(col, row)) {
+        e.cancel();
+        e.preventDefault();
+        openCard(col, row, true);
+        return;
+      }
+    }
+    if (card) closeCard();
     // Space shows or hides the row details (instead of opening the cell editor, which Enter does).
     if (e.key === " " && !command && !e.altKey && !e.shiftKey && onToggleDetail) {
       e.cancel();
@@ -1152,14 +1276,17 @@ export function DataGrid({
           className="relative h-full min-h-0 w-full"
           onContextMenuCapture={() => {
             hideTip();
+            closeCard();
             setMenu(null);
           }}
           onPointerDownCapture={(e) => {
             altDown.current = e.altKey;
             hideTip();
+            if (!inCard.current) closeCard();
           }}
           onPointerLeave={() => {
             hideTip();
+            if (!card?.byKey) closeCard();
             setHovered(null);
           }}
         >
@@ -1206,6 +1333,7 @@ export function DataGrid({
               top.current = range.y;
               keep();
               hideTip();
+              closeCard();
               if (editor) setEditor(null);
             }}
             onColumnMoved={onColumnMoved}
@@ -1233,6 +1361,28 @@ export function DataGrid({
             />
           )}
           {tip && <HeaderTooltip {...tip} />}
+          {card && foreignKeys && (
+            <div
+              className="absolute z-10"
+              style={{ left: card.left, top: card.top, bottom: card.bottom }}
+              onPointerEnter={() => {
+                inCard.current = true;
+                clearTimeout(cardTimer.current);
+              }}
+              onPointerLeave={closeCard}
+            >
+              <LinkedCard
+                cardFor={foreignKeys.cardFor}
+                row={card.row}
+                column={visible[card.col]?.column.name ?? ""}
+                byKey={card.byKey}
+                onOpen={() => {
+                  closeCard();
+                  follow(card.col, card.row);
+                }}
+              />
+            </div>
+          )}
           {!notice && !editor && selectedProblem && (
             <p
               role="status"
@@ -1295,6 +1445,14 @@ export function DataGrid({
             >
               {layout.pinned.includes(menuColumn.column.name) ? "Unpin column" : "Pin column"}
             </ContextMenuItem>
+            {foreignKeys?.nameable.has(menuColumn.column.name) && (
+              <ContextMenuItem
+                onSelect={() => onLayoutChange(toggleNamed(layout, menuColumn.column.name))}
+              >
+                {layout.named.includes(menuColumn.column.name) ? "Hide" : "Show"} names from{" "}
+                {foreignKeys.targetOf(menuColumn.column.name)}
+              </ContextMenuItem>
+            )}
             <ContextMenuItem onSelect={() => hide(menuColumn.column.name)}>
               Hide column
             </ContextMenuItem>

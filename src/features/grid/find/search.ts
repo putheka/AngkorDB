@@ -23,6 +23,8 @@ export interface Match {
   col: number;
   /** Which column it is. */
   column: number;
+  /** Only the way it is written has the text, not the value: the server would not find it. */
+  written?: true;
 }
 
 export interface Found {
@@ -50,11 +52,13 @@ export function* search(source: FindSource, needle: string): Generator<undefined
     ...shown.map((column, col) => ({ column, col })),
     ...columns.flatMap((_, column) => (positions.has(column) ? [] : [{ column, col: -1 }])),
   ];
-  const has = (column: number, text: string | null) => {
-    if (text === null) return false;
-    if (text.toLowerCase().includes(needle)) return true;
+  const where = (column: number, text: string | null): "value" | "written" | null => {
+    if (text === null) return null;
+    if (text.toLowerCase().includes(needle)) return "value";
     const written = columns[column]?.shownAs?.(text);
-    return written !== undefined && written !== text && written.toLowerCase().includes(needle);
+    return written !== undefined && written !== text && written.toLowerCase().includes(needle)
+      ? "written"
+      : null;
   };
   const textOf = (value: CellValue | undefined) => (value?.kind === "value" ? value.text : null);
 
@@ -68,9 +72,10 @@ export function* search(source: FindSource, needle: string): Generator<undefined
           ? overrides.get(`${at}:${column}`)
           : undefined;
       const text = staged || created ? textOf(staged) : (rows[at]?.[column] ?? null);
-      if (!has(column, text)) continue;
+      const found = where(column, text);
+      if (found === null) continue;
       if (col === -1) counts.set(column, (counts.get(column) ?? 0) + 1);
-      else matches.push({ row, col, column });
+      else matches.push({ row, col, column, ...(found === "written" && { written: true }) });
     }
     yield;
   }

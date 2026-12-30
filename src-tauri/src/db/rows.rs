@@ -331,6 +331,43 @@ pub async fn fetch_rows(client: &Client, query: &RowQuery) -> AppResult<RowPage>
     })
 }
 
+/// Letters of a name that are sent: it stands beside a key in a cell.
+const NAME_LENGTH: i32 = 200;
+
+/// What the rows with these keys are called: `(key, name)` for each one there is. Only the two
+/// columns are read, so a wide table costs no more than a narrow one.
+pub async fn linked_names(
+    client: &Client,
+    schema: &str,
+    table: &str,
+    key: &str,
+    name: &str,
+    values: &[String],
+) -> AppResult<Vec<(String, Option<String>)>> {
+    if values.len() > MAX_LIMIT as usize {
+        return Err(AppError::Validation(format!(
+            "At most {MAX_LIMIT} keys at a time"
+        )));
+    }
+    let desc = introspect::describe_table(client, schema, table).await?;
+    let key = find_column(&desc, key)?;
+    let name = find_column(&desc, name)?;
+    let sql = format!(
+        "SELECT {key}::text, left({name}::text, {NAME_LENGTH}) FROM {} \
+         WHERE {key} = ANY($1::text[]::{}[]) LIMIT {MAX_LIMIT}",
+        relation(&desc),
+        key.base_type,
+        key = quote_ident(&key.name),
+        name = quote_ident(&name.name),
+    );
+    let rows = client
+        .query_typed(&sql, &[(&values, Type::TEXT_ARRAY)])
+        .await?;
+    rows.iter()
+        .map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
+        .collect()
+}
+
 /// Row count of a table. Without filters and when `exact` is `false`, this is the planner's
 /// estimate and costs nothing, even on a huge table; in every other case it is `count(*)`,
 /// which scans the table.

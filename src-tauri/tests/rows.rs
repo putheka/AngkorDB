@@ -4,7 +4,7 @@ mod common;
 
 use std::time::Instant;
 
-use angkordb_lib::db::rows::{count_matching, count_rows, fetch_rows};
+use angkordb_lib::db::rows::{count_matching, count_rows, fetch_rows, linked_names};
 use angkordb_lib::db::session::Session;
 use angkordb_lib::models::rows::{
     Filter, FilterOp, RowCount, RowPage, RowQuery, SortDir, SortSpec,
@@ -412,6 +412,31 @@ async fn views_and_other_schemas_can_be_browsed_read_only() {
 
     let invoices = page(&session, &query("billing", "invoices")).await;
     assert!(!invoices.rows.is_empty());
+}
+
+#[tokio::test]
+async fn the_names_of_linked_rows_are_read_by_key() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let client = session.meta().await.unwrap();
+    let ask = |key: &'static str, name: &'static str, values: &[&str]| {
+        let values: Vec<String> = values.iter().map(|v| (*v).to_owned()).collect();
+        let client = &client;
+        async move { linked_names(client, "public", "users", key, name, &values).await }
+    };
+    let mut found = ask("id", "email", &["2", "1", "1", "-5"]).await.unwrap();
+    found.sort();
+    let keys: Vec<&str> = found.iter().map(|(key, _)| key.as_str()).collect();
+    assert_eq!(keys, ["1", "2"]);
+    assert!(found.iter().all(|(_, name)| name.is_some()));
+    assert_eq!(ask("id", "email", &[]).await.unwrap(), []);
+
+    // A value is only ever a value, and a column has to be there.
+    let odd = ask("email", "id", &["x' OR '1'='1", "{a,b}", "\"", "NULL"]).await;
+    assert_eq!(odd.unwrap(), []);
+    assert!(ask("id", "email", &["one"]).await.is_err());
+    assert!(ask("id\" --", "email", &["1"]).await.is_err());
 }
 
 #[tokio::test]
