@@ -12,6 +12,7 @@ import {
 } from "@/features/connections/connectionList";
 import { ConnectionRow } from "@/features/connections/ConnectionRow";
 import { FirstLaunch } from "@/features/connections/first/FirstLaunch";
+import { useConnecting } from "@/features/connections/useConnecting";
 import { useConnections, useDuplicateConnection } from "@/features/connections/useConnections";
 import { ReopenSetting } from "@/features/workspace/ReopenSetting";
 import { errorMessage } from "@/lib/errors";
@@ -23,12 +24,16 @@ import { useWelcome } from "@/stores/welcome";
 export function WelcomeScreen() {
   const { data: connections = [], isLoading, error: loadError } = useConnections();
   const duplicate = useDuplicateConnection();
+  const connecting = useConnecting(connections);
   const { requestNewConnection, edit, askDelete, problem, setProblem } = useWelcome();
 
   const connect = useSessionStore((s) => s.connect);
   const connectingId = useSessionStore((s) => s.connectingId);
   const openIds = useSessionStore((s) => s.openIds);
   const connectError = useSessionStore((s) => s.error);
+  const failedId = useSessionStore((s) => s.failedId);
+  const failures = useSessionStore((s) => s.failures);
+  const cancelConnect = useSessionStore((s) => s.cancelConnect);
   const clearConnectError = useSessionStore((s) => s.clearError);
 
   const [search, setSearch] = useState("");
@@ -58,8 +63,12 @@ export function WelcomeScreen() {
   useEffect(() => {
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key.length !== 1 || e.key === " ") return;
       const at = document.activeElement;
+      if (e.key === "Escape" && !at?.closest("[role=dialog], [role=menu]")) {
+        void useSessionStore.getState().cancelConnect();
+        return;
+      }
+      if (e.key.length !== 1 || e.key === " ") return;
       if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) return;
       if (at?.closest("[role=dialog], [role=menu]")) return;
       searchBox.current?.focus();
@@ -84,12 +93,16 @@ export function WelcomeScreen() {
     } else if (e.key === "Enter") {
       e.preventDefault();
       const chosen = shown.find((c) => c.id === selected);
-      if (chosen && connectingId === null) void connect(chosen);
+      if (chosen) void connect(chosen);
     } else if (e.key === "Escape") {
-      setSearch("");
+      // While something is being opened, Escape is about that (see above).
+      if (connectingId === null) setSearch("");
     }
   };
-  const message = problem ?? connectError ?? (loadError ? errorMessage(loadError) : null);
+  // A connection that failed says so on its own row, when that is on the screen.
+  const onRow = shown.some((c) => c.id === failedId);
+  const message =
+    problem ?? (onRow ? null : connectError) ?? (loadError ? errorMessage(loadError) : null);
   const dismissMessage = () => {
     setProblem(null);
     clearConnectError();
@@ -194,9 +207,14 @@ export function WelcomeScreen() {
                       selected={selected === connection.id}
                       openedAt={openedAt[connection.id]}
                       connecting={connectingId === connection.id}
-                      disabled={connectingId !== null}
+                      waiting={connecting?.id === connection.id ? connecting.words : null}
+                      failure={failures[connection.id]}
+                      onCancel={() => void cancelConnect()}
                       onSelect={() => setSelectedId(connection.id)}
-                      onConnect={() => void connect(connection)}
+                      onConnect={() => {
+                        setSelectedId(connection.id);
+                        void connect(connection);
+                      }}
                       onConnectInNewWindow={() => void commands.openWindow(connection.id, false)}
                       onEdit={() => edit(connection)}
                       onDuplicate={() => handleDuplicate(connection)}
@@ -210,6 +228,9 @@ export function WelcomeScreen() {
         )}
       </div>
 
+      <p role="status" className="sr-only">
+        {connecting && `${connecting.name}: ${connecting.words}`}
+      </p>
       <ReopenSetting />
 
       {fileDialog && (

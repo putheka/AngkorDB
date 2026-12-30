@@ -8,10 +8,12 @@ mod common;
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use angkordb_lib::db::session::Session;
+use angkordb_lib::db::attempt::{Attempt, ConnectStage};
+use angkordb_lib::db::session::{Extras, Session};
 use angkordb_lib::db::ssh::{self, SshSetup, SshTunnel};
 use angkordb_lib::error::AppError;
 use angkordb_lib::models::connection::{SshAuth, SshConfig, SshJump};
@@ -291,6 +293,103 @@ async fn a_session_reaches_the_database_through_the_tunnel_and_closing_frees_the
     second.close().await;
     drop((first, second));
     assert!(port_closes(port).await, "the local port stayed open");
+}
+
+/// The SSH server behind a slow line that counts the connections open through it.
+async fn slow_line(delay: Duration) -> (u16, Arc<AtomicUsize>) {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let open = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&open);
+    tokio::spawn(async move {
+        while let Ok((mut here, _)) = listener.accept().await {
+            let count = Arc::clone(&count);
+            count.fetch_add(1, Ordering::SeqCst);
+            tokio::spawn(async move {
+                tokio::time::sleep(delay).await;
+                let there = tokio::net::TcpStream::connect(("127.0.0.1", ssh_port())).await;
+                let _ = tokio::io::copy_bidirectional(&mut here, &mut there.unwrap()).await;
+                count.fetch_sub(1, Ordering::SeqCst);
+            });
+        }
+    });
+    (port, open)
+}
+
+#[tokio::test]
+async fn cancelling_a_connect_at_any_moment_leaves_no_ssh_connection_behind() {
+    if !available() {
+        return;
+    }
+    let (port, open_connections) = slow_line(Duration::from_millis(60)).await;
+    let dir = TempDir::new().unwrap();
+    let known = dir.path().join("known_hosts");
+    let ssh = SshConfig {
+        host: "127.0.0.1".into(),
+        port,
+        ..config(SshAuth::Password)
+    };
+    match open(&ssh, &setup(Some("tunnel"), &known)).await {
+        Err(AppError::SshHostKey(problem)) => ssh::trust(&problem, &known).unwrap(),
+        other => panic!("expected a new host key, not {:?}", other.err()),
+    }
+    let connect = async |attempt: Arc<Attempt>| {
+        let extras = Extras {
+            ssh: Some(setup(Some("tunnel"), &known)),
+            attempt: Some(Arc::clone(&attempt)),
+            ..Extras::default()
+        };
+        attempt
+            .run(Session::open_with(
+                dev_over_ssh(ssh.clone()),
+                Some(DEV_PASSWORD),
+                extras,
+            ))
+            .await
+    };
+
+    // How long it takes when it is left alone, and that it says how far it is.
+    let started = std::time::Instant::now();
+    let whole = Arc::new(Attempt::default());
+    let session = connect(Arc::clone(&whole)).await.unwrap();
+    let takes = started.elapsed();
+    assert_eq!(whole.stage(), ConnectStage::Database);
+    assert!(
+        open_connections.load(Ordering::SeqCst) > 0,
+        "not through the line"
+    );
+    session.close().await;
+    drop(session);
+
+    let mut stages = Vec::new();
+    for part in 0..12u32 {
+        let attempt = Arc::new(Attempt::default());
+        let stopping = Arc::clone(&attempt);
+        let result = tokio::join!(connect(Arc::clone(&attempt)), async {
+            tokio::time::sleep(takes * part / 12).await;
+            stopping.cancel();
+        })
+        .0;
+        // The last ones may be done just before.
+        if let Err(e) = result {
+            assert!(matches!(e, AppError::Cancelled(_)), "{e:?}");
+            stages.push(attempt.stage());
+        }
+    }
+    assert!(stages.contains(&ConnectStage::Ssh), "{stages:?}");
+
+    for _ in 0..120 {
+        if open_connections.load(Ordering::SeqCst) == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!(
+        "{} SSH connections are still open",
+        open_connections.load(Ordering::SeqCst)
+    );
 }
 
 #[tokio::test]

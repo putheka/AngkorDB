@@ -11,6 +11,7 @@ use tokio::sync::Mutex;
 use tokio_postgres::{AsyncMessage, Client, Config};
 use tokio_postgres_rustls::MakeRustlsConnect;
 
+use crate::db::attempt::{Attempt, ConnectStage};
 use crate::db::probe::probe;
 use crate::db::ssh::{SshSetup, SshTunnel};
 use crate::db::tls::TlsOptions;
@@ -135,7 +136,16 @@ impl Session {
         extras: Extras,
     ) -> AppResult<Self> {
         let tls = tls::make_tls(&TlsOptions::of(&config, extras.ssl_key_passphrase))?;
+        let reach = |stage| {
+            if let Some(attempt) = &extras.attempt {
+                attempt.reach(stage);
+            }
+        };
+        if config.ssh.is_some() {
+            reach(ConnectStage::Ssh);
+        }
         let tunnel = open_tunnel(&config, extras.ssh).await?;
+        reach(ConnectStage::Database);
         let pg_config =
             config::pg_config_via(&config, password, tunnel.as_ref().map(|t| t.local_port()));
         Self::connect(config, pg_config, tls, tunnel).await
@@ -623,6 +633,8 @@ fn current(config: &RwLock<Arc<ConnectionConfig>>) -> Arc<ConnectionConfig> {
 pub struct Extras {
     pub ssh: Option<SshSetup>,
     pub ssl_key_passphrase: Option<String>,
+    /// Told how far it is while the connection is opened.
+    pub attempt: Option<Arc<Attempt>>,
 }
 
 /// Open the SSH tunnel of a connection that has one.

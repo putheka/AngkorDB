@@ -8,6 +8,7 @@
 //! - `explain` — EXPLAIN / EXPLAIN ANALYZE of one statement, analyzed ones rolled back
 //! - `introspect` — databases, schemas, objects, columns and row identity from `pg_catalog`
 //! - `alter`  — change the structure of a table: plan the statements, run them
+//! - `attempt` — connections being opened: how far they are, and stopping one
 //! - `changes` — apply staged edits in one transaction, or show the SQL they would run
 //! - `classify` — tell reads from writes, and find statements that unlock a read-only session
 //! - `rows`   — page, sort, filter and count the rows of a table
@@ -20,6 +21,7 @@
 
 pub mod activity;
 pub mod alter;
+pub mod attempt;
 pub mod backup;
 pub mod changes;
 pub mod classify;

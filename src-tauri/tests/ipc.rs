@@ -54,22 +54,26 @@ fn setup() -> Ipc {
 impl Ipc {
     /// Call a command the way `invoke()` does: JSON arguments in, JSON result or error out.
     fn call(&self, cmd: &str, args: Value) -> Result<Value, Value> {
-        let request = InvokeRequest {
-            cmd: cmd.into(),
-            callback: CallbackFn(0),
-            error: CallbackFn(1),
-            url: "tauri://localhost".parse().unwrap(),
-            body: InvokeBody::Json(args),
-            headers: Default::default(),
-            invoke_key: INVOKE_KEY.to_string(),
-        };
-        get_ipc_response(&self.webview, request).map(|body| match body {
-            InvokeResponseBody::Json(text) => serde_json::from_str(&text).unwrap(),
-            InvokeResponseBody::Raw(_) => panic!("expected a JSON response"),
-        })
+        call(&self.webview, cmd, args)
     }
 }
 
+/// [`Ipc::call`] with only the window, which other threads can have too.
+fn call(webview: &WebviewWindow<MockRuntime>, cmd: &str, args: Value) -> Result<Value, Value> {
+    let request = InvokeRequest {
+        cmd: cmd.into(),
+        callback: CallbackFn(0),
+        error: CallbackFn(1),
+        url: "tauri://localhost".parse().unwrap(),
+        body: InvokeBody::Json(args),
+        headers: Default::default(),
+        invoke_key: INVOKE_KEY.to_string(),
+    };
+    get_ipc_response(webview, request).map(|body| match body {
+        InvokeResponseBody::Json(text) => serde_json::from_str(&text).unwrap(),
+        InvokeResponseBody::Raw(_) => panic!("expected a JSON response"),
+    })
+}
 /// What the form sends for a connection (see `ConnectionConfig` in src/bindings.ts).
 fn config(name: &str, host: &str, port: u16) -> Value {
     json!({
@@ -1416,6 +1420,43 @@ fn preview_and_apply_changes_through_ipc() {
 }
 
 /// The connection is open while its safe mode changes, and has a query tab of its own.
+#[test]
+fn a_connection_being_opened_says_how_far_it_is_and_can_be_stopped() {
+    // A server that takes the call and never says a word.
+    let silent = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = silent.local_addr().unwrap().port();
+    let ipc = setup();
+    let saved = ipc
+        .call(
+            "save_connection",
+            json!({ "config": config("Silent", "127.0.0.1", port), "password": { "kind": "set", "value": "x" } }),
+        )
+        .unwrap();
+    let id = json!({ "id": saved["id"] });
+    assert_eq!(ipc.call("connect_stage", id.clone()).unwrap(), Value::Null);
+    assert_eq!(
+        ipc.call("cancel_connect", id.clone()).unwrap(),
+        json!(false)
+    );
+
+    let error = std::thread::scope(|scope| {
+        let (window, args) = (ipc.webview.clone(), id.clone());
+        let connecting = scope.spawn(move || call(&window, "connect_connection", args));
+        let waiting = (0..200).any(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            ipc.call("connect_stage", id.clone()).unwrap() == json!("database")
+        });
+        assert!(waiting, "it never got to the database");
+        assert_eq!(ipc.call("cancel_connect", id.clone()).unwrap(), json!(true));
+        connecting.join().unwrap().unwrap_err()
+    });
+    assert_eq!(error["code"], "CANCELLED");
+    assert_eq!(ipc.call("connect_stage", id.clone()).unwrap(), Value::Null);
+    // It is not open, and it can be tried again.
+    let health = ipc.call("connection_health", json!({ "connectionId": saved["id"] }));
+    assert_eq!(health.unwrap_err()["code"], "NOT_CONNECTED");
+}
+
 #[test]
 fn a_changed_safe_mode_reaches_an_open_connection() {
     if !dev_db_available() {

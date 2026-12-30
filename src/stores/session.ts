@@ -31,10 +31,19 @@ interface SessionState {
   connectingId: string | null;
   /** Why the last connect failed. */
   error: string | null;
+  /** The connection `error` is about, when it is about one. */
+  failedId: string | null;
+  /** Why each connection could not be opened, until it is tried again. */
+  failures: Record<string, string>;
   /** The SSH server's host key that the last connect stopped at, waiting to be trusted or not. */
   hostKey: { connection: ConnectionConfig; stop: HostKeyStop } | null;
-  /** Open a connection (or bring it to the front if it is open) and show it. */
+  /**
+   * Open a connection (or bring it to the front if it is open) and show it. One at a time: asking
+   * for another one stops the one that is still being opened.
+   */
   connect: (connection: ConnectionConfig) => Promise<void>;
+  /** Stop opening a connection. Done when nothing of it is left. */
+  cancelConnect: () => Promise<void>;
   /** Bring an open connection to the front. `false` when the person chose to stay. */
   activate: (id: string) => Promise<boolean>;
   /** Leave the front connection for the list of connections; every connection stays open. */
@@ -55,7 +64,71 @@ function rememberAsLast(id: string | null) {
   void commands.setLastConnection(id).catch(() => undefined);
 }
 
+/** The connection being opened: `done` once it is open, has failed or is stopped. */
+interface Attempt {
+  id: string;
+  stopped: boolean;
+  done: Promise<void>;
+}
+
 export const useSessionStore = create<SessionState>()((set, get) => {
+  let attempt: Attempt | null = null;
+  /** Counts what was asked for, so that only the last wish is carried out. */
+  let wishes = 0;
+
+  /** Open the connection, without showing it. `false` when it isn't open afterwards. */
+  async function open(connection: ConnectionConfig, stopped: () => boolean): Promise<boolean> {
+    const { id, name } = connection;
+    const label = windowLabel();
+    const fail = (why: string, sentence: string) => {
+      set((s) => ({
+        connectingId: null,
+        failures: { ...s.failures, [id]: why },
+        failedId: id,
+        error: sentence,
+      }));
+      return false;
+    };
+    try {
+      // A connection is open in one window at a time (its session is one for the whole app).
+      // When another window has it, that window is brought forward and this one stays as it is.
+      if (!(await commands.claimConnection(label, id))) {
+        const where = "already open in another window. It is in front now.";
+        return fail(`This connection is ${where}`, `“${name}” is ${where}`);
+      }
+      const info = stopped() ? null : await commands.connectConnection(id);
+      if (info === null || stopped()) {
+        // Stopped, and possibly open all the same: it was done a moment before.
+        if (info) await commands.disconnectConnection(id);
+        await commands.releaseConnection(label, id);
+        set({ connectingId: null });
+        return false;
+      }
+      useLastOpened.getState().opened(id);
+      useCurrentDatabase.getState().set(id, connection.database);
+      set((s) => ({
+        openIds: [...s.openIds, id],
+        versions: { ...s.versions, [id]: info.serverVersion },
+        connectingId: null,
+      }));
+      return true;
+    } catch (error) {
+      await commands.releaseConnection(label, id).catch(() => undefined);
+      if (stopped()) {
+        set({ connectingId: null });
+        return false;
+      }
+      const stop = hostKeyStop(error);
+      if (stop?.kind === "unknown") {
+        // Not a failure yet: the person decides whether this is the server they mean.
+        set({ connectingId: null, hostKey: { connection, stop } });
+        return false;
+      }
+      const why = errorMessage(error);
+      return fail(why, `Could not connect to “${name}”: ${why}`);
+    }
+  }
+
   /**
    * Take the front connection off the screen: ask about staged edits (they are lost with the
    * tabs), keep what is open for next time, clear what the screen holds for it. `false` when the
@@ -87,53 +160,55 @@ export const useSessionStore = create<SessionState>()((set, get) => {
     serverVersion: null,
     connectingId: null,
     error: null,
+    failedId: null,
+    failures: {},
     hostKey: null,
 
     connect: async (connection) => {
-      if (get().connectingId) return;
-      if (get().openIds.includes(connection.id)) {
-        await get().activate(connection.id);
+      const { id } = connection;
+      if (get().connectingId === id) return;
+      const wish = ++wishes;
+      if (attempt) await get().cancelConnect();
+      if (wish !== wishes) return;
+      if (get().openIds.includes(id)) {
+        await get().activate(id);
         return;
       }
-      set({ connectingId: connection.id, error: null, hostKey: null });
-      const label = windowLabel();
-      try {
-        // A connection is open in one window at a time (its session is one for the whole app).
-        // When another window has it, that window is brought forward and this one stays as it is.
-        if (!(await commands.claimConnection(label, connection.id))) {
-          set({
-            connectingId: null,
-            error: `“${connection.name}” is already open in another window. It is in front now.`,
-          });
-          return;
-        }
-        const info = await commands.connectConnection(connection.id);
-        useLastOpened.getState().opened(connection.id);
-        useCurrentDatabase.getState().set(connection.id, connection.database);
-        set((s) => ({
-          openIds: [...s.openIds, connection.id],
-          versions: { ...s.versions, [connection.id]: info.serverVersion },
-          connectingId: null,
-        }));
-        // The connection that was in front waits in the strip. If the person wants to finish
-        // something there first, or is in the middle of a dialog about it, the new one is open and
-        // waits too.
-        if (connectionDialogOpen()) return;
-        if (!(await leaveFront("switch connection"))) return;
-        await show(connection.id);
-      } catch (error) {
-        void commands.releaseConnection(label, connection.id).catch(() => undefined);
-        const stop = hostKeyStop(error);
-        if (stop?.kind === "unknown") {
-          // Not a failure yet: the person decides whether this is the server they mean.
-          set({ connectingId: null, hostKey: { connection, stop } });
-          return;
-        }
-        set({
-          connectingId: null,
-          error: `Could not connect to “${connection.name}”: ${errorMessage(error)}`,
-        });
+      set((s) => ({
+        connectingId: id,
+        error: null,
+        failedId: null,
+        failures: Object.fromEntries(Object.entries(s.failures).filter(([key]) => key !== id)),
+        hostKey: null,
+      }));
+      const mine: Attempt = { id, stopped: false, done: Promise.resolve() };
+      const opening = open(connection, () => mine.stopped);
+      mine.done = opening.then(() => undefined);
+      attempt = mine;
+      const opened = await opening;
+      if (attempt === mine) attempt = null;
+      if (!opened) return;
+      // The connection that was in front waits in the strip. If the person wants to finish
+      // something there first, or is in the middle of a dialog about it, the new one is open and
+      // waits too.
+      if (connectionDialogOpen()) return;
+      if (!(await leaveFront("switch connection"))) return;
+      await show(id);
+    },
+
+    cancelConnect: async () => {
+      const stopping = attempt;
+      if (!stopping) return;
+      stopping.stopped = true;
+      let over = false;
+      const done = stopping.done.then(() => {
+        over = true;
+      });
+      // The request to connect may not have arrived yet, so ask until there was one to stop.
+      while (!over && !(await commands.cancelConnect(stopping.id).catch(() => true))) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
       }
+      await done;
     },
 
     activate: async (id) => {
@@ -156,7 +231,7 @@ export const useSessionStore = create<SessionState>()((set, get) => {
       try {
         await commands.trustSshHost(pending.stop.fingerprint);
       } catch (error) {
-        set({ hostKey: null, error: errorMessage(error) });
+        set({ hostKey: null, error: errorMessage(error), failedId: null });
         return;
       }
       set({ hostKey: null });
@@ -200,6 +275,6 @@ export const useSessionStore = create<SessionState>()((set, get) => {
       return id ? get().closeConnection(id) : true;
     },
 
-    clearError: () => set({ error: null }),
+    clearError: () => set({ error: null, failedId: null }),
   };
 });

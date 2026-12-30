@@ -1,7 +1,10 @@
 //! Saved connections: CRUD, testing, URL import, and opening/closing a database session.
 
+use std::sync::Arc;
+
 use tauri::State;
 
+use crate::db::attempt::{Attempt, ConnectStage};
 use crate::db::probe::{Probe, explain, probe};
 use crate::db::session::Extras;
 use crate::db::ssh::{self, SshSetup};
@@ -103,6 +106,7 @@ pub async fn test_connection(
             ..SshSetup::new(secrets.ssh)
         }),
         ssl_key_passphrase: secrets.ssl_key,
+        attempt: None,
     };
     let Probe { steps, outcome } = probe(&config, secrets.password.as_deref(), extras).await;
     let (info, failure) = match outcome {
@@ -242,22 +246,51 @@ pub async fn connect_connection(
     state: State<'_, AppState>,
     id: String,
 ) -> AppResult<ConnectionInfo> {
-    let config = state.connections().get(&id)?;
-    let password = state.connections().password(&id).await?;
-    let extras = Extras {
-        ssh: Some(SshSetup {
-            known_hosts: state.known_hosts().to_path_buf(),
-            jump_secret: state.connections().ssh_jump_secret(&id).await?,
-            ..SshSetup::new(state.connections().ssh_secret(&id).await?)
-        }),
-        ssl_key_passphrase: state.connections().ssl_key_secret(&id).await?,
+    let session = {
+        let running = state.attempts().begin(&id);
+        let opening = open_saved(&state, &id, Arc::clone(&running.attempt));
+        running.attempt.run(opening).await?
     };
-    let session = session::Session::open_with(config, password.as_deref(), extras)
-        .await
-        .map_err(|e| note_host_key(&state, e))?;
     let info = session.info().clone();
     state.insert_session(session).await;
     Ok(info)
+}
+
+/// Open a saved connection with its saved secrets.
+async fn open_saved(
+    state: &AppState,
+    id: &str,
+    attempt: Arc<Attempt>,
+) -> AppResult<session::Session> {
+    let config = state.connections().get(id)?;
+    let password = state.connections().password(id).await?;
+    let extras = Extras {
+        ssh: Some(SshSetup {
+            known_hosts: state.known_hosts().to_path_buf(),
+            jump_secret: state.connections().ssh_jump_secret(id).await?,
+            ..SshSetup::new(state.connections().ssh_secret(id).await?)
+        }),
+        ssl_key_passphrase: state.connections().ssl_key_secret(id).await?,
+        attempt: Some(attempt),
+    };
+    session::Session::open_with(config, password.as_deref(), extras)
+        .await
+        .map_err(|e| note_host_key(state, e))
+}
+
+/// What opening this connection is waiting for. `None` when it is not being opened.
+#[tauri::command]
+#[specta::specta]
+pub fn connect_stage(state: State<'_, AppState>, id: String) -> Option<ConnectStage> {
+    state.attempts().stage(&id)
+}
+
+/// Stop opening a connection: its `connect_connection` ends with a `CANCELLED` error. `false`
+/// when it is not being opened (any more).
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_connect(state: State<'_, AppState>, id: String) -> bool {
+    state.attempts().cancel(&id)
 }
 
 /// How the open connection is doing. Asking also checks it, and replaces it when it was lost (the

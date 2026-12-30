@@ -13,6 +13,7 @@ import type {
   ExportRequest,
   ExportStatus,
   ConnectionConfig,
+  ConnectStage,
   SshAlias,
   SshTestResult,
   PrivilegeChange,
@@ -88,6 +89,8 @@ import { appError, sleep, type Handler } from "@/dev/mockSupport";
 
 /** Connections opened with `connect_connection`; schema commands need one. */
 const openConnections = new Set<string>();
+/** Connections being opened, and what each is waiting for. */
+const opening = new Map<string, ConnectStage>();
 
 const base: Omit<ConnectionConfig, "id" | "name" | "host" | "port" | "user" | "database"> = {
   sslMode: "prefer",
@@ -584,8 +587,19 @@ const handlers: Record<string, Handler> = {
   find_local_servers: () => [{ port: 5432, user: "angkor" }],
 
   connect_connection: async (args): Promise<ConnectionInfo> => {
-    await sleep(500);
-    const target = connections.find((c) => c.id === args["id"]);
+    const id = String(args["id"]);
+    const target = connections.find((c) => c.id === id);
+    // Fast, unless the host's name asks for a slow one ("slow.example.org").
+    const slow = [target?.host, target?.ssh?.host].some((host) => host?.includes("slow"));
+    const legs: ConnectStage[] = target?.ssh ? ["ssh", "database"] : ["database"];
+    for (const leg of legs) {
+      opening.set(id, leg);
+      for (let waited = 0; waited < (slow ? 5000 : 150 / legs.length); waited += 50) {
+        await sleep(50);
+        if (!opening.has(id)) throw appError("CANCELLED", "Connecting was cancelled.");
+      }
+    }
+    opening.delete(id);
     if (target) {
       secretTyped = !!target.ssh?.hasSecret;
       sshSecretValue = null;
@@ -702,6 +716,8 @@ const handlers: Record<string, Handler> = {
     };
   },
 
+  connect_stage: (args) => opening.get(String(args["id"])) ?? null,
+  cancel_connect: (args) => opening.delete(String(args["id"])),
   disconnect_connection: (args) => {
     openConnections.delete(String(args["id"]));
     return null;

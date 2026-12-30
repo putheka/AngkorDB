@@ -56,6 +56,7 @@ pub struct AppState {
     /// Host keys an SSH tunnel stopped at, by fingerprint, until the person trusts one or not.
     pending_host_keys: Mutex<HashMap<String, HostKeyProblem>>,
     exports: crate::db::export::Exports,
+    attempts: crate::db::attempt::Attempts,
     value_searches: crate::db::value_search::ValueSearches,
     data_compares: crate::db::data_compare::DataCompares,
     imports: crate::db::import::Imports,
@@ -78,6 +79,7 @@ impl AppState {
             known_hosts: ssh::default_known_hosts(),
             pending_host_keys: Mutex::new(HashMap::new()),
             exports: crate::db::export::Exports::default(),
+            attempts: crate::db::attempt::Attempts::default(),
             value_searches: crate::db::value_search::ValueSearches::default(),
             data_compares: crate::db::data_compare::DataCompares::default(),
             imports: crate::db::import::Imports::default(),
@@ -104,6 +106,11 @@ impl AppState {
     /// The value searches of this run, running and done.
     pub fn value_searches(&self) -> &crate::db::value_search::ValueSearches {
         &self.value_searches
+    }
+
+    /// The connections being opened right now.
+    pub fn attempts(&self) -> &crate::db::attempt::Attempts {
+        &self.attempts
     }
 
     /// The data comparisons of this run, running and done.

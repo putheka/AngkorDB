@@ -27,6 +27,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useConnecting } from "@/features/connections/useConnecting";
 import { useConnections, useDuplicateConnection } from "@/features/connections/useConnections";
 import { buildExplorer, connectionKey, schemaRowKey } from "@/features/explorer/explorerRows";
 import { useExplorer } from "@/features/explorer/explorerStore";
@@ -110,9 +111,11 @@ const WORD_MS = 700;
  */
 export function Explorer() {
   const { data: connections = [] } = useConnections();
+  const connecting = useConnecting(connections);
   const activeId = useSessionStore((s) => s.activeConnectionId);
   const openIds = useSessionStore((s) => s.openIds);
   const connectingId = useSessionStore((s) => s.connectingId);
+  const failures = useSessionStore((s) => s.failures);
   const connectError = useSessionStore((s) => s.error);
   const connectionProblem = useWelcome((s) => s.problem);
   const duplicate = useDuplicateConnection();
@@ -350,6 +353,8 @@ export function Explorer() {
       moveCursor(e.key === "ArrowDown" ? 1 : -1);
     } else if (e.key === "Enter" && row) {
       press(row); // Enter is a decision: keep the tab
+    } else if (e.key === "Escape" && connectingId !== null) {
+      void useSessionStore.getState().cancelConnect();
     } else if (e.key === "Escape" && query) {
       changeQuery("");
     } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && row && !inField) {
@@ -440,13 +445,14 @@ export function Explorer() {
             front={active && !tableInFront}
             open={openIds.includes(connection.id)}
             expanded={row.expanded}
-            busy={connectingId === connection.id}
-            disabled={connectingId !== null}
+            waiting={connecting?.id === connection.id ? connecting.words : null}
+            failure={failures[connection.id]}
             cursor={cursor}
             onSelect={select}
             onToggle={() => toggle(row.key)}
             actions={{
               onOpen: () => openConnection(connection),
+              onCancel: () => void useSessionStore.getState().cancelConnect(),
               onDisconnect: () => void useSessionStore.getState().closeConnection(connection.id),
               onNewWindow: () => void commands.openWindow(connection.id, false),
               onEdit: () => useWelcome.getState().edit(connection),
@@ -633,19 +639,19 @@ export function Explorer() {
               </DropdownMenuShortcut>
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={!schema}
+              disabled={!schema || !writable}
               onSelect={() => schema && setDialog({ kind: "newTable", schema })}
             >
               New table…
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={!activeId}
+              disabled={!activeId || !writable}
               onSelect={() => setDialog({ kind: "schema", mode: "create", schema })}
             >
               New schema…
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={!activeId}
+              disabled={!activeId || !writable}
               onSelect={() => setDialog({ kind: "database", mode: "create" })}
             >
               New database…

@@ -106,6 +106,13 @@ export const commands = {
 	findLocalServers: (options?: InvokeOptions) => __TAURI_INVOKE<LocalServer[]>("find_local_servers", undefined, options),
 	/**  Open a saved connection (replaces an already open session of the same connection). */
 	connectConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionInfo>("connect_connection", { id }, options),
+	/**  What opening this connection is waiting for. `None` when it is not being opened. */
+	connectStage: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectStage | null>("connect_stage", { id }, options),
+	/**
+	 *  Stop opening a connection: its `connect_connection` ends with a `CANCELLED` error. `false`
+	 *  when it is not being opened (any more).
+	 */
+	cancelConnect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_connect", { id }, options),
 	disconnectConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("disconnect_connection", { id }, options),
 	/**
 	 *  How the open connection is doing. Asking also checks it, and replaces it when it was lost (the
@@ -707,6 +714,15 @@ export type ConcurrentFailure = {
 	sql: string,
 	error: AppError,
 };
+
+/**  What opening a connection is waiting for. */
+export type ConnectStage = 
+/**  The Keychain, which may be asking the person. */
+"secrets" | 
+/**  The SSH server (and the jump host before it). */
+"ssh" | 
+/**  The database server. */
+"database";
 
 /**  Saved connection settings. The password is NOT stored here — it lives in the macOS Keychain. */
 export type ConnectionConfig = {

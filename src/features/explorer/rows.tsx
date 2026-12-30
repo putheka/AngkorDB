@@ -6,6 +6,7 @@ import {
   FolderOpenIcon,
   Loader2Icon,
   PlugIcon,
+  TriangleAlertIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -71,6 +72,7 @@ export function EnvironmentRow({
 export interface ConnectionActions {
   /** Bring it to the front, connecting first if it is not open. */
   onOpen: () => void;
+  onCancel: () => void;
   onDisconnect: () => void;
   onNewWindow: () => void;
   onEdit: () => void;
@@ -84,8 +86,8 @@ export function ConnectionLine({
   front,
   open,
   expanded,
-  busy,
-  disabled,
+  waiting,
+  failure,
   cursor,
   onToggle,
   onSelect,
@@ -98,9 +100,10 @@ export function ConnectionLine({
   front: boolean;
   open: boolean;
   expanded: boolean;
-  busy: boolean;
-  /** Another connection is being opened. */
-  disabled: boolean;
+  /** What it is waiting for while it is opened, once that takes long enough to notice. */
+  waiting: string | null;
+  /** Why it could not be opened the last time. */
+  failure: string | undefined;
   cursor: boolean;
   onToggle: () => void;
   onSelect: () => void;
@@ -112,42 +115,58 @@ export function ConnectionLine({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
-          title={`${connection.name}\n${describeConnection(connection)}`}
+          title={`${connection.name}\n${waiting ?? failure ?? describeConnection(connection)}`}
           onClick={() => {
             onSelect();
             // A closed connection takes a double-click: a stray click must not reach production.
             if (active) onToggle();
             else if (open) actions.onOpen();
           }}
-          onDoubleClick={() => !open && !disabled && actions.onOpen()}
+          onDoubleClick={() => !open && actions.onOpen()}
           className={rowClass({ front, cursor, className: "pl-3.5" })}
         >
-          <Chevron
-            open={expanded}
-            onToggle={() => (active ? onToggle() : !disabled && actions.onOpen())}
-          />
+          <Chevron open={expanded} onToggle={() => (active ? onToggle() : actions.onOpen())} />
           <ConnectionIcon color={connection.color} open={open} />
           <span className={cn("min-w-0 truncate", active ? "font-semibold" : "font-medium")}>
             {connection.name}
           </span>
           <span className="ml-auto flex shrink-0 items-center gap-1">
-            {busy ? (
-              <Loader2Icon
-                aria-label="Connecting"
-                className="size-3.5 animate-spin text-muted-foreground"
+            {failure && !waiting && (
+              <TriangleAlertIcon
+                aria-label="Could not connect"
+                className="size-3.5 text-danger group-hover/row:hidden"
               />
+            )}
+            {waiting ? (
+              <>
+                <Loader2Icon
+                  aria-label={waiting}
+                  className="size-3.5 animate-spin text-muted-foreground"
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={`Stop connecting to ${connection.name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    actions.onCancel();
+                  }}
+                  className="rounded-full border bg-muted px-2 text-[10.5px] leading-4 font-semibold"
+                >
+                  Cancel
+                </button>
+              </>
             ) : (
               !open && (
                 <button
                   type="button"
                   tabIndex={-1}
-                  disabled={disabled}
                   aria-label={`Connect to ${connection.name}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     actions.onOpen();
                   }}
-                  className="hidden items-center gap-1 rounded-full bg-primary px-2 text-[10.5px] leading-[18px] font-semibold text-primary-foreground group-hover/row:flex disabled:opacity-50"
+                  className="hidden items-center gap-1 rounded-full bg-primary px-2 text-[10.5px] leading-[18px] font-semibold text-primary-foreground group-hover/row:flex"
                 >
                   <PlugIcon className="size-3" />
                   Connect
@@ -173,8 +192,8 @@ export function ConnectionLine({
       </ContextMenuTrigger>
       <ContextMenuContent>
         {!active && (
-          <ContextMenuItem disabled={disabled} onSelect={actions.onOpen}>
-            {open ? "Bring to front" : "Connect"}
+          <ContextMenuItem onSelect={waiting ? actions.onCancel : actions.onOpen}>
+            {open ? "Bring to front" : waiting ? "Cancel connecting" : "Connect"}
           </ContextMenuItem>
         )}
         <ContextMenuItem onSelect={actions.onNewWindow}>Open in new window</ContextMenuItem>

@@ -73,6 +73,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::connections::parse_connection_url,
             commands::connections::find_local_servers,
             commands::connections::connect_connection,
+            commands::connections::connect_stage,
+            commands::connections::cancel_connect,
             commands::connections::disconnect_connection,
             commands::connections::connection_health,
             commands::workspace::save_workspace,
