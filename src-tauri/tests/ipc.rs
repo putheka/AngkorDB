@@ -886,16 +886,64 @@ fn classify_sql_needs_no_connection_and_reports_utf16_ranges() {
     assert_eq!(
         ipc.call("classify_sql", json!({ "sql": sql })).unwrap(),
         json!([
-            { "range": { "start": 0, "end": 12 }, "kind": "read", "command": "SELECT", "unlocksWrites": false },
-            { "range": { "start": 14, "end": 27 }, "kind": "write", "command": "DELETE", "unlocksWrites": false },
-            { "range": { "start": 29, "end": 51 }, "kind": "schema", "command": "CREATE", "unlocksWrites": false },
-            { "range": { "start": 53, "end": 92 }, "kind": "read", "command": "SET", "unlocksWrites": true },
+            { "range": { "start": 0, "end": 12 }, "kind": "read", "command": "SELECT", "unlocksWrites": false, "missingWhere": false },
+            { "range": { "start": 14, "end": 27 }, "kind": "write", "command": "DELETE", "unlocksWrites": false, "missingWhere": true },
+            { "range": { "start": 29, "end": 51 }, "kind": "schema", "command": "CREATE", "unlocksWrites": false, "missingWhere": false },
+            { "range": { "start": 53, "end": 92 }, "kind": "read", "command": "SET", "unlocksWrites": true, "missingWhere": false },
         ])
     );
     assert_eq!(
         ipc.call("classify_sql", json!({ "sql": "  -- only a comment" }))
             .unwrap(),
         json!([])
+    );
+}
+
+#[test]
+fn estimate_writes_through_ipc() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let mut form = config("Dev", "localhost", 54329);
+    form["user"] = json!("angkor");
+    form["database"] = json!("angkordb_dev");
+    let saved = ipc
+        .call(
+            "save_connection",
+            json!({ "config": form, "password": { "kind": "set", "value": "angkor" } }),
+        )
+        .unwrap();
+    let id = saved["id"].as_str().unwrap();
+    ipc.call("connect_connection", json!({ "id": id })).unwrap();
+
+    let found = ipc
+        .call(
+            "estimate_writes",
+            json!({ "connectionId": id, "tabId": "query:1",
+                    "scripts": ["SELECT 1; DELETE FROM public.orders WHERE id = 1",
+                                "UPDATE no_such_table SET a = 1"] }),
+        )
+        .unwrap();
+    assert_eq!(found[0]["script"], 0);
+    assert_eq!(found[0]["start"], 10);
+    let rows = &found[0]["outcome"];
+    assert_eq!(rows["kind"], "rows");
+    assert_eq!(rows["targets"][0]["schema"], "public");
+    assert_eq!(rows["targets"][0]["table"], "orders");
+    assert_eq!(rows["targets"][0]["deletes"], true);
+    assert_eq!(rows["targets"][0]["rows"], 1.0);
+    assert_eq!(
+        rows["cascades"],
+        json!([{ "schema": "public", "table": "order_items" }])
+    );
+    assert_eq!(found[1]["script"], 1);
+    assert_eq!(found[1]["outcome"]["kind"], "unknown");
+    assert!(
+        found[1]["outcome"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("no_such_table")
     );
 }
 

@@ -103,6 +103,8 @@ pub async fn explain(
         ));
     }
 
+    let turn = session.tab_turn(tab_id);
+    let _turn = turn.lock().await;
     let client = session.tab_client(tab_id).await?;
     let options = if analyze {
         "ANALYZE, BUFFERS, FORMAT JSON"

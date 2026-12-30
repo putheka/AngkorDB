@@ -26,6 +26,7 @@ pub mod config;
 pub mod data_compare;
 pub mod definitions;
 pub mod diagram;
+pub mod estimate;
 pub mod explain;
 pub mod export;
 pub mod export_format;

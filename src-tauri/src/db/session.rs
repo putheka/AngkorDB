@@ -88,6 +88,9 @@ pub struct Session {
     transactions: std::sync::Mutex<HashMap<String, TxState>>,
     /// Tabs whose connection was replaced while a transaction was open, not yet reported.
     lost_transactions: std::sync::Mutex<HashSet<String>>,
+    /// Whose turn it is on each tab's connection: a run and an estimate must not mix their
+    /// statements, one is in a transaction of its own.
+    turns: std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// The SSH tunnel the connections go through, if the connection has one. Shared with the
     /// sessions made by `switch_database`; the tunnel closes when the last of them goes.
     tunnel: std::sync::Mutex<Option<Arc<SshTunnel>>>,
@@ -220,6 +223,7 @@ impl Session {
             notices: std::sync::Mutex::new(HashMap::new()),
             transactions: std::sync::Mutex::new(HashMap::new()),
             lost_transactions: std::sync::Mutex::new(HashSet::new()),
+            turns: std::sync::Mutex::new(HashMap::new()),
             tunnel: std::sync::Mutex::new(tunnel),
         })
     }
@@ -331,6 +335,17 @@ impl Session {
         Ok(client)
     }
 
+    /// The lock to hold while statements that belong together run on the tab's connection.
+    pub fn tab_turn(&self, tab_id: &str) -> Arc<Mutex<()>> {
+        Arc::clone(
+            self.turns
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .entry(tab_id.to_owned())
+                .or_default(),
+        )
+    }
+
     /// What the tab's connection has said since this was last called, oldest first.
     pub fn take_notices(&self, tab_id: &str) -> Vec<Notice> {
         let heard = self
@@ -388,6 +403,10 @@ impl Session {
             .unwrap_or_else(|e| e.into_inner())
             .remove(tab_id);
         self.lost_transactions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(tab_id);
+        self.turns
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(tab_id);

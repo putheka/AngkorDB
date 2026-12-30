@@ -40,6 +40,8 @@ const QUERY_CANCELED: &str = "57014";
 /// Run every statement of `sql` on the tab's connection. Only a failure to get a connection is
 /// an `Err`; a statement that fails is the last entry of the result.
 pub async fn run_script(session: &Session, tab_id: &str, sql: &str) -> AppResult<QueryRun> {
+    let turn = session.tab_turn(tab_id);
+    let _turn = turn.lock().await;
     let client = session.tab_client(tab_id).await?;
     let started = Instant::now();
 
@@ -107,6 +109,8 @@ async fn transaction_status(session: &Session, tab_id: &str, client: &Client) ->
 
 /// Where the tab's transaction stands, without running anything.
 pub async fn tab_transaction(session: &Session, tab_id: &str) -> AppResult<TransactionStatus> {
+    let turn = session.tab_turn(tab_id);
+    let _turn = turn.lock().await;
     let client = session.tab_client(tab_id).await?;
     Ok(transaction_status(session, tab_id, &client).await)
 }
@@ -119,6 +123,8 @@ pub async fn finish_transaction(
     tab_id: &str,
     commit: bool,
 ) -> AppResult<TransactionStatus> {
+    let turn = session.tab_turn(tab_id);
+    let _turn = turn.lock().await;
     let client = session.tab_client(tab_id).await?;
     let ended = client
         .batch_execute(if commit { "COMMIT" } else { "ROLLBACK" })

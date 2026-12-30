@@ -7,7 +7,9 @@
 import type {
   ExplainRun,
   QueryRun,
+  EstimateOutcome,
   StatementClass,
+  WriteEstimate,
   StatementOutcome,
   StatementResult,
   TextRange,
@@ -305,6 +307,36 @@ function classifyStatement(sql: string, span: Span): StatementClass {
     kind,
     command,
     unlocksWrites: /default_transaction_read_only|read\s+write/i.test(text),
+    missingWhere: ["UPDATE", "DELETE"].includes(command) && !/\bwhere\b/i.test(text),
+  };
+}
+
+/** The real one asks the planner; here a WHERE keeps a tenth of the rows. */
+function estimateStatement(text: string): EstimateOutcome {
+  const found = /\b(update|delete\s+from)\s+(?:only\s+)?(?:"?(\w+)"?\.)?"?(\w+)"?/i.exec(text);
+  const table = found?.[3];
+  if (!table || table === "no_such_table") {
+    return {
+      kind: "unknown",
+      reason: `The server can't plan it: relation "${table ?? "?"}" does not exist.`,
+    };
+  }
+  if (/pg_sleep/i.test(text)) {
+    return { kind: "unknown", reason: "The server took too long to say." };
+  }
+  const schema = found[2] ?? "public";
+  const deletes = /^delete/i.test(found[1] ?? "");
+  const cascades: Record<string, string[]> = {
+    users: ["order_items", "orders"],
+    orders: ["order_items"],
+  };
+  const total = 1300;
+  return {
+    kind: "rows",
+    targets: [
+      { schema, table, deletes, rows: /\bwhere\b/i.test(text) ? total / 10 : total, total },
+    ],
+    cascades: deletes ? (cascades[table] ?? []).map((name) => ({ schema, table: name })) : [],
   };
 }
 
@@ -469,6 +501,22 @@ export function createQueryHandlers(requireOpen: (id: string) => void): Record<s
     classify_sql: (args): StatementClass[] => {
       const sql = String(args["sql"]);
       return splitStatements(sql).map((span) => classifyStatement(sql, span));
+    },
+
+    estimate_writes: async (args): Promise<WriteEstimate[]> => {
+      requireOpen(String(args["connectionId"]));
+      const scripts = args["scripts"] as string[];
+      const slow = scripts.some((sql) => /pg_sleep/i.test(sql));
+      await sleep(slow ? 1000 : 150);
+      return scripts.flatMap((sql, script) =>
+        splitStatements(sql)
+          .filter((span) => ["UPDATE", "DELETE"].includes(classifyStatement(sql, span).command))
+          .map((span) => ({
+            script,
+            start: span.start,
+            outcome: estimateStatement(sql.slice(span.start, span.end)),
+          })),
+      );
     },
 
     // The real one shows the macOS Touch ID sheet; here the answer comes after a moment.

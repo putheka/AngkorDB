@@ -33,6 +33,8 @@ pub struct Classified {
     /// It can turn a read-only session into a writable one (`SET default_transaction_read_only
     /// = off`, `BEGIN READ WRITE`, `RESET ALL`, `DO` blocks that may run any of those).
     pub unlocks_writes: bool,
+    /// An `UPDATE` or `DELETE` in it has no `WHERE`: it can touch every row of its table.
+    pub missing_where: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -177,7 +179,59 @@ fn make(kind: Kind, command: &str) -> Classified {
         kind,
         command: command.to_uppercase(),
         unlocks_writes: false,
+        missing_where: false,
     }
+}
+
+/// Is there an `UPDATE` or `DELETE` (the statement itself, or one inside a `WITH`) without a
+/// `WHERE` of its own? A `WHERE` in a subquery doesn't count.
+fn missing_where(tokens: &[Token]) -> bool {
+    let with = tokens.iter().find_map(word) == Some("with");
+    let mut depth = 0usize;
+    for (at, token) in tokens.iter().enumerate() {
+        match token {
+            Token::Open => depth += 1,
+            Token::Close => depth = depth.saturating_sub(1),
+            Token::Word(command) if command == "update" || command == "delete" => {
+                // Where a statement can begin, so not `FOR UPDATE`, `DO UPDATE` or `THEN DELETE`.
+                let begins = match at.checked_sub(1).map(|before| &tokens[before]) {
+                    None | Some(Token::Open) => true,
+                    Some(Token::Close) => with && depth == 0,
+                    Some(_) => false,
+                };
+                if !begins {
+                    continue;
+                }
+                let words = words_of_level(&tokens[at + 1..]);
+                let is_statement = if command == "update" {
+                    words.contains(&"set")
+                } else {
+                    words.first() == Some(&"from")
+                };
+                if is_statement && !words.contains(&"where") {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// The words up to the bracket that closes this level, without what is inside deeper brackets.
+fn words_of_level(tokens: &[Token]) -> Vec<&str> {
+    let mut depth = 0usize;
+    let mut out = Vec::new();
+    for token in tokens {
+        match token {
+            Token::Open => depth += 1,
+            Token::Close if depth == 0 => break,
+            Token::Close => depth -= 1,
+            Token::Word(w) if depth == 0 => out.push(w.as_str()),
+            _ => {}
+        }
+    }
+    out
 }
 
 /// Words that start a statement; `EXPLAIN ANALYZE` runs what follows it.
@@ -260,6 +314,11 @@ fn classify_tokens(tokens: &[Token]) -> Classified {
         // `SELECT set_config('default_transaction_read_only', 'off', false)`
         _ => all_words.contains(&"set_config"),
     };
+    // A plain EXPLAIN runs nothing.
+    if classified.kind == Kind::Write {
+        // Already set for what an EXPLAIN ANALYZE runs.
+        classified.missing_where |= missing_where(tokens);
+    }
     classified
 }
 
@@ -411,6 +470,40 @@ mod tests {
         ];
         for sql in harmless {
             assert!(!classify(sql).unlocks_writes, "{sql}");
+        }
+    }
+
+    #[test]
+    fn an_update_or_delete_without_where_is_found() {
+        let everything = [
+            "DELETE FROM orders",
+            "delete from only orders -- where id = 1",
+            "UPDATE orders SET note = 'where'",
+            "UPDATE orders SET total = (SELECT sum(x) FROM items WHERE items.o = orders.id)",
+            "UPDATE orders SET (a, b) = (SELECT 1, 2)",
+            "DELETE FROM orders RETURNING id",
+            "WITH gone AS (DELETE FROM orders RETURNING *) SELECT * FROM gone WHERE id = 1",
+            "WITH old AS (SELECT 1 WHERE true) DELETE FROM orders",
+            "EXPLAIN ANALYZE DELETE FROM orders",
+        ];
+        for sql in everything {
+            assert!(classify(sql).missing_where, "{sql}");
+        }
+        let fine = [
+            "DELETE FROM orders WHERE id = 1",
+            "UPDATE orders SET a = 1 FROM users u WHERE u.id = user_id",
+            "WITH gone AS (DELETE FROM orders WHERE id = 1 RETURNING *) SELECT * FROM gone",
+            "WITH old AS (SELECT 1) DELETE FROM orders USING old WHERE id = 1",
+            "INSERT INTO t VALUES (1) ON CONFLICT (id) DO UPDATE SET a = 1",
+            "MERGE INTO t USING s ON true WHEN MATCHED THEN DELETE",
+            "SELECT * FROM t FOR UPDATE",
+            "WITH a AS (SELECT 1) SELECT count(*) FROM t FOR UPDATE",
+            "EXPLAIN DELETE FROM orders",
+            "TRUNCATE orders",
+            "SELECT 'DELETE FROM orders'",
+        ];
+        for sql in fine {
+            assert!(!classify(sql).missing_where, "{sql}");
         }
     }
 

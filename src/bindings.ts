@@ -371,6 +371,12 @@ export const commands = {
 	 */
 	classifySql: (sql: string, options?: InvokeOptions) => __TAURI_INVOKE<StatementClass[]>("classify_sql", { sql }, options),
 	/**
+	 *  About how many rows each `UPDATE` and `DELETE` of `scripts` would touch if they ran one after
+	 *  another on the tab's connection. Nothing is run. Answers within about a second, with "can't
+	 *  tell" for what it had no time for.
+	 */
+	estimateWrites: (connectionId: string, tabId: string, scripts: string[], options?: InvokeOptions) => __TAURI_INVOKE<WriteEstimate[]>("estimate_writes", { connectionId, tabId, scripts }, options),
+	/**
 	 *  Show the macOS Touch ID / password prompt with `reason` and wait. Succeeds only when the
 	 *  person passed it; cancelling fails with code `CANCELLED`.
 	 */
@@ -507,6 +513,12 @@ export type BackupRequest = {
 	compression: number | null,
 	/**  Leave out who owns what (`--no-owner`). */
 	noOwner: boolean,
+};
+
+/**  A table by name. */
+export type CascadeTable = {
+	schema: string,
+	table: string,
 };
 
 /**  The value in one cell of a row that was found. */
@@ -977,6 +989,12 @@ export type EnumPosition = {
 	before: boolean,
 	existing: string,
 };
+
+export type EstimateOutcome = { kind: "rows"; targets: WriteTarget[]; 
+/**  Tables that lose rows with the deleted ones (`ON DELETE CASCADE`), near or far. */
+cascades: CascadeTable[] } | 
+/**  It can't be known, and why: a sentence to show. */
+{ kind: "unknown"; reason: string };
 
 /**  What `EXPLAIN` gave back. */
 export type ExplainOutcome = 
@@ -1921,6 +1939,8 @@ export type StatementClass = {
 	command: string,
 	/**  It could make a read-only session writable again. */
 	unlocksWrites: boolean,
+	/**  An `UPDATE` or `DELETE` in it has no `WHERE`: it can touch every row of its table. */
+	missingWhere: boolean,
 };
 
 /**  What a statement does, for the safe modes (ANG-25). */
@@ -2247,4 +2267,25 @@ export type ValueSearchStatus = {
 	matches: TableMatch[],
 	problems: TableProblem[],
 	error: AppError | null,
+};
+
+/**  What one `UPDATE` or `DELETE` would touch. */
+export type WriteEstimate = {
+	/**  Which of the submitted scripts it is in. */
+	script: number,
+	/**  Where it starts in that script (UTF-16 units), as `classify_sql` reports it. */
+	start: number,
+	outcome: EstimateOutcome,
+};
+
+/**  The planner's guess for one table a statement changes. */
+export type WriteTarget = {
+	schema: string,
+	table: string,
+	/**  `true` for `DELETE`, `false` for `UPDATE`. */
+	deletes: boolean,
+	/**  About how many rows it touches. */
+	rows: number | null,
+	/**  About how many rows the table has, if the server has counted it before. */
+	total: number | null,
 };

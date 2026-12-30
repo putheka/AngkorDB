@@ -79,7 +79,16 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
         try {
           // Each cell as it will be sent, never joined into one text.
           const texts = cells.map((c) => c.text);
-          if (!(await approveChangingSql(texts, { safeMode, connectionName, approve }))) return;
+          if (
+            !(await approveChangingSql(texts, {
+              connectionId,
+              tabId: tab.id,
+              safeMode,
+              connectionName,
+              approve,
+            }))
+          )
+            return;
         } catch (error) {
           for (const cell of cells) {
             edit(tab.id, (n) =>

@@ -89,7 +89,16 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
 
       // Confirm and Touch ID modes ask first when something in the script changes data or schema.
       try {
-        if (!(await approveChangingSql(sql, { safeMode, connectionName, approve }))) return;
+        if (
+          !(await approveChangingSql(sql, {
+            connectionId,
+            tabId: tab.id,
+            safeMode,
+            connectionName,
+            approve,
+          }))
+        )
+          return;
       } catch (error) {
         update({ runError: errorMessage(error) });
         return;

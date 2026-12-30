@@ -5,12 +5,21 @@ import type { SafeMode } from "@/bindings";
 import { useConnections } from "@/features/connections/useConnections";
 import { commands, isAppError } from "@/lib/ipc";
 
+/** One thing that will happen, with what is known about it. */
+export interface ApprovalLine {
+  text: string;
+  /** Said in the warning color, at once. */
+  warning?: string;
+  /** Sentences that take a moment to find out. The question doesn't wait for them. */
+  details?: Promise<string[]>;
+}
+
 /** What the person is about to approve. */
 export interface ApprovalRequest {
   /** "Save changes to Production?" */
   title: string;
   /** What will happen, one line each. */
-  lines: string[];
+  lines: (string | ApprovalLine)[];
   /** For the Touch ID sheet, which finishes "AngkorDB is trying to …": "save changes to Production". */
   reason: string;
 }

@@ -9,6 +9,7 @@ pub mod connection_file;
 pub mod data_compare;
 pub mod definitions;
 pub mod diagram;
+pub mod estimate;
 pub mod explain;
 pub mod export;
 pub mod generator;

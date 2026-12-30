@@ -157,4 +157,6 @@ pub struct StatementClass {
     pub command: String,
     /// It could make a read-only session writable again.
     pub unlocks_writes: bool,
+    /// An `UPDATE` or `DELETE` in it has no `WHERE`: it can touch every row of its table.
+    pub missing_where: bool,
 }
