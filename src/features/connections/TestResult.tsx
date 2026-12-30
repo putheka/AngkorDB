@@ -32,7 +32,14 @@ const FIELDS: Record<TestField, { id: string; label: string }> = {
 };
 
 /** The stages of a test, ticked off up to the one that failed, and what to do about that one. */
-export function TestResult({ test }: { test: ConnectionTest }) {
+export function TestResult({
+  test,
+  onGoTo,
+}: {
+  test: ConnectionTest;
+  /** Show the field with this id and put the cursor in it. */
+  onGoTo: (id: string) => void;
+}) {
   return (
     <div className="flex flex-col gap-2">
       <ol aria-label="Steps of the test" className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
@@ -45,7 +52,7 @@ export function TestResult({ test }: { test: ConnectionTest }) {
           Connected · PostgreSQL {test.info.serverVersion} · {test.info.latencyMs} ms
         </p>
       )}
-      {test.failure && <Failure failure={test.failure} />}
+      {test.failure && <Failure failure={test.failure} onGoTo={onGoTo} />}
     </div>
   );
 }
@@ -67,7 +74,13 @@ function Step({ step: { stage, status, note } }: { step: TestStep }) {
   );
 }
 
-function Failure({ failure: { cause, advice, field, error } }: { failure: TestFailure }) {
+function Failure({
+  failure: { cause, advice, field, error },
+  onGoTo,
+}: {
+  failure: TestFailure;
+  onGoTo: (id: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const target = field && FIELDS[field];
   const message = [
@@ -83,12 +96,7 @@ function Failure({ failure: { cause, advice, field, error } }: { failure: TestFa
       </div>
       <div className="flex gap-2">
         {target && (
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            onClick={() => document.getElementById(target.id)?.focus()}
-          >
+          <Button type="button" size="xs" variant="outline" onClick={() => onGoTo(target.id)}>
             Go to {target.label}
           </Button>
         )}
