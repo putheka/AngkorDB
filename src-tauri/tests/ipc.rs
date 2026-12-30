@@ -235,6 +235,16 @@ fn parse_connection_url_fills_the_form_fields() {
 }
 
 #[test]
+fn the_display_settings_of_macos_are_told() {
+    let ipc = setup();
+    let options = ipc.call("display_options", json!({})).unwrap();
+    // What they are depends on the computer.
+    for key in ["reduceMotion", "reduceTransparency", "increaseContrast"] {
+        assert!(options[key].is_boolean(), "{key}");
+    }
+}
+
+#[test]
 fn local_servers_are_listed_by_port() {
     let ipc = setup();
     let found = ipc.call("find_local_servers", json!({})).unwrap();

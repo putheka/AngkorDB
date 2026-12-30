@@ -25,6 +25,8 @@ const EXTRA_PREFIX: &str = "window-";
 
 /// Event name for the page of a window: ⌘Q asks about its unsaved edits.
 pub const QUIT_REQUESTED: &str = "quit-requested";
+/// Event name for the pages of all windows: less motion, less see-through or more contrast.
+pub const DISPLAY_OPTIONS: &str = "display-options";
 /// Event name for the page of a window: its close button was pressed while it has unsaved edits.
 pub const CLOSE_REQUESTED: &str = "window-close-requested";
 

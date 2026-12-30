@@ -15,6 +15,32 @@ pub struct AppInfo {
     pub build: String,
 }
 
+/// What the person asks of every app in System Settings ▸ Accessibility ▸ Display.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayOptions {
+    pub reduce_motion: bool,
+    pub reduce_transparency: bool,
+    pub increase_contrast: bool,
+}
+
+impl From<angkordb_macos_window::DisplayOptions> for DisplayOptions {
+    fn from(o: angkordb_macos_window::DisplayOptions) -> Self {
+        Self {
+            reduce_motion: o.reduce_motion,
+            reduce_transparency: o.reduce_transparency,
+            increase_contrast: o.increase_contrast,
+        }
+    }
+}
+
+/// The three display settings as they are now. A change is sent as `display-options`.
+#[tauri::command]
+#[specta::specta]
+pub fn display_options() -> DisplayOptions {
+    angkordb_macos_window::display_options().into()
+}
+
 /// Smoke-test command: proves the React ⇄ Rust bridge works.
 ///
 /// Reads compile-time constants rather than an `AppHandle`, so the command is not tied to

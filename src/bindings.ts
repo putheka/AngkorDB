@@ -22,6 +22,8 @@ export const commands = {
 	 *  one Tauri runtime (tests call it through the mock runtime).
 	 */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**  The three display settings as they are now. A change is sent as `display-options`. */
+	displayOptions: (options?: InvokeOptions) => __TAURI_INVOKE<DisplayOptions>("display_options", undefined, options),
 	/**
 	 *  The page of a window says how many of its tabs have staged edits. While any window has some,
 	 *  quitting asks first, closing that window asks, and the window shows the macOS "edited" dot.
@@ -1002,6 +1004,13 @@ export type DifferenceKind =
 "onlyTarget" | 
 /**  The row is in both and a compared column differs. */
 "changed";
+
+/**  What the person asks of every app in System Settings ▸ Accessibility ▸ Display. */
+export type DisplayOptions = {
+	reduceMotion: boolean,
+	reduceTransparency: boolean,
+	increaseContrast: boolean,
+};
 
 export type DropColumn = {
 	column: string,

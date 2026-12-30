@@ -61,6 +61,7 @@ import {
 } from "@/features/diagram/layout";
 import { EDIT_ROW, TableCard, type TableNode } from "@/features/diagram/TableCard";
 import { useWriteApproval } from "@/features/safety/approval";
+import { motionMs } from "@/lib/displayOptions";
 import { blockingError, errorMessage } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { fileName, revealFile } from "@/lib/revealFile";
@@ -417,7 +418,7 @@ function Canvas({
         node.position.y + Math.min(height, 400) / 2,
         {
           zoom: Math.max(flow.getZoom(), 0.9),
-          duration: 300,
+          duration: motionMs(300),
         },
       );
     },

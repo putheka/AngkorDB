@@ -2,6 +2,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { resolveDark } from "@/features/appearance/prefs";
+import { displayOptions, startDisplayOptions } from "@/lib/displayOptions";
 import { inNativeApp } from "@/lib/native";
 import { useAppearance } from "@/stores/appearance";
 
@@ -21,7 +22,10 @@ export function startAppearance(): () => void {
     root.classList.toggle("dark", dark);
     root.dataset["editorTheme"] = prefs.editorTheme;
     // Without the native window behind it there is nothing to see through to.
-    root.classList.toggle("translucent-sidebar", prefs.translucentSidebar && inNativeApp());
+    root.classList.toggle(
+      "translucent-sidebar",
+      prefs.translucentSidebar && inNativeApp() && !displayOptions().reduceTransparency,
+    );
     root.dataset["density"] = prefs.density;
     if (inNativeApp()) {
       // `null` hands the window back to macOS.
@@ -49,7 +53,7 @@ export function startAppearance(): () => void {
     }
   };
 
-  apply();
+  startDisplayOptions(apply);
   applyZoom();
   media.addEventListener("change", apply);
   const stop = useAppearance.subscribe(() => {

@@ -107,31 +107,38 @@ function buildChipColors(): ChipColors {
 
 function subscribeToTheme(onChange: () => void) {
   const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class", "data-contrast"],
+  });
   return () => observer.disconnect();
 }
 
-const isDark = () => document.documentElement.classList.contains("dark");
+/** Which set of colors is on: light or dark, with or without more contrast. */
+const colorSet = () => {
+  const { classList, dataset } = document.documentElement;
+  return `${classList.contains("dark") ? "dark" : "light"} ${dataset["contrast"] ?? "normal"}`;
+};
 
 /** Grid theme that follows light/dark mode, the font and the density. */
 export function useGridTheme(): Partial<Theme> {
-  const dark = useSyncExternalStore(subscribeToTheme, isDark);
+  const colors = useSyncExternalStore(subscribeToTheme, colorSet);
   const density = useAppearance((s) => s.density);
   const gridFont = useAppearance((s) => s.gridFont);
   const gridFontSize = useAppearance((s) => s.gridFontSize);
   return useMemo(() => {
     // Not read, but the tokens `buildGridTheme` resolves change with them.
-    void dark;
+    void colors;
     return buildGridTheme({ density, gridFont, gridFontSize });
-  }, [dark, density, gridFont, gridFontSize]);
+  }, [colors, density, gridFont, gridFontSize]);
 }
 
-/** The colors of the status chips; they follow light/dark mode. */
+/** The colors of the status chips; they follow light/dark mode and contrast. */
 export function useChipColors(): ChipColors {
-  const dark = useSyncExternalStore(subscribeToTheme, isDark);
+  const colors = useSyncExternalStore(subscribeToTheme, colorSet);
   return useMemo(() => {
     // Not read, but the tokens `buildChipColors` resolves change with it.
-    void dark;
+    void colors;
     return buildChipColors();
-  }, [dark]);
+  }, [colors]);
 }

@@ -573,6 +573,13 @@ const handlers: Record<string, Handler> = {
     return null;
   },
 
+  // Set `window.mockDisplay` and focus the window to try them in a browser.
+  display_options: () => ({
+    reduceMotion: false,
+    reduceTransparency: false,
+    increaseContrast: false,
+    ...window.mockDisplay,
+  }),
   parse_connection_url: (args) => parseUrl(urlIn(String(args["url"]))),
   find_local_servers: () => [{ port: 5432, user: "angkor" }],
 

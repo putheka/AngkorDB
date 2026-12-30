@@ -49,6 +49,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::activity::cancel_backend,
             commands::activity::terminate_backend,
             commands::app::app_info,
+            commands::app::display_options,
             commands::app::set_unsaved_changes,
             commands::app::quit_app,
             commands::app::close_window,
@@ -193,6 +194,13 @@ pub fn run() {
         .menu(menu::build)
         .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
         .setup(|app| {
+            let handle = app.handle().clone();
+            angkordb_macos_window::on_display_options_change(move |options| {
+                let options = commands::app::DisplayOptions::from(options);
+                for label in handle.webview_windows().keys() {
+                    windows::emit_to(&handle, label, windows::DISPLAY_OPTIONS, options.clone());
+                }
+            });
             // Settings live in ~/Library/Application Support/com.angkordb.app/.
             let dir = app.path().app_data_dir()?;
             let connections = ConnectionManager::new(&dir, default_secret_store()?);
