@@ -5,7 +5,6 @@ import { AppMenu } from "@/components/layout/AppMenu";
 import { HistoryArrows } from "@/components/layout/HistoryArrows";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { AppearanceMenu } from "@/features/appearance/AppearanceMenu";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { cn } from "@/lib/utils";
 import { useLayoutStore } from "@/stores/layout";
@@ -15,7 +14,7 @@ import { useTabsStore } from "@/stores/tabs";
 
 /**
  * The window's own bar, in the overlay title bar: what is about the window, never about a tab.
- * The two panels, the search field, the look of the app and its menu.
+ * The two panels, the search field and the menu of the app.
  */
 export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }) {
   const connected = useSessionStore((s) => s.activeConnectionId !== null);
@@ -99,7 +98,6 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
             </TooltipContent>
           </Tooltip>
         )}
-        <AppearanceMenu />
         <AppMenu />
       </div>
     </header>

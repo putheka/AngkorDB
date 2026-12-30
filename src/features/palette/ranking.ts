@@ -25,6 +25,7 @@ export type Kind =
   | "query"
   | "notebook"
   | "command"
+  | "setting"
   | "database"
   | "schema"
   | "connection"
@@ -37,6 +38,7 @@ const ORDER: readonly Kind[] = [
   "query",
   "notebook",
   "command",
+  "setting",
   "database",
   "schema",
   "connection",

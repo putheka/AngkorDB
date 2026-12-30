@@ -3,7 +3,7 @@
  * between two commands that want the same keys. Pure; no alias imports (unit-tested in Node).
  */
 import { type CommandDef, type Scope } from "./commands.ts";
-import { normalizeChord, whyNotAllowed } from "./keys.ts";
+import { displayChord, normalizeChord, whyNotAllowed } from "./keys.ts";
 
 /** Per command, the chords the person chose in place of the defaults (empty: unbound). */
 export type Overrides = Record<string, string[]>;
@@ -12,6 +12,24 @@ export type Overrides = Record<string, string[]>;
 export function bindingsOf(def: CommandDef, overrides: Overrides): readonly string[] {
   if (def.fixed) return def.keys;
   return overrides[def.id] ?? def.keys;
+}
+
+/** The commands a person can change whose name or keys have `query` in them. */
+export function findCommands(
+  commands: readonly CommandDef[],
+  query: string,
+  overrides: Overrides,
+): CommandDef[] {
+  const needle = query.trim().toLowerCase();
+  return commands.filter(
+    (c) =>
+      !c.hidden &&
+      (needle === "" ||
+        c.title.toLowerCase().includes(needle) ||
+        bindingsOf(c, overrides).some((chord) =>
+          displayChord(chord).toLowerCase().includes(needle),
+        )),
+  );
 }
 
 /** Two commands can be wanted by the same key press only when their scopes overlap. */

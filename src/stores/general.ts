@@ -26,6 +26,7 @@ export const useGeneral = create<GeneralState>()(
         pageSize: s.pageSize,
         confirmOnQuit: s.confirmOnQuit,
         checkForUpdates: s.checkForUpdates,
+        findLocalServers: s.findLocalServers,
         nullDisplay: s.nullDisplay,
         dateFormat: s.dateFormat,
         timeZone: s.timeZone,

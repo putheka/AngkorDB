@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { bindingsOf } from "@/features/shortcuts/bindings";
+import { bindingsOf, findCommands } from "@/features/shortcuts/bindings";
 import { COMMANDS, GROUP_ORDER, type CommandDef } from "@/features/shortcuts/commands";
 import { chordIdOf, displayChord } from "@/features/shortcuts/keys";
 import { cn } from "@/lib/utils";
@@ -35,7 +35,12 @@ type Pending =
  * Every shortcut, searchable. A key can be added to a command, taken away, or put back to the
  * default; a key another command already uses is refused unless the person replaces it.
  */
-export function ShortcutsPanel() {
+export function ShortcutsPanel({
+  query: asked,
+}: {
+  /** What to show, when the search is somewhere else. Left out, the panel has its own. */
+  query?: string;
+}) {
   const overrides = useShortcuts((s) => s.overrides);
   const { assign, remove, reset, resetAll } = useShortcuts.getState();
   const [search, setSearch] = useState("");
@@ -71,24 +76,14 @@ export function ShortcutsPanel() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [recording]);
 
-  const query = search.trim().toLowerCase();
-  const groups = useMemo(
-    () =>
-      GROUP_ORDER.map((group) => ({
-        group,
-        commands: COMMANDS.filter(
-          (c) =>
-            c.group === group &&
-            !c.hidden &&
-            (!query ||
-              c.title.toLowerCase().includes(query) ||
-              bindingsOf(c, overrides).some((chord) =>
-                displayChord(chord).toLowerCase().includes(query),
-              )),
-        ),
-      })).filter((g) => g.commands.length > 0),
-    [query, overrides],
-  );
+  const query = (asked ?? search).trim().toLowerCase();
+  const groups = useMemo(() => {
+    const found = findCommands(COMMANDS, query, overrides);
+    return GROUP_ORDER.map((group) => ({
+      group,
+      commands: found.filter((c) => c.group === group),
+    })).filter((g) => g.commands.length > 0);
+  }, [query, overrides]);
   const changed = Object.keys(overrides).length > 0;
 
   const row = (def: CommandDef) => {
@@ -184,13 +179,15 @@ export function ShortcutsPanel() {
 
   return (
     <div className="flex flex-col gap-3">
-      <Input
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search commands or keys"
-        aria-label="Search shortcuts"
-        autoComplete="off"
-      />
+      {asked === undefined && (
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search commands or keys"
+          aria-label="Search shortcuts"
+          autoComplete="off"
+        />
+      )}
       {message && (
         <p role="alert" className="text-xs text-destructive">
           {message}
@@ -226,11 +223,13 @@ export function ShortcutsPanel() {
           </section>
         )}
       </div>
-      <div className="flex justify-end">
-        <Button type="button" variant="ghost" disabled={!changed} onClick={resetAll}>
-          Reset all to default
-        </Button>
-      </div>
+      {!(asked && query) && (
+        <div className="flex justify-end">
+          <Button type="button" variant="ghost" disabled={!changed} onClick={resetAll}>
+            Reset all to default
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

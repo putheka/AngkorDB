@@ -9,6 +9,7 @@ import {
   NetworkIcon,
   PanelBottomIcon,
   PanelRightIcon,
+  Settings2Icon,
   PlayIcon,
   PlusIcon,
   RefreshCwIcon,
@@ -45,8 +46,8 @@ import {
   transactionHint,
   transactionLabel,
 } from "@/features/query/transaction";
-import { EditorSettingsSubmenu } from "@/features/query/EditorSettingsMenu";
 import { useQueryView } from "@/features/query/queryViews";
+import { openSetting } from "@/features/settings/openSetting";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { runCommand, useIsAvailable } from "@/features/shortcuts/registry";
 import { TableModeSwitch } from "@/features/structure/TableModeSwitch";
@@ -361,7 +362,10 @@ function QueryActions({ tab }: { tab: QueryTab }) {
             {horizontal ? "Results below the editor" : "Results beside the editor"}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <EditorSettingsSubmenu />
+          <DropdownMenuItem onSelect={() => openSetting("editor")}>
+            <Settings2Icon />
+            Editor settings…
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </>

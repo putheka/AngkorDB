@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { KeyboardIcon, MoreHorizontalIcon, RefreshCwIcon } from "lucide-react";
+import { KeyboardIcon, MoreHorizontalIcon, RefreshCwIcon, Settings2Icon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +40,13 @@ export function AppMenu() {
         <TooltipContent>More</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuItem onSelect={() => void commands.openSettings()}>
+          <Settings2Icon />
+          Settings…
+          <DropdownMenuShortcut>
+            <Shortcut id="app.settings" />
+          </DropdownMenuShortcut>
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => useShortcuts.getState().openDialog()}>
           <KeyboardIcon />
           Keyboard shortcuts

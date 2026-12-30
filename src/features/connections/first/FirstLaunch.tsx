@@ -162,14 +162,17 @@ function Way({ onClick, children }: { onClick: () => void; children: ReactNode }
 
 /** The servers of this Mac, when there are any. */
 function LocalServers({ onPick }: { onPick: (found: ParsedConnectionUrl) => void }) {
+  const look = useGeneral((s) => s.findLocalServers);
   const servers = useQuery({
     queryKey: ["localServers"],
     queryFn: () => commands.findLocalServers(),
+    enabled: look,
     staleTime: 0,
     // A server started a moment ago is found when the person comes back to the app.
     refetchOnWindowFocus: true,
     retry: false,
   });
+  if (!look) return null;
   return servers.data?.map(({ port, user }) => (
     <Way
       key={port}

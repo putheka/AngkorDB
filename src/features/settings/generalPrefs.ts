@@ -50,6 +50,8 @@ export interface GeneralPrefs {
   confirmOnQuit: boolean;
   /** Look for a new version when the app starts (used by the updater, ANG-59). */
   checkForUpdates: boolean;
+  /** Offer the PostgreSQL servers that run on this Mac on the start screen (ANG-170). */
+  findLocalServers: boolean;
   nullDisplay: NullDisplay;
   dateFormat: DateFormat;
   timeZone: TimeZoneDisplay;
@@ -63,6 +65,7 @@ export const DEFAULT_GENERAL: GeneralPrefs = {
   pageSize: 500,
   confirmOnQuit: false,
   checkForUpdates: true,
+  findLocalServers: true,
   nullDisplay: "—",
   dateFormat: "database",
   timeZone: "database",
@@ -100,6 +103,9 @@ export function sanitizeGeneral(value: unknown): GeneralPrefs {
   if (typeof saved["confirmOnQuit"] === "boolean") prefs.confirmOnQuit = saved["confirmOnQuit"];
   if (typeof saved["checkForUpdates"] === "boolean") {
     prefs.checkForUpdates = saved["checkForUpdates"];
+  }
+  if (typeof saved["findLocalServers"] === "boolean") {
+    prefs.findLocalServers = saved["findLocalServers"];
   }
   if (typeof saved["rawValues"] === "boolean") prefs.rawValues = saved["rawValues"];
   if (has(NULL_DISPLAYS, saved["nullDisplay"]))

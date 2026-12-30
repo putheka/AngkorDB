@@ -182,6 +182,7 @@ const KIND_LABEL: Record<Exclude<Kind, "object" | "column">, string> = {
   query: "saved query",
   notebook: "notebook",
   command: "command",
+  setting: "setting",
   database: "database",
   schema: "schema",
   connection: "connection",
@@ -218,7 +219,10 @@ function EverythingResults({
   const recents = useRecents((s) => s.byConnection[connectionId]) ?? NO_RECENTS;
   const manySchemas = useMemo(() => new Set(objects.map((o) => o.schema)).size > 1, [objects]);
   const everything = useEntries(connectionId);
-  const entries = only ? everything.filter((e) => e.kind === only) : everything;
+  // Settings are among the commands, once something is typed: there are many.
+  const wanted = (kind: Kind) =>
+    kind === only || (only === "command" && kind === "setting" && query.trim() !== "");
+  const entries = only ? everything.filter((e) => wanted(e.kind)) : everything;
   const found = useMemo(
     () => (only ? [] : matchObjects(objects, query).map(asEntry)),
     [only, objects, query],

@@ -3,6 +3,7 @@ import {
   FolderIcon,
   NotebookTextIcon,
   PlugIcon,
+  Settings2Icon,
   SquareTerminalIcon,
   ZapIcon,
   type LucideIcon,
@@ -17,6 +18,8 @@ import type { Rankable } from "@/features/palette/ranking";
 import { openSavedQuery } from "@/features/query/history/openSavedQuery";
 import { useSavedQueries } from "@/features/query/history/useHistory";
 import { openSearch } from "@/features/search/searchTabs";
+import { sectionLabel, SETTINGS } from "@/features/settings/catalog";
+import { openSetting } from "@/features/settings/openSetting";
 import { COMMANDS } from "@/features/shortcuts/commands";
 import { shortcutLabel } from "@/features/shortcuts/labels";
 import { isAvailable, runCommand } from "@/features/shortcuts/registry";
@@ -167,6 +170,14 @@ export function useEntries(connectionId: string): Entry[] {
     ).map((c): Entry => ({
       ...command(`command:${c.id}`, c.title, () => void runCommand(c.id)),
       shortcut: shortcutLabel(c.id, overrides),
+    })),
+    ...SETTINGS.map((s): Entry => ({
+      id: `setting:${s.id}`,
+      kind: "setting",
+      icon: Settings2Icon,
+      label: s.label,
+      hint: sectionLabel(s.section),
+      run: () => openSetting(s.id),
     })),
     ...schemas.map((s): Entry => ({
       id: `schema:${s.name}`,
