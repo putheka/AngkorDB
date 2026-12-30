@@ -52,6 +52,8 @@ export interface GeneralPrefs {
   checkForUpdates: boolean;
   /** Offer the PostgreSQL servers that run on this Mac on the start screen (ANG-170). */
   findLocalServers: boolean;
+  /** Holding ⌘ on its own shows the keys of what can be done (ANG-225). */
+  shortcutHints: boolean;
   nullDisplay: NullDisplay;
   dateFormat: DateFormat;
   timeZone: TimeZoneDisplay;
@@ -66,6 +68,7 @@ export const DEFAULT_GENERAL: GeneralPrefs = {
   confirmOnQuit: false,
   checkForUpdates: true,
   findLocalServers: true,
+  shortcutHints: true,
   nullDisplay: "—",
   dateFormat: "database",
   timeZone: "database",
@@ -103,6 +106,9 @@ export function sanitizeGeneral(value: unknown): GeneralPrefs {
   if (typeof saved["confirmOnQuit"] === "boolean") prefs.confirmOnQuit = saved["confirmOnQuit"];
   if (typeof saved["checkForUpdates"] === "boolean") {
     prefs.checkForUpdates = saved["checkForUpdates"];
+  }
+  if (typeof saved["shortcutHints"] === "boolean") {
+    prefs.shortcutHints = saved["shortcutHints"];
   }
   if (typeof saved["findLocalServers"] === "boolean") {
     prefs.findLocalServers = saved["findLocalServers"];

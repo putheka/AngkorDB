@@ -154,6 +154,7 @@ export function TabBar() {
             variant="ghost"
             size="icon-sm"
             aria-label="New query tab"
+            data-shortcut="tabs.new"
             onClick={() => useTabsStore.getState().newQuery()}
           >
             <PlusIcon />
@@ -202,6 +203,10 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
         <div
           role="tab"
           data-tab-id={tab.id}
+          // The keys count to eight; the ninth is the last tab.
+          data-shortcut={
+            index < 8 ? `tabs.goto.${index + 1}` : index === count - 1 ? "tabs.goto.9" : undefined
+          }
           aria-selected={active}
           tabIndex={active ? 0 : -1}
           title={

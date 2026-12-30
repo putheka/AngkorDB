@@ -63,6 +63,14 @@ export function useIsAvailable(id: string): boolean {
   return useSyncExternalStore(onAvailabilityChange, () => isAvailable(id));
 }
 
+const runListeners = new Set<() => void>();
+
+/** Hear about commands that were run without a key press: from the menu bar, a button, ⌘K. */
+export function onCommandRun(listener: () => void): () => void {
+  runListeners.add(listener);
+  return () => void runListeners.delete(listener);
+}
+
 /** Run the first of these commands that is open and takes it; `false` when none does. */
 export function runFirst(ids: readonly string[]): boolean {
   return ids.some((id) => runCommand(id));
@@ -70,6 +78,7 @@ export function runFirst(ids: readonly string[]): boolean {
 
 /** Run a command without a key press (the command palette). `false` when it isn't available. */
 export function runCommand(id: string): boolean {
+  runListeners.forEach((listener) => listener());
   for (const entry of [...entries].filter((e) => e.id === id).sort(byTurn)) {
     if (entry.run(null) !== false) return true;
   }

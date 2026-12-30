@@ -35,6 +35,7 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
               <Button
                 variant="ghost"
                 size="icon-sm"
+                data-shortcut="app.sidebar"
                 aria-label={explorer === "shown" ? "Hide explorer" : "Show explorer"}
                 aria-pressed={explorer === "shown"}
                 onClick={() => useLayoutStore.getState().toggleSidebar()}
@@ -61,6 +62,7 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
             type="button"
             // The search opens on top of this field (PaletteFrame).
             data-search-field
+            data-shortcut="app.commands"
             onClick={() => usePaletteStore.getState().open("all")}
             className="flex h-7 w-full items-center gap-2 rounded-lg border bg-background px-2.5 text-left text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
           >
@@ -83,6 +85,7 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Details"
+                data-shortcut="table.detail"
                 aria-pressed={detailOpen}
                 onClick={() => useLayoutStore.getState().toggleDetail()}
                 className={cn(

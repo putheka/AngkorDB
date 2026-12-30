@@ -27,6 +27,7 @@ export const useGeneral = create<GeneralState>()(
         confirmOnQuit: s.confirmOnQuit,
         checkForUpdates: s.checkForUpdates,
         findLocalServers: s.findLocalServers,
+        shortcutHints: s.shortcutHints,
         nullDisplay: s.nullDisplay,
         dateFormat: s.dateFormat,
         timeZone: s.timeZone,

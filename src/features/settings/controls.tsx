@@ -354,6 +354,7 @@ const CONTROLS: Record<SettingId, ComponentType> = {
   "general.confirmOnQuit": toggle(GENERAL, "confirmOnQuit"),
   "general.checkForUpdates": toggle(GENERAL, "checkForUpdates"),
   "general.findLocalServers": toggle(GENERAL, "findLocalServers"),
+  "general.shortcutHints": toggle(GENERAL, "shortcutHints"),
   "general.pageSize": choice(
     GENERAL,
     "pageSize",

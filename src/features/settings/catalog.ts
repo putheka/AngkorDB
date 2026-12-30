@@ -55,6 +55,13 @@ export const SETTINGS = [
     words: "local localhost docker homebrew postgres port 5432 find discover",
   },
   {
+    id: "general.shortcutHints",
+    section: "general",
+    label: "Hold ⌘ to see shortcuts",
+    hint: "Held on its own for a moment, it shows the keys of what works on this screen.",
+    words: "keyboard keys command labels hints help",
+  },
+  {
     id: "pgTools",
     section: "general",
     label: "pg_dump and pg_restore",

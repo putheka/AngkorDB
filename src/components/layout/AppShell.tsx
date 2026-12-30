@@ -22,6 +22,7 @@ import { useFocusAreas } from "@/features/focus/useFocusAreas";
 import { useNativeMenu } from "@/features/shortcuts/nativeMenu";
 import { FileDropZone } from "@/features/import/FileDropZone";
 import { useDockOpen } from "@/features/workspace/useDockOpen";
+import { ShortcutHints } from "@/features/shortcuts/ShortcutHints";
 import { runFirst, useShortcut, useShortcutDispatcher } from "@/features/shortcuts/registry";
 import { stepZoom } from "@/features/appearance/prefs";
 import { useWorkspacePersistence } from "@/features/workspace/useWorkspacePersistence";
@@ -231,6 +232,7 @@ export function AppShell() {
       <QuitConfirmDialog />
       <UpdateBanner />
       <Toasts />
+      <ShortcutHints />
       <FileDropZone />
     </div>
   );

@@ -746,7 +746,13 @@ function HeaderButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={label}
+          data-shortcut={shortcut}
+          onClick={onClick}
+        >
           <Icon className={spinning ? "animate-spin" : undefined} />
         </Button>
       </TooltipTrigger>

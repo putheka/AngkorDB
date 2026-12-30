@@ -98,6 +98,7 @@ function Action({
           variant={variant ?? (pressed ? "secondary" : "ghost")}
           size="sm"
           aria-label={label}
+          data-shortcut={shortcut}
           className={className}
           {...(pressed === undefined ? {} : { "aria-pressed": pressed })}
           disabled={disabled}
