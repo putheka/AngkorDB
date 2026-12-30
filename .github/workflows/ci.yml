@@ -133,7 +133,16 @@ jobs:
           psql "postgres://angkor:angkor@localhost:54329/angkordb_dev"
           -v ON_ERROR_STOP=1 -q -f dev/seed.sql
 
-      - run: npm run rust:check
+      # What failed goes on the run's page too: the log itself needs a sign-in to be read.
+      - name: npm run rust:check
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run rust:check 2>&1 | tee rust-check.log && exit 0
+          sed 's/\x1b\[[0-9;]*m//g' rust-check.log \
+            | grep -A 8 -E "^error|panicked at" | grep -v "^--$" | head -40 \
+            | awk '{ printf "%s%%0A", $0 }' | sed 's/^/::error title=Rust check::/'
+          exit 1
 
   # Full macOS app build. Manual only: macOS minutes cost 10x on private repos.
   # Run it from the Actions tab ("Run workflow"); tagged releases come with ANG-58.
