@@ -33,7 +33,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { readOnlyBecause } from "@/features/grid/editing/readOnly";
+import { useWriteApproval } from "@/features/safety/approval";
+import { useSessionStore } from "@/stores/session";
 import { appliedCount } from "@/features/grid/filters";
+import { useTableColumns } from "@/features/grid/useTableData";
 import { useTableView } from "@/features/grid/tableViews";
 import {
   canCommit,
@@ -118,12 +122,17 @@ function Action({
  * What can be done with the table in front: switch to its structure, filter, add a row, reload,
  * show the row details. Each button runs the command the keyboard shortcut runs, so the table's
  * own screen stays the one place that does the work; a command whose screen isn't open (the
- * rows while looking at the structure) greys its button.
+ * rows while looking at the structure) greys its button. One that can never work here is left out.
  */
 function TableActions({ tab }: { tab: TableTab }) {
   const { view, update } = useTableView(tab.id);
   const canFilter = useIsAvailable("table.filter");
   const canAddRow = useIsAvailable("table.addRow");
+  const connectionId = useSessionStore((s) => s.activeConnectionId) ?? "";
+  const { mode: safeMode } = useWriteApproval(connectionId);
+  // Asked for by the table itself; this only looks at the answer.
+  const { data: described } = useTableColumns(connectionId, tab);
+  const readOnly = readOnlyBecause(safeMode, tab.objectKind, described?.identity) !== null;
   const canReload = view.mode === "data";
   const fetching = useIsFetching({ queryKey: ["data"] }) > 0;
   const filters = appliedCount(view.filter);
@@ -146,15 +155,17 @@ function TableActions({ tab }: { tab: TableTab }) {
         <Label short>Filter</Label>
         {filters > 0 && ` (${filters})`}
       </Action>
-      <Action
-        label="Add a row"
-        shortcut="table.addRow"
-        disabled={!canAddRow}
-        onClick={() => runCommand("table.addRow")}
-      >
-        <PlusIcon />
-        <Label short>Row</Label>
-      </Action>
+      {!readOnly && (
+        <Action
+          label="Add a row"
+          shortcut="table.addRow"
+          disabled={!canAddRow}
+          onClick={() => runCommand("table.addRow")}
+        >
+          <PlusIcon />
+          <Label short>Row</Label>
+        </Action>
+      )}
       <Action
         label="Reload rows"
         shortcut="app.reload"

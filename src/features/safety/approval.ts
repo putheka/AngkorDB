@@ -81,5 +81,5 @@ export function useWriteApproval(connectionId: string) {
   const connection = connections.find((c) => c.id === connectionId);
   const mode = connection?.safeMode ?? "off";
   const approve = useCallback((request: ApprovalRequest) => approveWrite(mode, request), [mode]);
-  return { mode, name: connection?.name ?? "this database", approve };
+  return { mode, connection, name: connection?.name ?? "this database", approve };
 }

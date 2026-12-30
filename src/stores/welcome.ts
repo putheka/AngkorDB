@@ -8,11 +8,13 @@ interface WelcomeState {
   dialog: "new" | ConnectionConfig | null;
   /** What a new connection starts with. It may hold a password, so it goes when the dialog does. */
   start: ParsedConnectionUrl | null;
+  /** Open the form at the safe mode. */
+  atSafeMode: boolean;
   deleting: ConnectionConfig | null;
   /** Why the last duplicate or delete failed. */
   problem: string | null;
   requestNewConnection: (start?: ParsedConnectionUrl) => void;
-  edit: (connection: ConnectionConfig) => void;
+  edit: (connection: ConnectionConfig, atSafeMode?: boolean) => void;
   askDelete: (connection: ConnectionConfig) => void;
   setProblem: (problem: string | null) => void;
   done: () => void;
@@ -21,11 +23,12 @@ interface WelcomeState {
 export const useWelcome = create<WelcomeState>()((set) => ({
   dialog: null,
   start: null,
+  atSafeMode: false,
   deleting: null,
   problem: null,
   requestNewConnection: (start) => set({ dialog: "new", start: start ?? null }),
-  edit: (dialog) => set({ dialog }),
+  edit: (dialog, atSafeMode = false) => set({ dialog, atSafeMode }),
   askDelete: (deleting) => set({ deleting }),
   setProblem: (problem) => set({ problem }),
-  done: () => set({ dialog: null, start: null, deleting: null }),
+  done: () => set({ dialog: null, start: null, atSafeMode: false, deleting: null }),
 }));

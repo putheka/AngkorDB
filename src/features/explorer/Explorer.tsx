@@ -358,43 +358,57 @@ export function Explorer() {
     e.preventDefault();
   };
 
+  // The explorer is about the connection in front; what it can't do is not offered.
+  const writable = connections.find((c) => c.id === activeId)?.safeMode !== "read-only";
   const databaseMenu = (
     <>
       <ContextMenuItem onSelect={switchDatabase}>Switch database…</ContextMenuItem>
       <ContextMenuItem onSelect={() => useBackupDialog.getState().show("backup")}>
         Back up or restore…
       </ContextMenuItem>
-      <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => setDialog({ kind: "database", mode: "create" })}>
-        New database…
-      </ContextMenuItem>
-      <ContextMenuItem
-        variant="destructive"
-        onSelect={() => setDialog({ kind: "database", mode: "drop" })}
-      >
-        Drop a database…
-      </ContextMenuItem>
+      {writable && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => setDialog({ kind: "database", mode: "create" })}>
+            New database…
+          </ContextMenuItem>
+          <ContextMenuItem
+            variant="destructive"
+            onSelect={() => setDialog({ kind: "database", mode: "drop" })}
+          >
+            Drop a database…
+          </ContextMenuItem>
+        </>
+      )}
     </>
   );
   const schemaMenu = (name: string) => (
     <>
-      <ContextMenuItem onSelect={() => setDialog({ kind: "newTable", schema: name })}>
-        New table…
-      </ContextMenuItem>
+      {writable && (
+        <ContextMenuItem onSelect={() => setDialog({ kind: "newTable", schema: name })}>
+          New table…
+        </ContextMenuItem>
+      )}
       <ContextMenuItem onSelect={() => useTabsStore.getState().openDiagram(name)}>
         Show diagram
       </ContextMenuItem>
       <ContextMenuItem onSelect={() => openSearch(name)}>Search everywhere…</ContextMenuItem>
-      <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => setDialog({ kind: "schema", mode: "rename", schema: name })}>
-        Rename…
-      </ContextMenuItem>
-      <ContextMenuItem
-        variant="destructive"
-        onSelect={() => setDialog({ kind: "schema", mode: "drop", schema: name })}
-      >
-        Drop…
-      </ContextMenuItem>
+      {writable && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            onSelect={() => setDialog({ kind: "schema", mode: "rename", schema: name })}
+          >
+            Rename…
+          </ContextMenuItem>
+          <ContextMenuItem
+            variant="destructive"
+            onSelect={() => setDialog({ kind: "schema", mode: "drop", schema: name })}
+          >
+            Drop…
+          </ContextMenuItem>
+        </>
+      )}
     </>
   );
 
@@ -509,6 +523,7 @@ export function Explorer() {
           <ObjectRow
             row={row}
             isActive={isFrontTab(row)}
+            writable={writable}
             isCursor={cursor}
             onPin={() => {
               setCursorKey(row.key);

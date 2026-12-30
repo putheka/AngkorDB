@@ -1,7 +1,7 @@
 import { BusyLabel } from "@/components/BusyLabel";
 import { useMutation } from "@tanstack/react-query";
 import { Loader2Icon } from "lucide-react";
-import { useRef, useState, type ClipboardEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from "react";
 
 import type { ConnectionConfig, ParsedConnectionUrl } from "@/bindings";
 import { Button } from "@/components/ui/button";
@@ -50,27 +50,41 @@ interface ConnectionDialogProps {
   start?: ParsedConnectionUrl | null;
   /** Group names already in use, offered as suggestions. */
   groups: string[];
+  /** Open with the safe mode in view and the focus on it. */
+  atSafeMode: boolean;
   onClose: () => void;
 }
 
 /** Mount this only while it should be visible: the form state resets each time it opens. */
-export function ConnectionDialog({ connection, start, groups, onClose }: ConnectionDialogProps) {
+export function ConnectionDialog(props: ConnectionDialogProps) {
   return (
-    <Sheet onClose={onClose}>
-      <ConnectionFormBody connection={connection} start={start} groups={groups} onClose={onClose} />
+    <Sheet onClose={props.onClose}>
+      <ConnectionFormBody {...props} />
     </Sheet>
   );
 }
 
-function ConnectionFormBody({ connection, start, groups, onClose }: ConnectionDialogProps) {
+function ConnectionFormBody({
+  connection,
+  start,
+  groups,
+  atSafeMode,
+  onClose,
+}: ConnectionDialogProps) {
   const [form, setForm] = useState<ConnectionForm>(() => {
     if (connection) return formFromConnection(connection);
     const blank = { ...emptyForm, safeMode: useGeneral.getState().defaultSafeMode };
     return start ? applyParsedUrl(blank, start) : blank;
   });
-  const [open, setOpen] = useState<Part[]>(() => openAtFirst(form));
+  const [open, setOpen] = useState<Part[]>(() => [
+    ...openAtFirst(form),
+    ...(atSafeMode ? (["limits"] as const) : []),
+  ]);
   const usualSafeMode = useGeneral((g) => g.defaultSafeMode);
   const element = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (atSafeMode) element.current?.querySelector<HTMLElement>("#conn-safe")?.focus();
+  }, [atSafeMode]);
   const [showErrors, setShowErrors] = useState(false);
   const [urlError, setUrlError] = useState<string | null>(null);
 

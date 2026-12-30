@@ -49,7 +49,8 @@ function Sheet({
   children: React.ReactNode;
 }) {
   const body = React.useRef<HTMLDivElement>(null);
-  const opener = React.useRef<HTMLElement | null>(null);
+  /** Before the first field takes the focus. */
+  const [opener] = React.useState(() => document.activeElement);
   /** What the fields held before they were typed in. */
   const before = React.useRef(new Map<Field, string>());
   const [asking, setAsking] = React.useState(false);
@@ -97,16 +98,11 @@ function Sheet({
             "fixed top-11 right-2 bottom-8 z-50 flex w-[calc(100%-1rem)] flex-col overflow-hidden rounded-xl border bg-popover text-sm text-popover-foreground shadow-2xl duration-200 ease-out outline-none data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-right-8",
             wide ? "max-w-[45rem]" : "max-w-[30rem]",
           )}
-          onOpenAutoFocus={(e) => {
-            const from = document.activeElement;
-            const inside = e.currentTarget instanceof Node && e.currentTarget.contains(from);
-            if (from instanceof HTMLElement && !inside) opener.current = from;
-          }}
           onCloseAutoFocus={(e) => {
-            const back = opener.current;
-            if (!back?.isConnected || back === document.body) return;
+            if (!(opener instanceof HTMLElement)) return;
+            if (!opener.isConnected || opener === document.body) return;
             e.preventDefault();
-            back.focus();
+            opener.focus();
           }}
         >
           <div

@@ -191,6 +191,8 @@ export interface DataGridProps {
   editing?: GridEditing;
   /** Space: show or hide the row detail panel. */
   onToggleDetail?: () => void;
+  /** Something was typed in a cell that can't be changed: say why. */
+  onRefuse?: () => void;
   /** The row of the selected cell, as a grid row (new rows come first), or `null`. */
   onActiveRowChange?: (row: number | null) => void;
   /** Select the first row once there is one, then say so. */
@@ -258,6 +260,7 @@ export function DataGrid({
   onFindEverywhere,
   editing,
   onToggleDetail,
+  onRefuse,
   onActiveRowChange,
   focusFirstRow,
   focusColumn,
@@ -732,7 +735,14 @@ export function DataGrid({
       onToggleDetail();
       return;
     }
-    if (!editing) return;
+    if (!editing) {
+      const erase = e.key === "Delete" || e.key === "Backspace";
+      if (onRefuse && !command && !e.altKey && (erase || (e.key.length === 1 && e.key !== " "))) {
+        e.preventDefault();
+        onRefuse();
+      }
+      return;
+    }
     // Delete marks the selected rows for deletion (again: takes the mark off); ⌘D duplicates them.
     if (!command && !e.altKey && !e.shiftKey && (e.key === "Delete" || e.key === "Backspace")) {
       const targets = selectedRows().flatMap((g) => targetAt(g) ?? []);

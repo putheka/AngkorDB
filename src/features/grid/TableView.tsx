@@ -5,6 +5,7 @@ import type { RowCount } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { findEverywhere } from "@/features/search/searchTabs";
 import type { ColumnLayout } from "@/features/grid/columns";
+import { readOnlyBecause } from "@/features/grid/editing/readOnly";
 import { DataGrid, type GridEditing, type RowTarget } from "@/features/grid/DataGrid";
 import { RowDetailPanel, type DetailRow } from "@/features/grid/detail/RowDetailPanel";
 import {
@@ -49,6 +50,8 @@ import { GridFooter } from "@/features/grid/GridFooter";
 import { layoutKey, useColumnLayouts } from "@/features/grid/columnLayouts";
 import { useRowFocus } from "@/features/grid/rowFocus";
 import { useTableView } from "@/features/grid/tableViews";
+import { notify } from "@/lib/notify";
+import { useWelcome } from "@/stores/welcome";
 import { useRowCount, useTableColumns, useTableRows } from "@/features/grid/useTableData";
 import { blockingError, errorDetails, errorMessage } from "@/lib/errors";
 import { useShortcut } from "@/features/shortcuts/registry";
@@ -116,13 +119,24 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   // Staged edits (ANG-22). A table can be edited when its rows can be told apart and the
   // connection allows writes; otherwise the reason is shown instead.
   const changes = useTabChanges(tab.id);
-  const { mode: safeMode, name: connectionName, approve } = useWriteApproval(connectionId);
-  const readOnlyReason =
-    safeMode === "read-only"
-      ? "This connection is read-only (safe mode)."
-      : page?.identity.kind === "readOnly"
-        ? page.identity.reason
-        : null;
+  const {
+    mode: safeMode,
+    name: connectionName,
+    connection,
+    approve,
+  } = useWriteApproval(connectionId);
+  const readOnly = useMemo(
+    () => readOnlyBecause(safeMode, tab.objectKind, page?.identity),
+    [safeMode, tab.objectKind, page?.identity],
+  );
+  const leaveReadOnly = () => {
+    if (readOnly?.wayOut.to === "safeMode") {
+      if (connection) useWelcome.getState().edit(connection, true);
+    } else if (readOnly) {
+      const section = readOnly.wayOut.to === "definition" ? "ddl" : "columns";
+      update({ mode: "structure", section });
+    }
+  };
   const refs = useMemo(() => (page ? page.rows.map((_, i) => rowRefOf(page, i)) : []), [page]);
   const overrides = useMemo(
     () => (page ? overridesFor(page, refs, changes) : new Map()),
@@ -149,7 +163,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
     [page, overrides],
   );
   const editing = useMemo<GridEditing | undefined>(() => {
-    if (!page || !described.data || readOnlyReason || writing) return undefined;
+    if (!page || !described.data || readOnly || writing) return undefined;
     const change = useChangesStore.getState().change;
     const columns = described.data.columns;
     return {
@@ -206,7 +220,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   }, [
     page,
     described.data,
-    readOnlyReason,
+    readOnly,
     writing,
     connectionId,
     overrides,
@@ -484,6 +498,17 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               onFindEverywhere={(value) => findEverywhere(tab.schema, value)}
               {...(editing ? { editing } : {})}
               onToggleDetail={toggleDetail}
+              {...(readOnly
+                ? {
+                    onRefuse: () =>
+                      notify("Read only", {
+                        id: "read-only",
+                        failed: true,
+                        description: readOnly.reason,
+                        action: { label: readOnly.wayOut.label, onClick: leaveReadOnly },
+                      }),
+                  }
+                : {})}
               onActiveRowChange={setActiveRow}
               // Not while the previous filter's rows are still on screen.
               focusFirstRow={focusRequested && !rows.isPlaceholderData}
@@ -562,7 +587,8 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
           onLayoutChange={onLayoutChange}
           onCountExactly={() => setExactFor(appliedKey)}
           onExport={() => setExporting(true)}
-          {...(tab.objectKind === "table" || tab.objectKind === "partitionedTable"
+          {...(safeMode !== "read-only" &&
+          (tab.objectKind === "table" || tab.objectKind === "partitionedTable")
             ? {
                 onImport: () =>
                   useImportDialog.getState().open({ schema: tab.schema, table: tab.name }),
@@ -604,7 +630,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
           onAdding={setAdding}
         />
       )}
-      {readOnlyReason && page && <ReadOnlyBanner reason={readOnlyReason} />}
+      {readOnly && page && <ReadOnlyBanner why={readOnly} onWayOut={leaveReadOnly} />}
       {pending > 0 && failure !== null && failure !== undefined && <CommitError error={failure} />}
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">{body}</div>

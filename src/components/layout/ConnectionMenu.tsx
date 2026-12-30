@@ -3,6 +3,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   DatabaseIcon,
+  LockIcon,
   PlugZapIcon,
   PlusIcon,
   ShieldIcon,
@@ -45,6 +46,16 @@ function EnvTag({ connection }: { connection: ConnectionConfig }) {
   return (
     <span className={cn("shrink-0 rounded px-1.5 text-[10px] font-semibold", TAG_STYLE[tag.color])}>
       {tag.label}
+    </span>
+  );
+}
+
+/** Nothing can be written on this connection: said in words, beside where it runs. */
+function ReadOnlyTag({ className }: { className?: string }) {
+  return (
+    <span className={cn("flex shrink-0 items-center gap-1 text-foreground", className)}>
+      <LockIcon className="size-3" />
+      Read only
     </span>
   );
 }
@@ -131,7 +142,7 @@ export function ConnectionChip() {
     <ConnectionMenu>
       <button
         type="button"
-        aria-label={`${connection.name}, ${database}. Connection menu`}
+        aria-label={`${connection.name}, ${database}${connection.safeMode === "read-only" ? ", read only" : ""}. Connection menu`}
         className={cn(
           "flex h-7 max-w-72 min-w-0 shrink items-center gap-1.5 rounded-lg border bg-muted/40 px-2.5 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
           isCareful(connection) && "border-danger-solid/50",
@@ -143,10 +154,14 @@ export function ConnectionChip() {
         </span>
         <DatabaseIcon className="size-3.5 shrink-0 text-muted-foreground @max-[30rem]/toolbar:hidden" />
         <span className="truncate">{database}</span>
-        {connection.safeMode !== "off" && (
-          <span title={`Safe mode: ${safe.label}`} className="shrink-0 text-muted-foreground">
-            <SafeIcon className="size-3.5" />
-          </span>
+        {connection.safeMode === "read-only" ? (
+          <ReadOnlyTag />
+        ) : (
+          connection.safeMode !== "off" && (
+            <span title={`Safe mode: ${safe.label}`} className="shrink-0 text-muted-foreground">
+              <SafeIcon className="size-3.5" />
+            </span>
+          )
         )}
         <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
       </button>
@@ -165,11 +180,12 @@ export function ConnectionStatus() {
       <ConnectionMenu>
         <button
           type="button"
-          aria-label={`${front.connection.name}. Connection menu`}
+          aria-label={`${front.connection.name}${front.connection.safeMode === "read-only" ? ", read only" : ""}. Connection menu`}
           className="flex min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="truncate">{front.connection.name}</span>
           <EnvTag connection={front.connection} />
+          {front.connection.safeMode === "read-only" && <ReadOnlyTag />}
         </button>
       </ConnectionMenu>
       {lost ? (

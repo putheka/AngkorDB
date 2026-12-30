@@ -25,6 +25,8 @@ interface ObjectRowProps {
   row: Extract<TreeRow, { type: "object" }>;
   /** Its tab is the one in front. */
   isActive: boolean;
+  /** The connection allows writes: without, the actions that write are left out. */
+  writable: boolean;
   /** The keyboard cursor is here. */
   isCursor: boolean;
   /** Single click: a preview tab. */
@@ -58,6 +60,7 @@ const RENAMEABLE: ObjectKind[] = [...TABLES, "foreignTable", "view", "materializ
 export function ObjectRow({
   row,
   isActive,
+  writable,
   isCursor,
   onOpen,
   onPin,
@@ -136,7 +139,7 @@ export function ObjectRow({
               : "Edit definition in a query tab"}
           </ContextMenuItem>
         )}
-        {object.kind === "materializedView" && (
+        {writable && object.kind === "materializedView" && (
           <ContextMenuItem onSelect={() => onAction("refresh")}>Refresh…</ContextMenuItem>
         )}
         {object.kind === "sequence" && (
@@ -156,23 +159,23 @@ export function ObjectRow({
         >
           Copy as schema.name
         </ContextMenuItem>
-        <ContextMenuSeparator />
+        {(writable || EXPORTABLE.includes(object.kind)) && <ContextMenuSeparator />}
         {EXPORTABLE.includes(object.kind) && (
           <ContextMenuItem onSelect={() => onAction("export")}>Export…</ContextMenuItem>
         )}
-        {TABLES.includes(object.kind) && (
+        {writable && TABLES.includes(object.kind) && (
           <ContextMenuItem onSelect={() => onAction("import")}>Import…</ContextMenuItem>
         )}
-        {TABLES.includes(object.kind) && (
+        {writable && TABLES.includes(object.kind) && (
           <ContextMenuItem onSelect={() => onAction("generate")}>Generate rows…</ContextMenuItem>
         )}
-        {RENAMEABLE.includes(object.kind) && (
+        {writable && RENAMEABLE.includes(object.kind) && (
           <ContextMenuItem onSelect={() => onAction("rename")}>Rename…</ContextMenuItem>
         )}
-        {TABLES.includes(object.kind) && (
+        {writable && TABLES.includes(object.kind) && (
           <ContextMenuItem onSelect={() => onAction("truncate")}>Truncate…</ContextMenuItem>
         )}
-        {RENAMEABLE.includes(object.kind) && (
+        {writable && RENAMEABLE.includes(object.kind) && (
           <ContextMenuItem variant="destructive" onSelect={() => onAction("drop")}>
             Drop…
           </ContextMenuItem>

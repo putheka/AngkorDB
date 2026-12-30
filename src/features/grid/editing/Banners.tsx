@@ -2,18 +2,30 @@ import { BusyLabel } from "@/components/BusyLabel";
 import { LockIcon, PencilIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import type { ReadOnly } from "@/features/grid/editing/readOnly";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 
-/** Why this table can't be edited. */
-export function ReadOnlyBanner({ reason }: { reason: string }) {
+/** Why this table can't be edited, and the one thing to do about it. */
+export function ReadOnlyBanner({
+  why: { reason, wayOut },
+  onWayOut,
+}: {
+  why: ReadOnly;
+  onWayOut: () => void;
+}) {
   return (
     <div
       role="status"
-      className="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground"
+      className="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-3 py-1 text-xs text-muted-foreground"
     >
       <LockIcon className="size-3.5 shrink-0" />
-      <span>Read-only. {reason}</span>
+      <span className="min-w-0 truncate">
+        <span className="font-medium text-foreground">Read only.</span> {reason}
+      </span>
+      <Button size="xs" variant="ghost" className="text-foreground" onClick={onWayOut}>
+        {wayOut.label}
+      </Button>
     </div>
   );
 }
