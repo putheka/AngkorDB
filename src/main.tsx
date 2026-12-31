@@ -5,11 +5,13 @@ import { App } from "@/app/App";
 import { SettingsEntry } from "@/app/SettingsEntry";
 import { followConnectionsAcrossWindows } from "@/features/connections/useConnections";
 import { startInputMode } from "@/lib/inputMode";
+import { startScrollEdges } from "@/lib/scrollEdges";
 import { syncSettingsAcrossWindows } from "@/lib/syncSettings";
 import { startAppearance } from "@/lib/theme";
 import "@/styles/globals.css";
 
 async function start() {
+  startScrollEdges();
   // `npm run dev` in a plain browser has no Rust backend: use the in-memory mock.
   if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) {
     const { installMockBackend } = await import("@/dev/mockBackend");

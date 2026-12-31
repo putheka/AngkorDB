@@ -758,7 +758,7 @@ export function Explorer() {
           const front = rows.findIndex(isFrontTab);
           goToLine(front === -1 ? 0 : front);
         }}
-        className="min-h-0 flex-1 overflow-y-auto pb-2 outline-none"
+        className="scroll-edge min-h-0 flex-1 overflow-y-auto pb-2 outline-none"
       >
         <div style={{ height: virtualizer.getTotalSize() }} className="relative w-full">
           {virtualizer.getVirtualItems().map((item) => {

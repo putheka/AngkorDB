@@ -184,7 +184,7 @@ export function WelcomeScreen() {
         </div>
       )}
 
-      <div ref={list} className="min-h-0 flex-1 overflow-y-auto p-0.5">
+      <div ref={list} className="scroll-edge min-h-0 flex-1 overflow-y-auto p-0.5">
         {isLoading || connections.length === 0 ? null : sections.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
             No connections match “{search.trim()}”.

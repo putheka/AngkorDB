@@ -41,7 +41,7 @@ export function SideSection({
         <div
           ref={list}
           onPointerDown={onPointerDown}
-          className="min-h-0 overflow-x-hidden overflow-y-auto pb-1.5"
+          className="scroll-edge min-h-0 overflow-x-hidden overflow-y-auto pb-1.5"
         >
           {children}
         </div>

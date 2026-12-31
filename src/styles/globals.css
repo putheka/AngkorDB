@@ -96,6 +96,13 @@ html.translucent-sidebar [data-canvas] {
   background-color: color-mix(in oklab, var(--canvas) 72%, transparent);
 }
 
+/* A list under a header without a line: what goes under the header fades there, and only while
+   there is something to fade (scrollEdges.ts). Short enough to leave the first row readable. */
+.scroll-edge[data-scrolled] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 12px);
+  mask-image: linear-gradient(to bottom, transparent, black 12px);
+}
+
 /* A floating panel: the explorer, the editor, the results, the details. */
 @utility panel {
   overflow: hidden;

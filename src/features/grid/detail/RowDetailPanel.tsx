@@ -258,7 +258,7 @@ export function RowDetailPanel({
             <div
               ref={list}
               tabIndex={-1}
-              className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto p-2 outline-none"
+              className="scroll-edge flex min-h-0 flex-1 flex-col gap-px overflow-y-auto p-2 outline-none"
             >
               {searching && shown.length === 0 && (
                 <p className="text-center text-xs text-muted-foreground">
