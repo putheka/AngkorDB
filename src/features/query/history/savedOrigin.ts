@@ -46,28 +46,49 @@ export interface Drop {
 }
 
 /**
- * Where a query lands that is dropped on the upper or lower half of another one, or on a folder.
- * `null` when it would stay where it is.
+ * Where a query lands that goes to place `to` in the list as it is on the screen: folders with
+ * their queries below them, those of a closed folder left out. What is above it says which folder
+ * that is. `null` when it would stay where it is.
  */
-export function dropPlace(
+export function dropAt(
   groups: readonly { folder: string; items: readonly { id: number }[] }[],
+  isOpen: (folder: string) => boolean,
   dragged: number,
-  over: { kind: "query"; id: number; lower: boolean } | { kind: "folder"; folder: string },
+  to: number,
 ): Drop | null {
-  const home = groups.find((g) => g.items.some((q) => q.id === dragged));
-  if (over.kind === "folder") {
-    return home?.folder === over.folder ? null : { folder: over.folder, before: null };
-  }
-  const group = groups.find((g) => g.items.some((q) => q.id === over.id));
-  if (!group || over.id === dragged) return null;
-  const at = group.items.findIndex((q) => q.id === over.id);
-  const before = over.lower ? (group.items[at + 1]?.id ?? null) : over.id;
-  if (before === dragged) return null;
-  if (group === home) {
-    const own = group.items.findIndex((q) => q.id === dragged);
-    if ((group.items[own + 1]?.id ?? null) === before) return null;
-  }
-  return { folder: group.folder, before };
+  const rows = groups.flatMap(({ folder, items }) => [
+    ...(folder === "" ? [] : [{ folder, id: null }]),
+    ...(isOpen(folder) ? items.map(({ id }) => ({ folder, id })) : []),
+  ]);
+  const above = rows.filter((row) => row.id !== dragged)[to - 1];
+  const folder = above?.folder ?? "";
+  const items = groups.find((g) => g.folder === folder)?.items ?? [];
+  const others = items.filter((q) => q.id !== dragged);
+  // Below the name of a closed folder: into it, at the end.
+  const next =
+    above && above.id !== null
+      ? others[others.findIndex((q) => q.id === above.id) + 1]
+      : isOpen(folder)
+        ? others[0]
+        : undefined;
+  const before = next?.id ?? null;
+  const own = items.findIndex((q) => q.id === dragged);
+  if (own !== -1 && (items[own + 1]?.id ?? null) === before) return null;
+  return { folder, before };
+}
+
+/** The queries after a drop, before the app's own list says the same. */
+export function dropped<T extends { id: number; folder: string }>(
+  queries: readonly T[],
+  dragged: number,
+  { folder, before }: Drop,
+): T[] {
+  const query = queries.find((q) => q.id === dragged);
+  if (!query) return [...queries];
+  const others = queries.filter((q) => q.id !== dragged);
+  const at = others.findIndex((q) => q.id === before);
+  others.splice(at === -1 ? others.length : at, 0, { ...query, folder });
+  return others;
 }
 
 /** One place up or down within its folder. `null` at the edge. */
@@ -77,6 +98,8 @@ export function nudge(
   by: -1 | 1,
 ): Drop | null {
   const group = groups.find((g) => g.items.some((q) => q.id === id));
-  const next = group?.items[group.items.findIndex((q) => q.id === id) + by];
-  return next ? dropPlace(groups, id, { kind: "query", id: next.id, lower: by === 1 }) : null;
+  if (!group) return null;
+  const at = group.items.findIndex((q) => q.id === id);
+  if (!group.items[at + by]) return null;
+  return { folder: group.folder, before: group.items[by === 1 ? at + 2 : at - 1]?.id ?? null };
 }

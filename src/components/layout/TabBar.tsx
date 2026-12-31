@@ -1,12 +1,5 @@
 import { PlusIcon, XIcon } from "lucide-react";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent,
-  type WheelEvent,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useRef, type KeyboardEvent, type WheelEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -30,20 +23,16 @@ import {
   closeTabsToTheRight,
 } from "@/features/tabs/closeTabs";
 import { qualifiedName } from "@/lib/sql";
+import { useSortable } from "@/lib/useSortable";
 import { cn } from "@/lib/utils";
 import { tabTitle, useTabsStore, type Tab } from "@/stores/tabs";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
-
-/** Pointer travel before a press on a tab turns into a drag. */
-const DRAG_THRESHOLD = 5;
 
 /** The open tables and queries. Press to switch, drag to reorder, double-click to keep. */
 export function TabBar() {
   const tabs = useTabsStore((s) => s.tabs);
   const activeId = useTabsStore((s) => s.activeId);
   const barRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: string; startX: number; moving: boolean } | null>(null);
-  const [draggingId, setDraggingId] = useState<string | null>(null);
 
   // Keep the front tab visible when there are more tabs than fit, also when the strip gets
   // narrower (a panel opens, the window shrinks).
@@ -60,44 +49,10 @@ export function TabBar() {
     return () => observer.disconnect();
   }, [activeId, tabs.length]);
 
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>, tab: Tab) => {
-    if (e.button !== 0 || (e.target as Element).closest("button")) return;
-    useTabsStore.getState().activate(tab.id); // on press, like native tabs
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { id: tab.id, startX: e.clientX, moving: false };
-  };
-
-  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d) return;
-    if (!d.moving && Math.abs(e.clientX - d.startX) < DRAG_THRESHOLD) return;
-    if (!d.moving) {
-      d.moving = true;
-      setDraggingId(d.id);
-    }
-
-    // Swap with the tab under the pointer once the pointer is past that tab's middle, so
-    // tabs of different widths don't jump back and forth.
-    const { tabs: current, move } = useTabsStore.getState();
-    const over = [...(barRef.current?.querySelectorAll<HTMLElement>("[data-tab-id]") ?? [])].find(
-      (el) => {
-        const r = el.getBoundingClientRect();
-        return e.clientX >= r.left && e.clientX < r.right;
-      },
-    );
-    const overId = over?.dataset["tabId"];
-    if (!over || !overId || overId === d.id) return;
-    const from = current.findIndex((t) => t.id === d.id);
-    const to = current.findIndex((t) => t.id === overId);
-    const rect = over.getBoundingClientRect();
-    const middle = rect.left + rect.width / 2;
-    if ((to > from && e.clientX > middle) || (to < from && e.clientX < middle)) move(d.id, to);
-  };
-
-  const endDrag = () => {
-    drag.current = null;
-    setDraggingId(null);
-  };
+  const sortable = useSortable(barRef, {
+    axis: "x",
+    onMove: (id, to) => useTabsStore.getState().move(id, to),
+  });
 
   // A mouse wheel only scrolls vertically; let it scroll the tabs sideways.
   const onWheel = (e: WheelEvent<HTMLDivElement>) => {
@@ -131,21 +86,14 @@ export function TabBar() {
         aria-label="Open tabs"
         onKeyDown={onKeyDown}
         onWheel={onWheel}
+        {...sortable}
         className="flex min-w-0 [scrollbar-width:none] items-center gap-1 overflow-x-auto"
       >
         {tabs.length === 0 && (
           <span className="self-center px-3 text-muted-foreground">No tabs</span>
         )}
         {tabs.map((tab) => (
-          <TabItem
-            key={tab.id}
-            tab={tab}
-            active={tab.id === activeId}
-            dragging={tab.id === draggingId}
-            onPointerDown={(e) => onPointerDown(e, tab)}
-            onPointerMove={onPointerMove}
-            onPointerEnd={endDrag}
-          />
+          <TabItem key={tab.id} tab={tab} active={tab.id === activeId} />
         ))}
       </div>
       <Tooltip>
@@ -168,18 +116,9 @@ export function TabBar() {
   );
 }
 
-interface TabItemProps {
-  tab: Tab;
-  active: boolean;
-  dragging: boolean;
-  onPointerDown: (e: PointerEvent<HTMLDivElement>) => void;
-  onPointerMove: (e: PointerEvent<HTMLDivElement>) => void;
-  onPointerEnd: () => void;
-}
-
-function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
+function TabItem({ tab, active }: { tab: Tab; active: boolean }) {
   // Actions never change; the position and count do, and the menu's disabled items depend on them.
-  const { pin } = useTabsStore.getState();
+  const { pin, move, activate } = useTabsStore.getState();
   const dirty = useIsDirty(tab.id);
   // A transaction left open holds locks, so it shows on the tab even when the tab is behind.
   const transaction = useQueryViews((s) => s.views[tab.id]?.transaction ?? "idle");
@@ -203,6 +142,7 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
         <div
           role="tab"
           data-tab-id={tab.id}
+          data-sort={tab.id}
           // The keys count to eight; the ninth is the last tab.
           data-shortcut={
             index < 8 ? `tabs.goto.${index + 1}` : index === count - 1 ? "tabs.goto.9" : undefined
@@ -216,10 +156,10 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
                 ? `${title}: ${transaction === "failed" ? "transaction failed" : "transaction open"}`
                 : title
           }
-          onPointerDown={handlers.onPointerDown}
-          onPointerMove={handlers.onPointerMove}
-          onPointerUp={handlers.onPointerEnd}
-          onPointerCancel={handlers.onPointerEnd}
+          onPointerDown={(e) => {
+            // On press, like native tabs.
+            if (e.button === 0 && !(e.target as Element).closest("button")) activate(tab.id);
+          }}
           onDoubleClick={() => pin(tab.id)}
           onAuxClick={(e) => {
             if (e.button === 1) void closeTab(tab.id); // middle click
@@ -229,7 +169,7 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
             active
               ? "bg-card font-medium text-foreground"
               : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground active:bg-muted",
-            dragging && "relative z-10 shadow-md",
+            "data-dragged:relative data-dragged:z-10 data-dragged:bg-card data-dragged:shadow-md",
           )}
         >
           <span className="relative shrink-0">
@@ -250,6 +190,7 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
             type="button"
             // The strip is one stop: Delete or ⌘W closes the tab in front.
             tabIndex={-1}
+            data-no-drag
             aria-label={`Close ${title}`}
             onClick={() => void closeTab(tab.id)}
             className="relative rounded p-0.5 opacity-60 hover:bg-accent hover:opacity-100"
@@ -284,6 +225,13 @@ function TabItem({ tab, active, dragging, ...handlers }: TabItemProps) {
           Close to the right
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => void closeAllTabs()}>Close all</ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem disabled={index === 0} onSelect={() => move(tab.id, index - 1)}>
+          Move left
+        </ContextMenuItem>
+        <ContextMenuItem disabled={index === count - 1} onSelect={() => move(tab.id, index + 1)}>
+          Move right
+        </ContextMenuItem>
         {tab.kind === "table" && (
           <>
             <ContextMenuSeparator />

@@ -7,13 +7,14 @@ import {
   SaveIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { NotebookCellView, type CellActions } from "@/features/notebook/NotebookCellView";
 import {
   addCell,
   moveCell,
+  placeCell,
   removeCell,
   setCellKind,
   setCellResult,
@@ -43,6 +44,7 @@ import { fileName, revealFile } from "@/lib/revealFile";
 import { commands } from "@/lib/ipc";
 import { pickSavePath } from "@/lib/pickFile";
 import { queryClient } from "@/lib/queryClient";
+import { useSortable } from "@/lib/useSortable";
 import type { NotebookTab } from "@/stores/tabs";
 
 /** A notebook: Markdown and SQL cells, each SQL cell with the result it last gave. */
@@ -135,6 +137,12 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
     },
     [tab.id, connectionId, safeMode, connectionName, approve, edit, patch],
   );
+
+  const cellList = useRef<HTMLDivElement>(null);
+  const sortable = useSortable(cellList, {
+    axis: "y",
+    onMove: (id, to) => edit(tab.id, (n) => placeCell(n, id, to)),
+  });
 
   const actions: CellActions = useMemo(
     () => ({
@@ -359,14 +367,22 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
       )}
 
       <div className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto flex max-w-4xl flex-col gap-1 px-4 py-4">
+        <div
+          ref={cellList}
+          className="mx-auto flex max-w-4xl flex-col gap-1 px-4 py-4"
+          {...sortable}
+        >
           {notebook.cells.length === 0 && (
             <p className="py-6 text-center text-sm text-muted-foreground">
               The notebook is empty. Add a cell to start.
             </p>
           )}
           {notebook.cells.map((cell, index) => (
-            <div key={cell.id} className="flex flex-col gap-1">
+            <div
+              key={cell.id}
+              data-sort={cell.id}
+              className="flex flex-col gap-1 data-dragged:relative data-dragged:z-10 data-dragged:*:first:shadow-lg"
+            >
               <NotebookCellView
                 cell={cell}
                 index={index}

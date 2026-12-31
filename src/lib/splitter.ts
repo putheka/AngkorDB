@@ -6,7 +6,13 @@ const STIFFNESS = 0.55;
 /** A panel dragged to less than this part of its smallest size is meant to go. */
 const HIDES_BELOW = 0.5;
 
-const give = (past: number) => (past * GIVE * STIFFNESS) / (GIVE + STIFFNESS * past);
+export const give = (past: number) => (past * GIVE * STIFFNESS) / (GIVE + STIFFNESS * past);
+
+/** The way back from `give`: how far past the limit gives this much. */
+export const pastFor = (given: number): number => {
+  const g = Math.min(given, GIVE * 0.98);
+  return (g * GIVE) / (STIFFNESS * (GIVE - g));
+};
 
 export const within = (size: number, min: number, max: number): number =>
   Math.round(Math.min(Math.max(size, min), Math.max(min, max)));

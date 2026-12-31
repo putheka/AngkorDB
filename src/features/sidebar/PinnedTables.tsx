@@ -1,5 +1,5 @@
 import { XIcon } from "lucide-react";
-import { useRef, type PointerEvent } from "react";
+import { useRef } from "react";
 
 import {
   ContextMenu,
@@ -21,12 +21,12 @@ import {
   type PinnedTable,
 } from "@/features/sidebar/pinList";
 import { usePins } from "@/features/sidebar/pins";
+import { useSortable } from "@/lib/useSortable";
 import { cn } from "@/lib/utils";
 import { tableTabId, useTabsStore } from "@/stores/tabs";
 
 const NO_RECENTS: never[] = [];
-/** Pointer travel before a press on a pin turns into a drag. */
-const DRAG_THRESHOLD = 5;
+const pinId = (pin: PinnedTable) => JSON.stringify([pin.schema, pin.name]);
 
 /** Pinned and recently used tables, at the foot of the explorer (ANG-149). */
 export function PinnedTables({ connectionId }: { connectionId: string }) {
@@ -37,33 +37,20 @@ export function PinnedTables({ connectionId }: { connectionId: string }) {
   const { objects, pending } = useSchemaObjects(connectionId, wanted);
   const activeId = useTabsStore((s) => s.activeId);
   const openTable = useTabsStore((s) => s.openTable);
-  const drag = useRef<{ from: number; startY: number } | null>(null);
-  const dragged = useRef(false);
+  const list = useRef<HTMLDivElement>(null);
+  const sortable = useSortable(list, {
+    axis: "y",
+    onMove: (id, to) => {
+      const from = pins.findIndex((pin) => pinId(pin) === id);
+      if (from !== -1) setPins(movePin(pins, from, to));
+    },
+  });
 
   const exists = (table: PinnedTable) => objects.some((o) => sameTable(o, table));
   // A recent table that is gone (or belongs to another database) is simply not listed.
   const recent = recentNotPinned(recents.filter(exists), pins);
   if (pins.length === 0 && recent.length === 0) return null;
   const clashes = clashingNames([...pins, ...recent]);
-
-  const onPointerDown = (e: PointerEvent, index: number) => {
-    if (e.button !== 0) return;
-    drag.current = { from: index, startY: e.clientY };
-    dragged.current = false;
-    // The release can be anywhere; without this a later drag over the pins would move them.
-    window.addEventListener("pointerup", () => (drag.current = null), { once: true });
-  };
-  const onPointerMove = (e: PointerEvent) => {
-    const d = drag.current;
-    if (!d || (e.buttons & 1) === 0) return;
-    if (!dragged.current && Math.abs(e.clientY - d.startY) < DRAG_THRESHOLD) return;
-    dragged.current = true;
-    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-pin-index]");
-    const to = Number(over?.getAttribute("data-pin-index") ?? d.from);
-    if (to === d.from) return;
-    setPins(movePin(pins, d.from, to));
-    d.from = to;
-  };
 
   const row = (table: PinnedTable, index: number | null) => {
     const Icon = OBJECT_ICONS[table.kind];
@@ -75,22 +62,12 @@ export function PinnedTables({ connectionId }: { connectionId: string }) {
       <ContextMenu key={`${index === null ? "recent" : "pin"}:${table.schema}.${table.name}`}>
         <ContextMenuTrigger asChild>
           <div
-            data-pin-index={index ?? undefined}
-            className="group flex h-7 items-center px-1.5 py-px"
-            {...(index === null
-              ? {}
-              : {
-                  onPointerDown: (e: PointerEvent) => onPointerDown(e, index),
-                  onPointerMove,
-                })}
+            data-sort={index === null ? undefined : pinId(table)}
+            className="group flex h-7 items-center px-1.5 py-px data-dragged:relative data-dragged:z-10 data-dragged:rounded-md data-dragged:bg-sidebar-accent data-dragged:shadow-md"
           >
             <button
               type="button"
-              onClick={() => {
-                // The click that ends a drag is not a request to open.
-                if (dragged.current) dragged.current = false;
-                else open(false);
-              }}
+              onClick={() => open(false)}
               onDoubleClick={() => open(true)}
               title={missing ? `${table.schema}.${table.name} is not there any more` : undefined}
               className={rowClass({
@@ -147,7 +124,7 @@ export function PinnedTables({ connectionId }: { connectionId: string }) {
   return (
     <>
       {pins.length > 0 && (
-        <SideSection id="pinned" title="Pinned" count={pins.length}>
+        <SideSection id="pinned" title="Pinned" count={pins.length} list={list} {...sortable}>
           {pins.map((table, i) => row(table, i))}
         </SideSection>
       )}

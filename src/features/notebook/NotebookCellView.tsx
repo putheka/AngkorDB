@@ -1,6 +1,7 @@
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  GripVerticalIcon,
   ListVideoIcon,
   Loader2Icon,
   PlayIcon,
@@ -81,7 +82,12 @@ export function NotebookCellView({
         active ? "border-ring ring-1 ring-ring/40" : "border-border",
       )}
     >
-      <div className="flex items-center gap-1">
+      <div
+        data-sort-handle
+        title="Drag to move the cell"
+        className="flex items-center gap-1 select-none"
+      >
+        <GripVerticalIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground/60" />
         <Segmented
           role="choice"
           label="Kind of cell"

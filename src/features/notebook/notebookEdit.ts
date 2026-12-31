@@ -39,11 +39,15 @@ export function removeCell(notebook: Notebook, id: string): Notebook {
 /** One place up (`-1`) or down (`1`); the same notebook at either end. */
 export function moveCell(notebook: Notebook, id: string, direction: 1 | -1): Notebook {
   const from = indexOf(notebook, id);
-  const to = from + direction;
+  return from === -1 ? notebook : placeCell(notebook, id, from + direction);
+}
+
+/** The cell at place `to`; the same notebook when it is there already. */
+export function placeCell(notebook: Notebook, id: string, to: number): Notebook {
+  const from = indexOf(notebook, id);
   const cell = notebook.cells[from];
-  if (from === -1 || !cell || to < 0 || to >= notebook.cells.length) return notebook;
-  const cells = [...notebook.cells];
-  cells.splice(from, 1);
+  if (!cell || to === from || to < 0 || to >= notebook.cells.length) return notebook;
+  const cells = notebook.cells.filter((c) => c.id !== id);
   cells.splice(to, 0, cell);
   return { ...notebook, cells };
 }

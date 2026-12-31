@@ -5,6 +5,7 @@ import { test } from "node:test";
 import {
   addCell,
   moveCell,
+  placeCell,
   removeCell,
   setCellKind,
   setCellResult,
@@ -65,6 +66,14 @@ test("cells move one place and stop at the ends", () => {
   assert.equal(moveCell(same, "a", -1), same);
   assert.equal(moveCell(same, "c", 1), same);
   assert.equal(moveCell(same, "zzz", 1), same);
+});
+
+test("a cell goes to any place", () => {
+  assert.equal(ids(placeCell(book(), "a", 2)), "bca");
+  assert.equal(ids(placeCell(book(), "c", 0)), "cab");
+  const same = book();
+  assert.equal(placeCell(same, "b", 1), same);
+  assert.equal(placeCell(same, "b", 3), same);
 });
 
 test("a cell is removed, and an unknown one changes nothing", () => {

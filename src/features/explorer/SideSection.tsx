@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { PointerEventHandler, ReactNode, Ref } from "react";
 
 import { useExplorer } from "@/features/explorer/explorerStore";
 import { pillClass } from "@/features/explorer/rowStyle";
@@ -10,12 +10,17 @@ export function SideSection({
   id,
   title,
   count,
+  list,
+  onPointerDown,
   children,
 }: {
   /** Remembers whether it is closed. */
   id: string;
   title: string;
   count: number;
+  /** The rows, when they can be dragged. */
+  list?: Ref<HTMLDivElement>;
+  onPointerDown?: PointerEventHandler<HTMLElement>;
   children: ReactNode;
 }) {
   const key = `section:${id}`;
@@ -32,7 +37,15 @@ export function SideSection({
         {title}
         {count > 0 && <span className={pillClass}>{count}</span>}
       </button>
-      {open && <div className="min-h-0 overflow-y-auto pb-1.5">{children}</div>}
+      {open && (
+        <div
+          ref={list}
+          onPointerDown={onPointerDown}
+          className="min-h-0 overflow-x-hidden overflow-y-auto pb-1.5"
+        >
+          {children}
+        </div>
+      )}
     </section>
   );
 }
