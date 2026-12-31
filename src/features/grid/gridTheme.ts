@@ -109,15 +109,15 @@ function subscribeToTheme(onChange: () => void) {
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["class", "data-contrast"],
+    attributeFilter: ["class", "data-contrast", "data-accent"],
   });
   return () => observer.disconnect();
 }
 
-/** Which set of colors is on: light or dark, with or without more contrast. */
+/** Which set of colors is on: light or dark, how much contrast, which accent. */
 const colorSet = () => {
   const { classList, dataset } = document.documentElement;
-  return `${classList.contains("dark") ? "dark" : "light"} ${dataset["contrast"] ?? "normal"}`;
+  return `${classList.contains("dark") ? "dark" : "light"} ${dataset["contrast"] ?? "normal"} ${dataset["accent"] ?? "app"}`;
 };
 
 /** Grid theme that follows light/dark mode, the font and the density. */

@@ -32,6 +32,8 @@ export const useAppearance = create<AppearanceState>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (s): AppearancePrefs => ({
         mode: s.mode,
+        accent: s.accent,
+        tint: s.tint,
         density: s.density,
         gridFont: s.gridFont,
         gridFontSize: s.gridFontSize,

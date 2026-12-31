@@ -46,6 +46,10 @@
   --sidebar-accent-foreground: oklch(0.21 0.015 255);
   --sidebar-border: oklch(0.905 0.008 255);
   --sidebar-ring: oklch(0.6 0.13 243);
+  --control-xs: 1.5rem;
+  --control-sm: 1.75rem;
+  --control: 2rem;
+  --control-lg: 2.25rem;
   /* Selection and focus color. */
   --app-accent: var(--primary);
   /* SQL editor syntax colors */
@@ -307,6 +311,60 @@ html.translucent-sidebar [data-canvas] {
 .sql-text .tok-blockComment {
   color: var(--sql-comment);
   font-style: italic;
+}
+
+/* The accent of macOS, when that is picked (ANG-224): its hue at the app's own lightness, so text
+   on it and in it stays readable. theme.ts sets the numbers. `:where`: more contrast still wins. */
+:root:where([data-accent]:not([data-accent="app"])) {
+  --primary: oklch(0.52 var(--accent-chroma) var(--accent-hue));
+  --ring: oklch(0.6 var(--accent-chroma) var(--accent-hue));
+  --sidebar-primary: oklch(0.52 var(--accent-chroma) var(--accent-hue));
+  --sidebar-ring: oklch(0.6 var(--accent-chroma) var(--accent-hue));
+  --sidebar-accent: oklch(0.94 var(--accent-chroma-soft) var(--accent-hue));
+}
+.dark:where([data-accent]:not([data-accent="app"])) {
+  --primary: oklch(0.735 var(--accent-chroma) var(--accent-hue));
+  --ring: oklch(0.65 var(--accent-chroma) var(--accent-hue));
+  --sidebar-primary: oklch(0.735 var(--accent-chroma) var(--accent-hue));
+  --sidebar-ring: oklch(0.65 var(--accent-chroma) var(--accent-hue));
+  --sidebar-accent: oklch(0.29 var(--accent-chroma-soft) var(--accent-hue));
+}
+
+/* The space between the panels in the color of the environment, when that is picked. */
+:root[data-environment="green"] {
+  --environment-hue: 162;
+}
+:root[data-environment="yellow"] {
+  --environment-hue: 75;
+}
+:root[data-environment="red"] {
+  --environment-hue: 25;
+}
+:root[data-tint="soft"][data-environment] {
+  --canvas: oklch(0.945 0.025 var(--environment-hue));
+}
+:root[data-tint="full"][data-environment] {
+  --canvas: oklch(0.925 0.05 var(--environment-hue));
+}
+:root.dark[data-tint="soft"][data-environment] {
+  --canvas: oklch(0.165 0.026 var(--environment-hue));
+}
+:root.dark[data-tint="full"][data-environment] {
+  --canvas: oklch(0.225 0.055 var(--environment-hue));
+}
+
+/* How tall buttons and fields are; rows get theirs in prefs.ts and explorer/heights.ts. */
+:root[data-density="compact"] {
+  --control-xs: 1.375rem;
+  --control-sm: 1.5rem;
+  --control: 1.75rem;
+  --control-lg: 2rem;
+}
+:root[data-density="comfortable"] {
+  --control-xs: 1.75rem;
+  --control-sm: 2rem;
+  --control: 2.25rem;
+  --control-lg: 2.5rem;
 }
 
 /* Colors of SQL syntax, picked in the settings. They only change the --sql-* tokens. */

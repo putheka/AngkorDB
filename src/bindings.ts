@@ -22,7 +22,7 @@ export const commands = {
 	 *  one Tauri runtime (tests call it through the mock runtime).
 	 */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
-	/**  The three display settings as they are now. A change is sent as `display-options`. */
+	/**  Those settings as they are now. A change is sent as `display-options`. */
 	displayOptions: (options?: InvokeOptions) => __TAURI_INVOKE<DisplayOptions>("display_options", undefined, options),
 	/**
 	 *  The page of a window says how many of its tabs have staged edits. While any window has some,
@@ -1158,11 +1158,13 @@ export type DifferenceKind =
 /**  The row is in both and a compared column differs. */
 "changed";
 
-/**  What the person asks of every app in System Settings ▸ Accessibility ▸ Display. */
+/**  What the person asks of every app in System Settings: three switches and the accent color. */
 export type DisplayOptions = {
 	reduceMotion: boolean,
 	reduceTransparency: boolean,
 	increaseContrast: boolean,
+	/**  `#rrggbb`; nothing when the system has none. */
+	accentColor: string | null,
 };
 
 export type DropColumn = {

@@ -10,10 +10,12 @@ import {
   EDITOR_THEMES,
   GRID_FONT_SIZES,
   ZOOM_STEPS,
+  type Accent,
   type AppearanceMode,
   type AppearancePrefs,
   type Density,
   type GridFont,
+  type Tint,
 } from "@/features/appearance/prefs";
 import { toolsAdvice } from "@/features/backup/backupOptions";
 import type { KeywordCase } from "@/features/query/format";
@@ -56,6 +58,8 @@ const MODE_LABELS: Record<AppearanceMode, string> = {
   light: "Light",
   dark: "Dark",
 };
+const ACCENT_LABELS: Record<Accent, string> = { app: "AngkorDB blue", macos: "Match macOS" };
+const TINT_LABELS: Record<Tint, string> = { off: "Off", soft: "Soft", full: "Full" };
 const DENSITY_LABELS: Record<Density, string> = {
   compact: "Compact",
   normal: "Normal",
@@ -378,6 +382,8 @@ const CONTROLS: Record<SettingId, ComponentType> = {
     numbers(ZOOM_STEPS, (n) => `${Math.round(n * 100)}%`),
   ),
   "appearance.translucentSidebar": toggle(APPEARANCE, "translucentSidebar"),
+  "appearance.accent": choice(APPEARANCE, "accent", optionsOf(ACCENT_LABELS)),
+  "appearance.tint": choice(APPEARANCE, "tint", optionsOf(TINT_LABELS)),
   "appearance.density": choice(
     APPEARANCE,
     "density",

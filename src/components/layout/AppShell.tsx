@@ -14,6 +14,7 @@ import { Toasts } from "@/components/Toasts";
 import { UpdateBanner } from "@/features/updates/UpdateBanner";
 import { useLaunchUpdateCheck } from "@/features/updates/useLaunchUpdateCheck";
 import { commands } from "@/lib/ipc";
+import { useEnvironmentColor } from "@/lib/useEnvironmentColor";
 import { useAppearance } from "@/stores/appearance";
 import { useBackupDialog } from "@/stores/backupDialog";
 import { useBrowserStore } from "@/stores/browser";
@@ -162,6 +163,7 @@ export function AppShell() {
   useNativeMenu();
   useDockOpen();
   useWatchLink(activeId);
+  useEnvironmentColor(activeId);
   const offline = useLink((s) => s.link.state === "lost") && connected;
   useShortcut("app.settings", () => void commands.openSettings());
 

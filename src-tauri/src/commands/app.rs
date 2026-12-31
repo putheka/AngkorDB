@@ -15,13 +15,15 @@ pub struct AppInfo {
     pub build: String,
 }
 
-/// What the person asks of every app in System Settings ▸ Accessibility ▸ Display.
+/// What the person asks of every app in System Settings: three switches and the accent color.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplayOptions {
     pub reduce_motion: bool,
     pub reduce_transparency: bool,
     pub increase_contrast: bool,
+    /// `#rrggbb`; nothing when the system has none.
+    pub accent_color: Option<String>,
 }
 
 impl From<angkordb_macos_window::DisplayOptions> for DisplayOptions {
@@ -30,11 +32,12 @@ impl From<angkordb_macos_window::DisplayOptions> for DisplayOptions {
             reduce_motion: o.reduce_motion,
             reduce_transparency: o.reduce_transparency,
             increase_contrast: o.increase_contrast,
+            accent_color: o.accent.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
         }
     }
 }
 
-/// The three display settings as they are now. A change is sent as `display-options`.
+/// Those settings as they are now. A change is sent as `display-options`.
 #[tauri::command]
 #[specta::specta]
 pub fn display_options() -> DisplayOptions {

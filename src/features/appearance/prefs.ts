@@ -24,6 +24,14 @@ export const EDITOR_THEMES: Record<EditorTheme, string> = {
   mono: "Monochrome",
 };
 
+/** `app`: AngkorDB's own blue. `macos`: the color picked in System Settings ▸ Appearance. */
+export type Accent = "app" | "macos";
+export const ACCENTS: readonly Accent[] = ["app", "macos"];
+
+/** How strongly the space between the panels shows the environment of the connection in front. */
+export type Tint = "off" | "soft" | "full";
+export const TINTS: readonly Tint[] = ["off", "soft", "full"];
+
 /** The sizes of View ▸ Zoom In and Zoom Out; 1 is actual size. */
 export const ZOOM_STEPS = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75] as const;
 
@@ -38,6 +46,8 @@ export function stepZoom(current: number, direction: 1 | -1): number {
 
 export interface AppearancePrefs {
   mode: AppearanceMode;
+  accent: Accent;
+  tint: Tint;
   density: Density;
   gridFont: GridFont;
   gridFontSize: number;
@@ -50,6 +60,8 @@ export interface AppearancePrefs {
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
   mode: "system",
+  accent: "app",
+  tint: "off",
   density: "normal",
   gridFont: "auto",
   gridFontSize: 12,
@@ -64,7 +76,7 @@ export interface GridMetrics {
   cellPadding: number;
 }
 
-/** Row and header heights per density; the font size is set separately. */
+/** Row and header heights of a table; explorer and controls have theirs (ANG-224). */
 export const DENSITY_METRICS: Record<Density, GridMetrics> = {
   compact: { rowHeight: 24, headerHeight: 28, cellPadding: 8 },
   normal: { rowHeight: 30, headerHeight: 36, cellPadding: 12 },
@@ -95,6 +107,8 @@ export function sanitizeAppearance(value: unknown): AppearancePrefs {
     typeof value === "object" && value !== null ? { ...value } : {};
   const prefs = { ...DEFAULT_APPEARANCE };
   if (isOneOf(APPEARANCE_MODES, saved["mode"])) prefs.mode = saved["mode"];
+  if (isOneOf(ACCENTS, saved["accent"])) prefs.accent = saved["accent"];
+  if (isOneOf(TINTS, saved["tint"])) prefs.tint = saved["tint"];
   if (isOneOf(DENSITIES, saved["density"])) prefs.density = saved["density"];
   if (isOneOf(GRID_FONTS, saved["gridFont"])) prefs.gridFont = saved["gridFont"];
   if (isOneOf(GRID_FONT_SIZES, saved["gridFontSize"])) prefs.gridFontSize = saved["gridFontSize"];

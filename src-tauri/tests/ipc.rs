@@ -246,6 +246,10 @@ fn the_display_settings_of_macos_are_told() {
     for key in ["reduceMotion", "reduceTransparency", "increaseContrast"] {
         assert!(options[key].is_boolean(), "{key}");
     }
+    if cfg!(target_os = "macos") {
+        let accent = options["accentColor"].as_str().unwrap();
+        assert!(accent.len() == 7 && accent.starts_with('#'), "{accent}");
+    }
 }
 
 #[test]

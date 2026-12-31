@@ -595,6 +595,7 @@ const handlers: Record<string, Handler> = {
     reduceMotion: false,
     reduceTransparency: false,
     increaseContrast: false,
+    accentColor: "#ffc600",
     ...window.mockDisplay,
   }),
   parse_connection_url: (args) => parseUrl(urlIn(String(args["url"]))),

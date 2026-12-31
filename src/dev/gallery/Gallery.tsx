@@ -16,6 +16,15 @@ const MODES = [
   { value: "dark", label: "Dark" },
   { value: "system", label: "System" },
 ] as const;
+const ACCENT = [
+  { value: "app", label: "Blue" },
+  { value: "macos", label: "macOS" },
+] as const;
+const TINT = [
+  { value: "off", label: "No tint" },
+  { value: "soft", label: "Soft" },
+  { value: "full", label: "Full" },
+] as const;
 const DENSITY = [
   { value: "compact", label: "Compact" },
   { value: "normal", label: "Normal" },
@@ -28,12 +37,18 @@ const DENSITY = [
  */
 export function Gallery() {
   const mode = useAppearance((s) => s.mode);
+  const accent = useAppearance((s) => s.accent);
+  const tint = useAppearance((s) => s.tint);
   const density = useAppearance((s) => s.density);
   const set = useAppearance((s) => s.set);
   const [environment, setEnvironment] = useState<ColorTag>("green");
   const [long, setLong] = useState(false);
   const [still, setStill] = useState(false);
 
+  useEffect(() => {
+    if (environment === "none") delete document.documentElement.dataset["environment"];
+    else document.documentElement.dataset["environment"] = environment;
+  }, [environment]);
   useEffect(() => {
     // Not on <html>: what macOS says is kept there. Menus and dialogs are in <body> too.
     if (still) document.body.dataset["motion"] = "less";
@@ -53,7 +68,7 @@ export function Gallery() {
     <Providers>
       <GalleryContext value={{ environment, long }}>
         <div className="flex h-dvh flex-col bg-background text-foreground">
-          <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-6 py-3">
+          <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-canvas px-6 py-3">
             <h1 className="mr-auto text-sm font-semibold">Gallery</h1>
             <Segmented
               label="Mode"
@@ -68,6 +83,20 @@ export function Gallery() {
               options={ENVIRONMENTS}
               value={environment}
               onChange={setEnvironment}
+            />
+            <Segmented
+              label="Tint"
+              role="choice"
+              options={TINT}
+              value={tint}
+              onChange={(value) => set({ tint: value })}
+            />
+            <Segmented
+              label="Accent"
+              role="choice"
+              options={ACCENT}
+              value={accent}
+              onChange={(value) => set({ accent: value })}
             />
             <Segmented
               label="Density"

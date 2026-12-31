@@ -8,5 +8,7 @@ interface Window {
     reduceMotion?: boolean;
     reduceTransparency?: boolean;
     increaseContrast?: boolean;
+    /** `#rrggbb` */
+    accentColor?: string;
   };
 }

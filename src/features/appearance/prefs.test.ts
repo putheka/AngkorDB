@@ -40,6 +40,8 @@ test("what is stored is checked, and anything odd falls back to the default", ()
   assert.deepEqual(
     sanitizeAppearance({
       mode: "dark",
+      accent: "macos",
+      tint: "soft",
       density: "compact",
       gridFont: "mono",
       gridFontSize: 15,
@@ -49,6 +51,8 @@ test("what is stored is checked, and anything odd falls back to the default", ()
     }),
     {
       mode: "dark",
+      accent: "macos",
+      tint: "soft",
       density: "compact",
       gridFont: "mono",
       gridFontSize: 15,

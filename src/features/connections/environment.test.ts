@@ -11,9 +11,10 @@ test("the tag is the group in capitals, in the connection's color", () => {
   });
 });
 
-test("a connection without a group has no tag", () => {
-  assert.equal(environmentTag({ group: null, color: "green" }), null);
-  assert.equal(environmentTag({ group: "   ", color: "green" }), null);
+test("without a group the tag names the environment, and with neither there is none", () => {
+  assert.equal(environmentTag({ group: null, color: "red" })?.label, "PRODUCTION");
+  assert.equal(environmentTag({ group: "   ", color: "green" })?.label, "LOCAL");
+  assert.equal(environmentTag({ group: null, color: "none" }), null);
 });
 
 test("only red means careful", () => {

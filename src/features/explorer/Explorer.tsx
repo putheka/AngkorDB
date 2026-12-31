@@ -7,7 +7,14 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  useLayoutEffect,
+} from "react";
 
 import type { ConnectionConfig, DbObject } from "@/bindings";
 import { Button } from "@/components/ui/button";
@@ -68,6 +75,8 @@ import {
 } from "@/features/sidebar/useSchema";
 import { blockingError, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
+import { rowHeight } from "@/features/explorer/heights";
+import { useAppearance } from "@/stores/appearance";
 import { useBookmarks, useBookmarkStore } from "@/stores/bookmarks";
 import { useBackupDialog } from "@/stores/backupDialog";
 import { useCurrentDatabase } from "@/stores/currentDatabase";
@@ -78,16 +87,6 @@ import { useSessionStore } from "@/stores/session";
 import { tableTabId, useTabsStore } from "@/stores/tabs";
 import { useWelcome } from "@/stores/welcome";
 
-const HEIGHTS: Record<ExplorerRow["type"], number> = {
-  environment: 32,
-  connection: 34,
-  database: 28,
-  schema: 28,
-  group: 28,
-  object: 28,
-  bookmark: 26,
-  note: 28,
-};
 const LEVELS: Record<ExplorerRow["type"], number> = {
   environment: 1,
   connection: 2,
@@ -241,15 +240,18 @@ export function Explorer() {
       : row.type === "object" && frontTab === tableTabId(row.object.schema, row.object.name);
   const tableInFront = rows.some(isFrontTab);
 
+  const density = useAppearance((s) => s.density);
   // The compiler can't memoize this hook's functions; it just skips this component.
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (index) => HEIGHTS[rows[index]?.type ?? "object"],
+    estimateSize: (index) => rowHeight(rows[index]?.type ?? "object", density),
     getItemKey: (index) => rows[index]?.key ?? index,
     overscan: 12,
   });
+  // It keeps the heights it has measured.
+  useLayoutEffect(() => virtualizer.measure(), [virtualizer, density]);
 
   const objectActions = useObjectActions(activeId ?? "", setProblem);
   const runAction = (id: ObjectActionId, object: DbObject) => {

@@ -75,6 +75,27 @@ export const SETTINGS = [
     words: "dark light theme night day color colour mode system match macos",
   },
   {
+    id: "appearance.accent",
+    section: "look",
+    label: "Accent color",
+    hint: "Of buttons, links and what is selected. Match macOS takes its hue, not its brightness, so text stays readable.",
+    words: "accent colour blue macos system highlight theme",
+  },
+  {
+    id: "appearance.tint",
+    section: "look",
+    label: "Color of the environment",
+    hint: "Tints the space between the panels: green for local, yellow for staging, red for production.",
+    words: "colour canvas background tint off soft full production staging local connection",
+  },
+  {
+    id: "appearance.density",
+    section: "look",
+    label: "Density",
+    hint: "How tall rows, buttons and fields are, everywhere.",
+    words: "row height spacing compact normal comfortable table explorer controls size",
+  },
+  {
     id: "appearance.zoom",
     section: "look",
     label: "Zoom",
@@ -87,13 +108,6 @@ export const SETTINGS = [
     label: "Translucent window",
     hint: "Lets the desktop show between the panels.",
     words: "transparent transparency blur vibrancy glass background sidebar",
-  },
-  {
-    id: "appearance.density",
-    section: "grid",
-    label: "Density",
-    hint: "How tall the rows are.",
-    words: "row height spacing compact normal comfortable table",
   },
   {
     id: "appearance.gridFont",
