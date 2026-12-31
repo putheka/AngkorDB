@@ -20,7 +20,7 @@ import { useShortcuts } from "@/stores/shortcuts";
 /** Keys that belong to a field or a list, not to a command: shown for reference, not changeable. */
 const FIXED_KEYS: { keys: string; what: string }[] = [
   { keys: "↩  ⎋", what: "Accept or cancel an edit, in a cell or a field" },
-  { keys: "↑ ↓", what: "Move in lists, menus and the sidebar" },
+  { keys: "↑ ↓", what: "Move in lists, menus and the explorer" },
   {
     keys: "Space",
     what: "Quick look: the whole value of the selected cell, or the row it links to",
@@ -201,9 +201,7 @@ export function ShortcutsPanel({
       <div className="flex flex-col gap-3">
         {groups.map(({ group, commands }) => (
           <section key={group}>
-            <h3 className="pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              {group}
-            </h3>
+            <h3 className="pb-1 text-xs font-medium text-muted-foreground">{group}</h3>
             <ul className={cn("divide-y")}>{commands.map(row)}</ul>
           </section>
         ))}
@@ -212,9 +210,7 @@ export function ShortcutsPanel({
         )}
         {!query && (
           <section>
-            <h3 className="pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              Fixed keys
-            </h3>
+            <h3 className="pb-1 text-xs font-medium text-muted-foreground">Fixed keys</h3>
             <ul className="divide-y">
               {FIXED_KEYS.map((fixed) => (
                 <li key={fixed.what} className="flex items-center gap-2 py-1.5 text-sm">

@@ -205,7 +205,7 @@ export function ConnectionLine({
         <ContextMenuItem onSelect={actions.onEdit}>Edit…</ContextMenuItem>
         <ContextMenuItem onSelect={actions.onDuplicate}>Duplicate</ContextMenuItem>
         <ContextMenuItem variant="destructive" onSelect={actions.onDelete}>
-          Delete…
+          Delete connection…
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
@@ -352,7 +352,7 @@ export function BookmarkLine({
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={onRename}>Rename…</ContextMenuItem>
         <ContextMenuItem variant="destructive" onSelect={onDelete}>
-          Delete
+          Delete bookmark
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

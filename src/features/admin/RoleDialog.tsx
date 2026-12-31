@@ -81,6 +81,7 @@ export function RoleDialog({ connectionId, role, roles, onClose }: Props) {
       const approved = await approve({
         title: `${role ? "Change" : "Create"} role ${form.name.trim()} on ${connectionName}?`,
         lines: preview.data.statements.map((s) => s.sql),
+        confirm: `${role ? "Change" : "Create"} ${form.name.trim()}`,
         reason: `${role ? "change" : "create"} role ${form.name.trim()} on ${connectionName}`,
       });
       if (!approved) return;

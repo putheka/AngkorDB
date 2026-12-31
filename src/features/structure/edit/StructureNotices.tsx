@@ -24,7 +24,9 @@ export function StructureTrouble({ problems, error }: { problems: string[]; erro
               {line}
             </p>
           ))}
-          <p className="text-muted-foreground">Nothing was saved. The changes are still staged.</p>
+          <p className="text-muted-foreground">
+            Nothing was saved. The changes are still here, not saved.
+          </p>
         </div>
       )}
     </div>

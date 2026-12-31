@@ -119,8 +119,8 @@ export function PendingBar({ edit, apply }: { edit: DiagramEdit; apply: DiagramA
                     </span>
                     <button
                       type="button"
-                      aria-label={`Undo: ${describeChange(item.change)}`}
-                      title="Undo this change"
+                      aria-label={`Take back: ${describeChange(item.change)}`}
+                      title="Take back this change"
                       className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
                       onClick={() => edit.undo(item.id)}
                     >

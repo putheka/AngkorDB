@@ -161,7 +161,7 @@ export function ConnectionRow(props: ConnectionRowProps) {
           </ContextMenuItem>
         )}
         <ContextMenuItem onSelect={props.onConnectInNewWindow}>
-          <AppWindowIcon /> Open in New Window
+          <AppWindowIcon /> Open in new window
         </ContextMenuItem>
         <ContextMenuItem onSelect={props.onEdit}>
           <PencilIcon /> Edit…
@@ -171,7 +171,7 @@ export function ConnectionRow(props: ConnectionRowProps) {
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" onSelect={props.onDelete}>
-          <Trash2Icon /> Delete…
+          <Trash2Icon /> Delete connection…
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

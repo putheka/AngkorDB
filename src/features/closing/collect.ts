@@ -106,6 +106,7 @@ export async function approveSteps(connectionId: string, steps: readonly Step[])
   return approveWrite(connection?.safeMode ?? "off", {
     title: `Save changes to ${name}?`,
     lines: writes.map(({ loss }) => `${loss.title}: ${loss.detail}`),
+    confirm: `Save to ${name}`,
     reason: `save changes to ${name}`,
   });
 }

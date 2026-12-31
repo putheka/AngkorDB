@@ -77,6 +77,7 @@ export function EnumDialog({
       const approved = await approve({
         title: `Add a value to ${object.schema}.${object.name} on ${connectionName}?`,
         lines: preview.data.statements.map((s) => s.sql),
+        confirm: "Add value",
         reason: `add a value to ${object.name} on ${connectionName}`,
       });
       if (!approved) return;

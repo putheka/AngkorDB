@@ -78,6 +78,7 @@ export async function approveChangingSql(
       ...(more > 0 ? [`and ${more} more`] : []),
       ...(fields.length > 0 ? [`With ${inWords(fields)}`] : []),
     ],
+    confirm: `Run on ${connectionName}`,
     reason: `run SQL that changes ${connectionName}${everyRow ? ", with no WHERE: it can touch every row" : ""}`,
   });
 }

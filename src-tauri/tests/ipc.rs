@@ -156,7 +156,7 @@ fn errors_arrive_as_code_message_and_postgres_fields() {
     assert_eq!(
         err,
         json!({
-            "code": "VALIDATION", "message": "Host is required",
+            "code": "VALIDATION", "message": "Enter the host.",
             "pgCode": null, "detail": null, "hint": null, "position": null, "place": null
         })
     );
@@ -765,7 +765,10 @@ fn schema_commands_need_an_open_connection() {
     ] {
         let err = ipc.call(cmd, args).unwrap_err();
         assert_eq!(err["code"], "NOT_CONNECTED", "{cmd}: {err}");
-        assert_eq!(err["message"], "not connected to nope");
+        assert_eq!(
+            err["message"],
+            "Not connected. Connect again, then try once more."
+        );
     }
 }
 
@@ -1515,7 +1518,7 @@ fn preview_and_apply_changes_through_ipc() {
     assert_eq!(err["code"], "CHANGE_FAILED");
     assert_eq!(
         err["message"],
-        "Change 1 of 1 (update row id = 999) failed: row changed or missing — nothing was saved."
+        "Change 1 of 1 (update row id = 999) failed: the row was changed or deleted since you loaded it. Reload to see it as it is now. Nothing was saved."
     );
 
     // The connection's safe mode is enforced by the backend, not only by the UI.
@@ -3939,10 +3942,7 @@ fn connections_move_between_macs_in_a_file_without_secrets() {
         .unwrap_err();
     assert!(
         err["message"].as_str().unwrap().contains("\"No host\"")
-            && err["message"]
-                .as_str()
-                .unwrap()
-                .contains("Host is required"),
+            && err["message"].as_str().unwrap().contains("Enter the host."),
         "{err}"
     );
 }

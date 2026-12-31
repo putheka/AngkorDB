@@ -61,6 +61,7 @@ export function DropRoleDialog({ connectionId, role, roles, onClose }: Props) {
       const approved = await approve({
         title: `Drop role ${role.name} on ${connectionName}?`,
         lines: preview.data.statements.map((s) => s.sql),
+        confirm: `Drop ${role.name}`,
         reason: `drop role ${role.name} on ${connectionName}`,
       });
       if (!approved) return;

@@ -98,6 +98,7 @@ export function SchemaDialog({ connectionId, mode, current, onClose }: Props) {
       const approved = await approve({
         title: `${verb} the schema ${mode === "create" ? name.trim() : chosen} on ${connectionName}?`,
         lines: preview.data?.statements.map((s) => s.sql) ?? [],
+        confirm: `${verb} ${mode === "create" ? name.trim() : chosen}`,
         reason: `${verb.toLowerCase()} a schema on ${connectionName}`,
       });
       if (!approved) return;
@@ -229,7 +230,7 @@ export function SchemaDialog({ connectionId, mode, current, onClose }: Props) {
             <TypeToConfirm
               id="schema-type-name"
               word={chosen}
-              hold="Drop"
+              hold="Drop schema"
               value={typed}
               onChange={setTyped}
             />
@@ -255,7 +256,7 @@ export function SchemaDialog({ connectionId, mode, current, onClose }: Props) {
                 disabled={!preview.data || running}
                 onConfirm={() => void run(true)}
               >
-                Drop
+                Drop schema
               </HoldButton>
             ) : (
               <Button
@@ -263,7 +264,7 @@ export function SchemaDialog({ connectionId, mode, current, onClose }: Props) {
                 variant={mode === "drop" ? "destructive" : "default"}
                 disabled={!ready || running}
               >
-                {running ? `${verb}…` : verb}
+                {running ? `${verb}…` : `${verb} schema`}
               </Button>
             )}
           </DialogFooter>

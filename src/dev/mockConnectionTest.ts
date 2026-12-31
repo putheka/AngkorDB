@@ -65,10 +65,7 @@ function stop(
       `There is no server called ${host}.`,
       "Check the spelling, and that you are on the right network or VPN.",
       "host",
-      error(
-        "CONNECTION",
-        "error connecting to server: failed to lookup address information: nodename nor servname provided, or not known",
-      ),
+      error("CONNECTION", "Could not connect: there is no server with that name. Check the host."),
     );
   }
   if (host.includes("bad")) {
@@ -77,7 +74,10 @@ function stop(
       `${host} answers, but nothing listens on port ${port}.`,
       "Check the port (PostgreSQL uses 5432 unless told otherwise) and that the server runs.",
       "port",
-      error("CONNECTION", "error connecting to server: Connection refused (os error 61)"),
+      error(
+        "CONNECTION",
+        "Could not connect: the server refused the connection. Check that it is running, and the port.",
+      ),
     );
   }
   if (thrown?.stage === "ssl") {

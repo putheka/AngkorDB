@@ -1885,7 +1885,7 @@ export function DataGrid({
                       if (target) editing.onRevert(target, menuColumn.column.name);
                     }}
                   >
-                    {menuIsNew ? "Back to DEFAULT" : "Revert change"}
+                    {menuIsNew ? "Back to DEFAULT" : "Take back change"}
                   </ContextMenuItem>
                 )}
                 <ContextMenuSeparator />

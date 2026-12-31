@@ -61,7 +61,7 @@ export function actionsFor(
   const list: [ObjectActionId, string, boolean][] = [
     ["open", "Open in new tab", openable],
     ["beside", "Open beside", openable && besideTab],
-    ["pin", pinned ? "Unpin from sidebar" : "Pin to sidebar", openable],
+    ["pin", pinned ? "Unpin from the explorer" : "Pin to the explorer", openable],
     ["structure", "Open structure", openable],
     ["diagram", "Show in diagram", openable],
     ["query", "New query from it", true],

@@ -179,6 +179,7 @@ function Body({
               ? `Create the database ${targetName} and restore the backup into it`
               : `Restore the backup into ${targetName}${restoreForm.clean ? ", dropping what is in the backup first" : ""}`,
           ],
+          confirm: `Restore into ${targetName}`,
           reason: `restore a backup into ${targetName} on ${connectionName}`,
         });
         if (!approved) return;

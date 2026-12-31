@@ -297,6 +297,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
                 ...(fields.length > 0 ? [`With ${inWords(fields)}`] : []),
                 "It runs for real inside a transaction that is rolled back afterwards.",
               ],
+              confirm: `Run on ${connectionName}`,
               reason: `analyze SQL that changes ${connectionName}`,
             });
             if (!ok) return;

@@ -28,7 +28,7 @@ export const dayOf = (ms: number) =>
 
 /** `since Dec 3, 2026`; the counters of a server that never reset them have no date. */
 export const countedSince = ({ countingSince }: Pick<TableHealth, "countingSince">) =>
-  countingSince === null ? "since Postgres started counting" : `since ${dayOf(countingSince)}`;
+  countingSince === null ? "since PostgreSQL started counting" : `since ${dayOf(countingSince)}`;
 
 export function findHealthProblems(
   health: TableHealth,
@@ -47,7 +47,7 @@ export function findHealthProblems(
   const deadRows = health.deadRows ?? 0;
   const changed = health.changedSinceAnalyze ?? 0;
   if (health.neverAnalyzed && liveRows + changed > 0) {
-    analyze("never-analyzed", "Never analyzed, so Postgres guesses how to read it.");
+    analyze("never-analyzed", "Never analyzed, so PostgreSQL guesses how to read it.");
   } else if (changed >= MANY_CHANGES && changed > liveRows * LARGE_PART) {
     const when = health.analyzedAt === null ? "" : ` (${formatAgo(health.analyzedAt, now)})`;
     analyze("stale", `${formatCompact(changed)} rows changed since the last ANALYZE${when}.`);

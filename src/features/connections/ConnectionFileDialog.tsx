@@ -232,9 +232,9 @@ export function ConnectionFileDialog({ mode, connections, onClose }: Props) {
                           {file?.items[index]?.needsSslKeySecret && (
                             <Input
                               type="password"
-                              aria-label={`TLS key passphrase for ${item.name}`}
+                              aria-label={`SSL key passphrase for ${item.name}`}
                               className="h-7 w-40 text-xs"
-                              placeholder="TLS key passphrase"
+                              placeholder="SSL key passphrase"
                               autoComplete="new-password"
                               value={secrets.get(index)?.sslKeySecret ?? ""}
                               onChange={(e) => typed(index, { sslKeySecret: e.target.value })}

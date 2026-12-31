@@ -306,9 +306,9 @@ impl HistoryStore {
     }
 
     fn lock(&self) -> AppResult<std::sync::MutexGuard<'_, Connection>> {
-        self.db
-            .lock()
-            .map_err(|_| AppError::Internal("the history database lock is poisoned".into()))
+        self.db.lock().map_err(|_| {
+            AppError::Internal("The query history stopped working. Restart AngkorDB.".into())
+        })
     }
 
     /// Remember a statement that ran. Running the same one again right after only updates the

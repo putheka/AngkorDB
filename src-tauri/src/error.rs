@@ -8,41 +8,41 @@ use crate::db::ssh::HostKeyProblem;
 /// `{ code, message, pgCode?, detail?, hint?, position? }` (ANG-8 D9).
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
-    #[error("connection not found: {0}")]
+    #[error("That connection is not in the list any more.")]
     ConnectionNotFound(String),
 
     /// The connection exists but no session is open for it.
-    #[error("not connected to {0}")]
+    #[error("Not connected. Connect again, then try once more.")]
     NotConnected(String),
 
-    /// A table, view or other database object that doesn't exist.
-    #[error("{0} not found")]
+    /// What there is no such thing of: "table public.users", "saved query 7".
+    #[error("There is no {0}.")]
     NotFound(String),
 
     #[error(transparent)]
     Postgres(#[from] tokio_postgres::Error),
 
     /// The server could not be reached: no such host, port closed, no route.
-    #[error("error connecting to server: {0}")]
+    #[error("{}", unreachable(&.0.to_string()))]
     Unreachable(std::io::Error),
 
-    #[error("connection pool error: {0}")]
+    #[error("Could not get a connection to the server: {0}")]
     Pool(String),
 
-    #[error("timed out: {0}")]
+    #[error("Timed out: {0}")]
     Timeout(String),
 
-    #[error("TLS setup failed: {0}")]
+    #[error("Could not set up encryption (TLS): {0}")]
     Tls(String),
 
     /// The user's input is invalid (empty host, bad URL, ...). The message is shown as-is.
     #[error("{0}")]
     Validation(String),
 
-    #[error("could not read or write settings: {0}")]
+    #[error("Could not read or save the app's own files: {0}")]
     Storage(String),
 
-    #[error("Keychain error: {0}")]
+    #[error("Could not use the Keychain: {0}")]
     Keychain(String),
 
     #[error("{0}")]
@@ -106,7 +106,7 @@ impl AppError {
 
     /// Human-readable message. For server errors this is Postgres' own message,
     /// without tokio-postgres' "db error: ERROR:" prefix. For connection errors the
-    /// underlying cause is appended ("error connecting to server: Connection refused").
+    /// cause is said in words ("Could not connect: the server refused the connection. …").
     pub fn message(&self) -> String {
         match self {
             Self::Postgres(e) => match (e.as_db_error(), std::error::Error::source(e)) {
@@ -114,11 +114,14 @@ impl AppError {
                 _ if tls_explanation(e).is_some() => {
                     tls_explanation(e).unwrap_or_else(|| e.to_string())
                 }
-                (None, Some(cause)) => format!("{e}: {cause}"),
-                (None, None) => e.to_string(),
+                (None, cause) => driver_text(&e.to_string(), cause.map(ToString::to_string)),
             },
             Self::Change { what, source, .. } => {
-                format!("{what} failed: {} — nothing was saved.", source.message())
+                let why = source.message();
+                format!(
+                    "{what} failed: {}. Nothing was saved.",
+                    why.trim_end_matches('.')
+                )
             }
             other => other.to_string(),
         }
@@ -222,6 +225,40 @@ impl specta::Type for AppError {
     }
 }
 
+/// Why the server could not be reached, and what to look at. `cause` is the system's own text.
+fn unreachable(cause: &str) -> String {
+    let known = cause.to_lowercase();
+    if known.contains("refused") {
+        "Could not connect: the server refused the connection. Check that it is running, and the port."
+            .to_owned()
+    } else if known.contains("timed out") {
+        "Could not connect: the server did not answer. Check the host, and a VPN or firewall on the way."
+            .to_owned()
+    } else if known.contains("lookup address") {
+        "Could not connect: there is no server with that name. Check the host.".to_owned()
+    } else {
+        format!("Could not connect: {}", without_code(cause))
+    }
+}
+
+/// "Connection reset by peer (os error 54)" without the number.
+fn without_code(text: &str) -> &str {
+    text.split(" (os error").next().unwrap_or(text)
+}
+
+/// What the driver says when it is not the server that complains.
+fn driver_text(text: &str, cause: Option<String>) -> String {
+    match (text, cause) {
+        ("error connecting to server", Some(cause)) => unreachable(&cause),
+        ("error communicating with the server", Some(cause)) => {
+            format!("The connection was lost: {}", without_code(&cause))
+        }
+        ("connection closed", _) => "The connection was closed.".to_owned(),
+        (text, Some(cause)) => format!("{text}: {cause}"),
+        (text, None) => text.to_owned(),
+    }
+}
+
 pub type AppResult<T> = Result<T, AppError>;
 
 /// What went wrong in a TLS handshake, in words that say what to do. Looks through the causes of
@@ -263,7 +300,39 @@ mod tests {
         let json = serde_json::to_string(&AppError::ConnectionNotFound("abc".into())).unwrap();
         assert_eq!(
             json,
-            r#"{"code":"CONNECTION_NOT_FOUND","message":"connection not found: abc","pgCode":null,"detail":null,"hint":null,"position":null,"place":null}"#
+            r#"{"code":"CONNECTION_NOT_FOUND","message":"That connection is not in the list any more.","pgCode":null,"detail":null,"hint":null,"position":null,"place":null}"#
+        );
+    }
+
+    #[test]
+    fn a_server_that_cannot_be_reached_says_what_to_look_at() {
+        let io = |text: &str| AppError::Unreachable(std::io::Error::other(text.to_owned()));
+        let refused = io("Connection refused (os error 61)").message();
+        assert!(refused.contains("Check that it is running"), "{refused}");
+        let unknown = io("failed to lookup address information: not known").message();
+        assert!(unknown.ends_with("Check the host."), "{unknown}");
+        assert_eq!(
+            io("Network is down (os error 50)").message(),
+            "Could not connect: Network is down"
+        );
+        assert_eq!(
+            driver_text(
+                "error communicating with the server",
+                Some("Broken pipe (os error 32)".into())
+            ),
+            "The connection was lost: Broken pipe"
+        );
+        assert_eq!(
+            driver_text("connection closed", None),
+            "The connection was closed."
+        );
+    }
+
+    #[test]
+    fn what_is_missing_is_named_once() {
+        assert_eq!(
+            AppError::NotFound("notebook /a.angkordb-notebook".into()).message(),
+            "There is no notebook /a.angkordb-notebook."
         );
     }
 }

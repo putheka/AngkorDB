@@ -36,7 +36,7 @@ export function SslFields({ form, update, error }: PartProps) {
           <div className="flex gap-2">
             {verifiesCertificate(form.sslMode) && (
               <FileButton
-                label="CA Cert…"
+                label="CA cert…"
                 value={form.sslRootCert}
                 onChange={(sslRootCert) => update({ sslRootCert })}
               />

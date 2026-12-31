@@ -511,6 +511,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
         const approved = await approve({
           title: `Save changes to ${connectionName}?`,
           lines: [describePending(pendingNow), `in ${tab.schema}.${tab.name}`],
+          confirm: `Save to ${connectionName}`,
           reason: `save changes to ${connectionName}`,
         });
         if (approved) {
@@ -684,7 +685,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               {...(readOnly
                 ? {
                     onRefuse: () =>
-                      notify("Read only", {
+                      notify("This connection is read-only", {
                         id: "read-only",
                         failed: true,
                         description: readOnly.reason,

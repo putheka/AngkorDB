@@ -73,7 +73,7 @@ export function findProblems(changes: ChangeSet, columns: readonly CheckableColu
 /** The refusal in the words that are about the cell; which change it was is seen in the grid. */
 export function refusalText({ message, place }: Pick<AppError, "message" | "place">): string {
   if (place?.rule) return `It breaks the rule ${place.rule.name}: ${place.rule.definition}`;
-  return /failed: (.+) — nothing was saved\.$/s.exec(message)?.[1] ?? message;
+  return /failed: (.+)\. Nothing was saved\.$/s.exec(message)?.[1] ?? message;
 }
 
 /** The cells the server's refusal is about. None when it is about a deleted row. */

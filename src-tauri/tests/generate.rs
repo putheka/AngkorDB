@@ -284,7 +284,7 @@ async fn a_request_that_cannot_be_written_is_refused_before_anything_is_sent() {
     assert!(refuse(generated).await.contains("is generated"));
     let mut missing = one(&["qty"], vec![some(1)]);
     missing.table = "no_such_table".into();
-    assert!(refuse(missing).await.contains("not found"));
+    assert!(refuse(missing).await.contains("There is no table"));
     assert_eq!(count(&session, "order_items").await, 0);
 
     session.close().await;

@@ -98,7 +98,7 @@ function UpdateCard() {
     case "error":
       body = (
         <>
-          <p className="font-medium text-destructive">The update did not work</p>
+          <p className="font-medium text-destructive">The update was not installed</p>
           <p className="text-xs text-muted-foreground">{status.message}</p>
         </>
       );

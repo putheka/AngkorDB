@@ -334,7 +334,7 @@ async fn write_unit(
     match outcome {
         Ok(()) if !job.cancelled() => {
             tokio::fs::rename(&part, file).await.map_err(|e| {
-                AppError::Internal(format!("could not save {}: {e}", file.display()))
+                AppError::Internal(format!("Could not save {}: {e}", file.display()))
             })?;
             job.finish_unit(file);
             Ok(())
@@ -439,7 +439,7 @@ async fn write_out(
 }
 
 fn write_error(e: std::io::Error) -> AppError {
-    AppError::Internal(format!("could not write the file: {e}"))
+    AppError::Internal(format!("Could not write the file: {e}"))
 }
 
 /// A statement that is not a query can't be a cursor: say what can be exported.

@@ -61,7 +61,7 @@ export function ConnectionDialogs() {
                 remove.mutate(deleting.id, { onError: (e) => setProblem(errorMessage(e)) })
               }
             >
-              Delete
+              Delete connection
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

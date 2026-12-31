@@ -281,7 +281,7 @@ async fn a_failing_change_rolls_the_whole_batch_back_and_says_which_one() {
         message.starts_with("Change 2 of 3 (change type of column status) failed:"),
         "{message}"
     );
-    assert!(message.ends_with("nothing was saved."), "{message}");
+    assert!(message.ends_with("Nothing was saved."), "{message}");
 
     let s = structure(&session, "orders").await;
     assert!(

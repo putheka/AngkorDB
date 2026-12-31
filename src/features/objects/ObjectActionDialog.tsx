@@ -22,6 +22,7 @@ import { SqlText } from "@/features/query/SqlText";
 import { TypeToConfirm } from "@/features/safety/TypeToConfirm";
 import { useWriteApproval } from "@/features/safety/approval";
 import { errorDetails, errorMessage } from "@/lib/errors";
+import { cutText } from "@/lib/cutText";
 import { commands } from "@/lib/ipc";
 
 export type ObjectAction = "rename" | "truncate" | "drop" | "refresh";
@@ -90,7 +91,7 @@ export function ObjectActionDialog({ connectionId, action, object, onClose }: Pr
     action === "rename"
       ? `Rename ${object.name}`
       : action === "truncate"
-        ? `Empty ${object.name}?`
+        ? `Truncate ${object.name}?`
         : action === "refresh"
           ? `Refresh ${object.name}`
           : `Drop ${object.name}?`;
@@ -103,6 +104,9 @@ export function ObjectActionDialog({ connectionId, action, object, onClose }: Pr
           ? "Refresh"
           : "Drop";
 
+  /** On the button; the title has the whole name. */
+  const doIt = `${verb} ${cutText(object.name, 28)}`;
+
   /** `held`: the button was held down, so nothing has to be typed. */
   const run = async (held = false) => {
     if (running || !(ready || (held && preview.data))) return;
@@ -112,6 +116,7 @@ export function ObjectActionDialog({ connectionId, action, object, onClose }: Pr
       const approved = await approve({
         title: `${verb} ${object.schema}.${object.name} on ${connectionName}?`,
         lines: preview.data?.statements.map((s) => s.sql) ?? [],
+        confirm: `${verb} ${object.name}`,
         reason: `${verb.toLowerCase()} ${object.name} on ${connectionName}`,
       });
       if (!approved) return;
@@ -267,7 +272,7 @@ export function ObjectActionDialog({ connectionId, action, object, onClose }: Pr
             <TypeToConfirm
               id="type-name"
               word={object.name}
-              hold={verb}
+              hold={doIt}
               value={typed}
               onChange={setTyped}
             />
@@ -294,7 +299,7 @@ export function ObjectActionDialog({ connectionId, action, object, onClose }: Pr
                 disabled={!preview.data || running}
                 onConfirm={() => void run(true)}
               >
-                {verb}
+                {doIt}
               </HoldButton>
             ) : (
               <Button
@@ -302,7 +307,7 @@ export function ObjectActionDialog({ connectionId, action, object, onClose }: Pr
                 variant={destructive ? "destructive" : "default"}
                 disabled={!ready || running}
               >
-                {running ? `${verb}…` : verb}
+                {running ? `${verb}…` : doIt}
               </Button>
             )}
           </DialogFooter>

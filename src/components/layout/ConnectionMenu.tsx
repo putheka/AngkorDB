@@ -38,7 +38,7 @@ function ReadOnlyTag({ className }: { className?: string }) {
   return (
     <span className={cn("flex shrink-0 items-center gap-1 text-foreground", className)}>
       <LockIcon className="size-3" />
-      Read only
+      Read-only
     </span>
   );
 }

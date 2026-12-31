@@ -60,7 +60,7 @@ export function asksFor(connection: SharedConnection): string[] {
         : "jump host key passphrase",
     );
   }
-  if (connection.needsSslKeySecret) asks.push("TLS key passphrase");
+  if (connection.needsSslKeySecret) asks.push("SSL key passphrase");
   return asks;
 }
 

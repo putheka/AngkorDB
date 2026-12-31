@@ -108,7 +108,7 @@ function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: stri
   const [acting, setActing] = useState<DbObject | null>(null);
   const actions = useObjectActions(connectionId, (message) =>
     // The search is closed by then.
-    notify("That did not work", { description: message, failed: true }),
+    notify("The source could not be opened", { description: message, failed: true }),
   );
   const run = (id: ObjectActionId, object: DbObject) => {
     close();

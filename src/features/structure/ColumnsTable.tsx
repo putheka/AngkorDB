@@ -263,7 +263,7 @@ function ColumnRow({
               size="icon-xs"
               className="-my-1"
               variant="ghost"
-              aria-label={`Undo the changes to ${column.name}`}
+              aria-label={`Take back the changes to ${column.name}`}
               onClick={() => editing.onRevert(column.name)}
             >
               <RotateCcwIcon />

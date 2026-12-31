@@ -75,7 +75,8 @@ export function barsOf(histogram: Histogram, timeZone: string | undefined): Bar[
 
 /** Why Postgres knows nothing, and that reading the rows would tell. */
 export const MISSING: Record<NoStatistics, string> = {
-  neverAnalyzed: "This table was never analyzed, so Postgres knows nothing about its columns yet.",
-  view: "Postgres keeps no statistics about a view.",
-  unknown: "Postgres has no statistics about this column, or your role may not see them.",
+  neverAnalyzed:
+    "This table was never analyzed, so PostgreSQL knows nothing about its columns yet.",
+  view: "PostgreSQL keeps no statistics about a view.",
+  unknown: "PostgreSQL has no statistics about this column, or your role may not see them.",
 };

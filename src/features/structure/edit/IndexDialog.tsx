@@ -69,7 +69,8 @@ export function IndexDialog({ columnNames, onAdd, onClose }: Props) {
         <DialogHeader>
           <DialogTitle>New index</DialogTitle>
           <DialogDescription>
-            It is added to the staged changes; the SQL is shown before anything runs.
+            It is added to the changes that are not saved yet; the SQL is shown before anything
+            runs.
           </DialogDescription>
         </DialogHeader>
 

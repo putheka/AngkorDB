@@ -21,7 +21,7 @@ export function ReadOnlyBanner({
     >
       <LockIcon className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">
-        <span className="font-medium text-foreground">Read only.</span> {reason}
+        <span className="font-medium text-foreground">Read-only.</span> {reason}
       </span>
       <Button size="xs" variant="ghost" className="text-foreground" onClick={onWayOut}>
         {wayOut.label}

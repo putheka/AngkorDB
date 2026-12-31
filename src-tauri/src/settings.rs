@@ -27,7 +27,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) {
     .maximizable(false)
     .build();
     if let Err(e) = built {
-        eprintln!("could not open the settings window: {e}");
+        eprintln!("Could not open the settings window: {e}");
     }
 }
 

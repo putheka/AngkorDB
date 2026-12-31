@@ -70,6 +70,7 @@ export function useApplyDiagram({
           statements.length,
           built.statements.some((s) => s.destructive),
         ),
+        confirm: `Change ${name}`,
         reason: `change the tables of ${name}`,
       });
       if (!approved) return;

@@ -139,6 +139,7 @@ export function CreateTableDialog({ connectionId, schema, onClose }: Props) {
       const approved = await approve({
         title: `Create ${schema}.${name.trim()} on ${connectionName}?`,
         lines: [`${count} ${count === 1 ? "column" : "columns"}`],
+        confirm: `Create ${name.trim()}`,
         reason: `create the table ${name.trim()} on ${connectionName}`,
       });
       if (!approved) return;

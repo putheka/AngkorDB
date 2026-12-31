@@ -66,7 +66,7 @@ test("what a connection will ask for", () => {
         ssh: { host: "b", port: 22, user: "u", auth: { kind: "password" }, hasSecret: false },
       }),
     ),
-    ["password", "SSH password", "TLS key passphrase"],
+    ["password", "SSH password", "SSL key passphrase"],
   );
   assert.deepEqual(
     asksFor(

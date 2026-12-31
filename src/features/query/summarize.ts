@@ -15,6 +15,6 @@ export function summarize(outcome: StatementOutcome): string {
         ? `${outcome.command} · ${number.format(outcome.affected)} ${outcome.affected === 1 ? "row" : "rows"}`
         : outcome.command || "Done";
     case "error":
-      return "Error";
+      return "Failed";
   }
 }

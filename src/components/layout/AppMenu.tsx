@@ -63,7 +63,11 @@ export function AppMenu() {
           className="font-normal text-muted-foreground"
           title={info.data ? `Build ${info.data.build}` : undefined}
         >
-          {info.data ? `${info.data.name} v${info.data.version}` : info.isError ? "IPC error" : "…"}
+          {info.data
+            ? `${info.data.name} v${info.data.version}`
+            : info.isError
+              ? "Version unknown"
+              : "…"}
         </DropdownMenuLabel>
       </DropdownMenuContent>
     </DropdownMenu>

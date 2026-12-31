@@ -197,6 +197,7 @@ export function ImportDialog({ connectionId, seed, onClose }: Props) {
             ? `${form.truncate ? "Empty the table, then add" : "Add"} the rows of the file to ${seed.schema}.${targetName}`
             : `Create ${seed.schema}.${targetName} and add the rows of the file`,
         ],
+        confirm: `Import into ${targetName}`,
         reason: `import a file into ${targetName} on ${connectionName}`,
       });
       if (!approved) return;

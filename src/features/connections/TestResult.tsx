@@ -12,7 +12,7 @@ const STAGES: Record<TestStage, string> = {
   ssh: "SSH server",
   port: "Reach port",
   ssl: "SSL",
-  signIn: "Sign in",
+  signIn: "Log in",
   database: "Open database",
 };
 

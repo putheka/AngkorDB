@@ -78,7 +78,7 @@ export const COMMANDS: readonly CommandDef[] = [
   },
   {
     id: "app.sidebar",
-    title: "Show or hide the sidebar",
+    title: "Show or hide the explorer",
     group: "General",
     scope: "app",
     keys: ["Cmd+Digit0"],
@@ -362,7 +362,7 @@ export const COMMANDS: readonly CommandDef[] = [
   },
   {
     id: "sidebar.filter",
-    title: "Search the sidebar",
+    title: "Filter the explorer",
     group: "General",
     scope: "sidebar",
     keys: [],

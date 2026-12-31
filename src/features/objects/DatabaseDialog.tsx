@@ -133,6 +133,7 @@ export function DatabaseDialog({ connectionId, mode, onClose }: Props) {
       const approved = await approve({
         title: `${verb} the database ${mode === "create" ? name.trim() : dropName} on ${connectionName}?`,
         lines: preview.data?.statements.map((s) => s.sql) ?? [],
+        confirm: `${verb} ${mode === "create" ? name.trim() : dropName}`,
         reason: `${verb.toLowerCase()} a database on ${connectionName}`,
       });
       if (!approved) return;

@@ -122,7 +122,7 @@ export function BookmarkMenu({ connectionId, tab }: { connectionId: string; tab:
                   onSelect={() => deleteBookmark(connectionId, bookmark)}
                 >
                   <Trash2Icon />
-                  Delete
+                  Delete bookmark
                 </DropdownMenuItem>
               </>
             )}

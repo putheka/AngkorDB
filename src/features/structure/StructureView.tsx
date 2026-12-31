@@ -134,6 +134,7 @@ export function StructureView({ connectionId, tab, section, onSection }: Props) 
         title: `Change the structure of ${schema}.${table} on ${connectionName}?`,
         ruinous: edits.droppedColumns.length > 0,
         lines: [describeEdits(edits)],
+        confirm: `Change ${table}`,
         reason: `change the structure of ${table} on ${connectionName}`,
       });
       if (!approved) return;

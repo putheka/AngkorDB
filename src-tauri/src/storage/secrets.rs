@@ -118,7 +118,7 @@ impl SecretStore for UnavailableSecrets {
 
 #[cfg(not(target_os = "macos"))]
 fn unavailable() -> AppError {
-    AppError::Keychain("the macOS Keychain is only available on macOS".into())
+    AppError::Keychain("it is only there on macOS".into())
 }
 
 /// The secret store the app uses.

@@ -45,6 +45,7 @@ export function useTableHealth(
       const approved = await approve({
         title: `Run ANALYZE on ${schema}.${table} on ${name}?`,
         lines: [`ANALYZE ${target};`],
+        confirm: "Run ANALYZE",
         reason: `analyze ${table} on ${name}`,
       });
       if (!approved) return;

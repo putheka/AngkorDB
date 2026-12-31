@@ -32,7 +32,7 @@ function SidebarFrame({ peek, children }: { peek: boolean; children: ReactNode }
     >
       {children}
       <Splitter
-        label="Resize sidebar"
+        label="Resize the explorer"
         size={width}
         usual={SIDEBAR_DEFAULT}
         min={SIDEBAR_MIN}

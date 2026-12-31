@@ -106,7 +106,7 @@ export function checkForeignKey(
       : `${to.table}.${to.column} is not unique on its own: a foreign key needs a primary key or a unique constraint on just that column.`;
   }
   if (!typesCompatible(column.typeName, referenced.typeName)) {
-    return `${from.table}.${from.column} is ${column.typeName} but ${to.table}.${to.column} is ${referenced.typeName}: Postgres can't compare them.`;
+    return `${from.table}.${from.column} is ${column.typeName} but ${to.table}.${to.column} is ${referenced.typeName}: PostgreSQL can't compare them.`;
   }
   const same = diagram.foreignKeys.find(
     (k) =>

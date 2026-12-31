@@ -47,10 +47,12 @@ pub fn relation(desc: &TableDescription) -> String {
 }
 
 pub fn find_column<'a>(desc: &'a TableDescription, name: &str) -> AppResult<&'a ColumnInfo> {
-    desc.columns
-        .iter()
-        .find(|c| c.name == name)
-        .ok_or_else(|| AppError::Validation(format!("{} has no column \"{name}\"", desc.name)))
+    desc.columns.iter().find(|c| c.name == name).ok_or_else(|| {
+        AppError::Validation(format!(
+            "{} has no column \"{name}\". Reload the table.",
+            desc.name
+        ))
+    })
 }
 
 /// Bind `value` and return its placeholder cast to the column's type.
@@ -535,7 +537,9 @@ pub async fn count_rows(
     let rows = run(client, &built).await?;
     let count: i64 = rows
         .first()
-        .ok_or_else(|| AppError::Internal("count(*) returned no row".into()))?
+        .ok_or_else(|| {
+            AppError::Internal("The server did not say how many rows there are.".into())
+        })?
         .try_get(0)?;
     Ok(RowCount {
         count: count as f64,
@@ -594,7 +598,9 @@ pub async fn count_matching(
     };
     let found: i64 = rows
         .first()
-        .ok_or_else(|| AppError::Internal("count(*) returned no row".into()))?
+        .ok_or_else(|| {
+            AppError::Internal("The server did not say how many rows there are.".into())
+        })?
         .try_get(0)?;
     let found = u32::try_from(found).unwrap_or(u32::MAX);
     Ok(LimitedCount {

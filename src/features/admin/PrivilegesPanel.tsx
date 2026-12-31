@@ -313,6 +313,7 @@ function ReviewDialog({
       const approved = await approve({
         title: `Change privileges on ${connectionName}?`,
         lines: preview.data.statements.map((s) => s.sql),
+        confirm: "Change privileges",
         reason: `change privileges on ${connectionName}`,
       });
       if (!approved) return;

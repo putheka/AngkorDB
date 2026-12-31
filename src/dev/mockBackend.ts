@@ -270,9 +270,13 @@ function parseUrl(text: string): ParsedConnectionUrl {
 }
 
 function requireOpen(id: string) {
-  if (!openConnections.has(id)) throw appError("NOT_CONNECTED", `not connected to ${id}`);
+  if (!openConnections.has(id))
+    throw appError("NOT_CONNECTED", "Not connected. Connect again, then try once more.");
   if (window.mockServerDown) {
-    throw appError("CONNECTION", "error connecting to server: Connection refused");
+    throw appError(
+      "CONNECTION",
+      "Could not connect: the server refused the connection. Check that it is running, and the port.",
+    );
   }
 }
 
@@ -447,7 +451,8 @@ const handlers: Record<string, Handler> = {
 
   duplicate_connection: (args) => {
     const original = connections.find((c) => c.id === args["id"]);
-    if (!original) throw appError("CONNECTION_NOT_FOUND", "connection not found");
+    if (!original)
+      throw appError("CONNECTION_NOT_FOUND", "That connection is not in the list any more.");
     const copy = { ...original, id: crypto.randomUUID(), name: `${original.name} copy` };
     connections = [...connections, copy];
     return copy;
@@ -615,7 +620,10 @@ const handlers: Record<string, Handler> = {
       checkSsh(target);
     }
     if (target?.host.includes("example.com")) {
-      throw appError("CONNECTION", "error connecting to server: Connection timed out");
+      throw appError(
+        "CONNECTION",
+        "Could not connect: the server did not answer. Check the host, and a VPN or firewall on the way.",
+      );
     }
     openConnections.add(String(args["id"]));
     return { serverVersion: "16.4", latencyMs: 8 };
@@ -719,7 +727,9 @@ const handlers: Record<string, Handler> = {
   },
   connection_health: () => {
     return {
-      lost: window.mockServerDown ? "error connecting to server: Connection refused" : null,
+      lost: window.mockServerDown
+        ? "Could not connect: the server refused the connection. Check that it is running, and the port."
+        : null,
       reconnects: 0,
       lostTransactions: [],
     };
@@ -874,7 +884,7 @@ const handlers: Record<string, Handler> = {
     }
     const text = notebookFiles.get(path);
     if (text === undefined) {
-      throw appError("NOT_FOUND", `The notebook ${path} is not there any more.`);
+      throw appError("NOT_FOUND", `There is no notebook at ${path}.`);
     }
     return text;
   },

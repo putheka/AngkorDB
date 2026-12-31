@@ -70,5 +70,5 @@ test("no action is there twice, and only Drop is marked as dangerous", () => {
     );
   }
   const [, pin] = actionsFor({ kind: "table" }, { writable: true, pinned: true });
-  assert.equal(pin?.label, "Unpin from sidebar");
+  assert.equal(pin?.label, "Unpin from the explorer");
 });

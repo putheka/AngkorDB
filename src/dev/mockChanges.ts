@@ -69,7 +69,10 @@ function build(desc: TableDescription, changes: TableChanges): Step[] {
       sql: `DELETE FROM ${table} WHERE ${where.sql}`,
       run: (rows) => {
         const at = locate(desc, rows, ref);
-        if (at < 0) throw new Error("row changed or missing");
+        if (at < 0)
+          throw new Error(
+            "the row was changed or deleted since you loaded it. Reload to see it as it is now",
+          );
         return rows.filter((_, i) => i !== at);
       },
     });
@@ -85,7 +88,10 @@ function build(desc: TableDescription, changes: TableChanges): Step[] {
       run: (rows) => {
         const at = locate(desc, rows, ref);
         const found = rows[at];
-        if (!found) throw new Error("row changed or missing");
+        if (!found)
+          throw new Error(
+            "the row was changed or deleted since you loaded it. Reload to see it as it is now",
+          );
         const next = [...found];
         for (const [name, value] of Object.entries(values)) {
           const reason = breaks(value);
@@ -207,7 +213,7 @@ export function createChangeHandlers(
           const at = Object.entries(values ?? {}).find(([, v]) => breaks(v))?.[0];
           throw appError(
             "CHANGE_FAILED",
-            `Change ${i + 1} of ${steps.length} (${step.label}) failed: ${reason} — nothing was saved.`,
+            `Change ${i + 1} of ${steps.length} (${step.label}) failed: ${reason}. Nothing was saved.`,
             {
               pgCode: reason.startsWith("value too long") ? "22001" : null,
               place: {

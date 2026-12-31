@@ -98,7 +98,7 @@ export function PinnedTables({ connectionId }: { connectionId: string }) {
         </ContextMenuTrigger>
         <ContextMenuContent>
           <ContextMenuItem onSelect={() => setPins(togglePin(pins, table))}>
-            {index === null ? "Pin to sidebar" : "Unpin from sidebar"}
+            {index === null ? "Pin to the explorer" : "Unpin from the explorer"}
           </ContextMenuItem>
           {index !== null && (
             <>

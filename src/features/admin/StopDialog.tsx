@@ -59,6 +59,7 @@ export function StopDialog({ connectionId, backend, action, onDone, onClose }: P
       const approved = await approve({
         title: `${terminate ? "Close" : "Cancel"} process ${pid} on ${connectionName}?`,
         lines: [sql],
+        confirm: terminate ? "Close connection" : "Cancel query",
         reason: `${terminate ? "close" : "cancel"} process ${pid} on ${connectionName}`,
       });
       if (!approved) return;

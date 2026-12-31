@@ -172,7 +172,7 @@ impl ConnectionManager {
             PasswordChange::Set { value } => {
                 if value.is_empty() {
                     return Err(AppError::Validation(
-                        "The password is empty. Leave it unchanged or remove the saved one".into(),
+                        "The password is empty. Leave it unchanged or remove the saved one.".into(),
                     ));
                 }
                 self.secret_set(&config.id, &value).await?;
@@ -208,7 +208,7 @@ impl ConnectionManager {
                     PasswordChange::Set { value } => {
                         if value.is_empty() {
                             return Err(AppError::Validation(
-                                "The SSH password is empty. Leave it unchanged or remove the saved one"
+                                "The SSH password is empty. Leave it unchanged or remove the saved one."
                                     .into(),
                             ));
                         }
@@ -247,7 +247,7 @@ impl ConnectionManager {
                     PasswordChange::Set { value } => {
                         if value.is_empty() {
                             return Err(AppError::Validation(
-                                "The jump host's password is empty. Leave it unchanged or remove the saved one"
+                                "The jump host's password is empty. Leave it unchanged or remove the saved one."
                                     .into(),
                             ));
                         }
@@ -286,7 +286,7 @@ impl ConnectionManager {
                     PasswordChange::Set { value } => {
                         if value.is_empty() {
                             return Err(AppError::Validation(
-                                "The key passphrase is empty. Leave it unchanged or remove the saved one"
+                                "The key passphrase is empty. Leave it unchanged or remove the saved one."
                                     .into(),
                             ));
                         }
@@ -564,18 +564,18 @@ fn normalize(mut config: ConnectionConfig) -> AppResult<ConnectionConfig> {
         .filter(|g| !g.is_empty());
 
     if config.host.is_empty() {
-        return Err(AppError::Validation("Host is required".into()));
+        return Err(AppError::Validation("Enter the host.".into()));
     }
     if config.port == 0 {
         return Err(AppError::Validation(
-            "Port must be between 1 and 65535".into(),
+            "The port must be between 1 and 65535.".into(),
         ));
     }
     if config.user.is_empty() {
-        return Err(AppError::Validation("User is required".into()));
+        return Err(AppError::Validation("Enter the user.".into()));
     }
     if config.database.is_empty() {
-        return Err(AppError::Validation("Database is required".into()));
+        return Err(AppError::Validation("Enter the database.".into()));
     }
     if let Some(ssh) = config.ssh.take() {
         config.ssh = Some(normalize_ssh(ssh)?);
@@ -598,7 +598,7 @@ fn normalize_ssl_files(mut files: SslFiles) -> AppResult<Option<SslFiles>> {
     files.client_key = clean(files.client_key.take());
     if files.client_cert.is_some() != files.client_key.is_some() {
         return Err(AppError::Validation(
-            "A client certificate and its key go together: give both, or neither".into(),
+            "A client certificate and its key go together: give both, or neither.".into(),
         ));
     }
     if files.root_cert.is_none() && files.client_cert.is_none() {
@@ -619,23 +619,21 @@ fn normalize_jump(mut jump: SshJump) -> AppResult<SshJump> {
     jump.host = jump.host.trim().to_owned();
     jump.user = jump.user.trim().to_owned();
     if jump.host.is_empty() {
-        return Err(AppError::Validation("The jump host is required".into()));
+        return Err(AppError::Validation("Enter the jump host.".into()));
     }
     if jump.port == 0 {
         return Err(AppError::Validation(
-            "The jump host's port must be between 1 and 65535".into(),
+            "The jump host's port must be between 1 and 65535.".into(),
         ));
     }
     if jump.user.is_empty() {
-        return Err(AppError::Validation(
-            "The jump host's user is required".into(),
-        ));
+        return Err(AppError::Validation("Enter the jump host's user.".into()));
     }
     if let SshAuth::PrivateKey { path } = &mut jump.auth {
         *path = path.trim().to_owned();
         if path.is_empty() {
             return Err(AppError::Validation(
-                "Give the path of the jump host's private key file".into(),
+                "Choose the jump host's private key file.".into(),
             ));
         }
     }
@@ -649,22 +647,20 @@ fn normalize_ssh(mut ssh: SshConfig) -> AppResult<SshConfig> {
     ssh.host = ssh.host.trim().to_owned();
     ssh.user = ssh.user.trim().to_owned();
     if ssh.host.is_empty() {
-        return Err(AppError::Validation("The SSH host is required".into()));
+        return Err(AppError::Validation("Enter the SSH host.".into()));
     }
     if ssh.port == 0 {
         return Err(AppError::Validation(
-            "The SSH port must be between 1 and 65535".into(),
+            "The SSH port must be between 1 and 65535.".into(),
         ));
     }
     if ssh.user.is_empty() {
-        return Err(AppError::Validation("The SSH user is required".into()));
+        return Err(AppError::Validation("Enter the SSH user.".into()));
     }
     if let SshAuth::PrivateKey { path } = &mut ssh.auth {
         *path = path.trim().to_owned();
         if path.is_empty() {
-            return Err(AppError::Validation(
-                "Give the path of the private key file".into(),
-            ));
+            return Err(AppError::Validation("Choose the private key file.".into()));
         }
     }
     // A key or password that is no longer used would be a secret kept for nothing.

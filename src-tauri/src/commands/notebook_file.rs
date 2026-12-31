@@ -42,10 +42,9 @@ fn checked_path(path: &str) -> AppResult<&Path> {
 pub async fn read_notebook_file(path: String) -> AppResult<String> {
     let path = checked_path(&path)?;
     let meta = fs::metadata(path).map_err(|e| match e.kind() {
-        std::io::ErrorKind::NotFound => AppError::NotFound(format!(
-            "The notebook {} is not there any more.",
-            path.display()
-        )),
+        std::io::ErrorKind::NotFound => {
+            AppError::NotFound(format!("notebook at {}", path.display()))
+        }
         _ => invalid(format!("Can't open {}: {e}.", path.display())),
     })?;
     if !meta.is_file() {

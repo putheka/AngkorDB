@@ -94,7 +94,7 @@ fn writes<'a>(
         let locked = column.generated || column.identity == Some(ColumnIdentity::Always);
         if locked && *value != CellValue::Default {
             return Err(AppError::Validation(format!(
-                "column \"{name}\" is generated and can't be written"
+                "The database makes the value of \"{name}\" itself: it can't be written."
             )));
         }
         cells.push(column);
@@ -123,7 +123,7 @@ fn where_row(
             let got: BTreeSet<&str> = given.iter().map(String::as_str).collect();
             if expected != got || given.len() != columns.len() || values.len() != given.len() {
                 return Err(AppError::Validation(format!(
-                    "rows of {} are identified by ({}), not ({})",
+                    "The rows of {} are told apart by ({}), not by ({}). Reload the table.",
                     desc.name,
                     columns.join(", "),
                     given.join(", ")
@@ -147,7 +147,7 @@ fn where_row(
             format!("ctid {ctid}"),
         )),
         _ => Err(AppError::Validation(format!(
-            "the row reference doesn't match how {} identifies its rows",
+            "The rows of {} are told apart in another way now. Reload the table.",
             desc.name
         ))),
     }
@@ -233,7 +233,7 @@ async fn read_rows(
             RowRef::Ctid { ctid } if columns.is_empty() => lists[0].push(ctid),
             _ => {
                 return Err(AppError::Validation(
-                    "the rows are not all identified the same way".into(),
+                    "These rows can't be told apart in one way. Reload the table.".into(),
                 ));
             }
         }
@@ -318,7 +318,7 @@ fn no_repeats(rows: impl Iterator<Item = String>, what: &str) -> AppResult<()> {
     for row in rows {
         if !seen.insert(row.clone()) {
             return Err(AppError::Validation(format!(
-                "the same row is {what} twice ({row})"
+                "The same row is {what} twice ({row})."
             )));
         }
     }
@@ -368,7 +368,7 @@ pub fn build(
         let cells = writes(desc, &update.values)?;
         if cells.is_empty() {
             return Err(AppError::Validation(
-                "an update with nothing to change".into(),
+                "There is nothing to change in one of the rows.".into(),
             ));
         }
         let mut binder = Binder::new(inline);
@@ -607,9 +607,11 @@ async fn run_all(
 
         match statement.kind {
             Kind::Insert => {
-                let row = rows
-                    .first()
-                    .ok_or_else(|| fail(AppError::Internal("INSERT returned no row".into())))?;
+                let row = rows.first().ok_or_else(|| {
+                    fail(AppError::Internal(
+                        "The new row did not come back from the server.".into(),
+                    ))
+                })?;
                 result
                     .inserted
                     .push(cells(row, desc.columns.len()).map_err(fail)?);
@@ -618,7 +620,7 @@ async fn run_all(
             Kind::Update | Kind::Delete => {
                 match rows.len() {
                     1 => {}
-                    0 => return Err(fail(AppError::Conflict("row changed or missing".into()))),
+                    0 => return Err(fail(AppError::Conflict("the row was changed or deleted since you loaded it. Reload to see it as it is now.".into()))),
                     n => {
                         return Err(fail(AppError::Conflict(format!(
                             "it matched {n} rows, not 1"

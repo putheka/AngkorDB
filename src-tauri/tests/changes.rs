@@ -415,7 +415,7 @@ async fn a_failing_change_rolls_everything_back_and_names_itself() {
     assert!(
         message.contains("Change 3 of 3 (insert new row 1)")
             && message.contains("value too long for type character varying(3)")
-            && message.ends_with("nothing was saved."),
+            && message.ends_with("Nothing was saved."),
         "{message}"
     );
 
@@ -534,7 +534,7 @@ async fn a_row_changed_or_deleted_meanwhile_rolls_back() {
     assert_eq!(err.code(), "CHANGE_FAILED");
     assert!(
         err.message()
-            .contains("Change 2 of 2 (update row id = 2) failed: row changed or missing"),
+            .contains("Change 2 of 2 (update row id = 2) failed: the row was changed or deleted"),
         "{}",
         err.message()
     );
@@ -558,7 +558,7 @@ async fn a_row_changed_or_deleted_meanwhile_rolls_back() {
     .await
     .unwrap_err();
     assert!(
-        err.message().contains("row changed or missing"),
+        err.message().contains("the row was changed or deleted"),
         "{}",
         err.message()
     );
@@ -937,7 +937,7 @@ async fn pasting_existing_rows_back_reports_the_key_conflict() {
     assert!(
         message.contains("Change 1 of 3 (insert new row 1)")
             && message.contains("duplicate key value violates unique constraint")
-            && message.ends_with("nothing was saved."),
+            && message.ends_with("Nothing was saved."),
         "{message}"
     );
     assert_eq!(page(&session, schema, "codes").await.rows.len(), 3);

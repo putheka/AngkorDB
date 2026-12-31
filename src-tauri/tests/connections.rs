@@ -138,10 +138,10 @@ async fn validates_and_normalizes_input() {
     let f = fixture();
 
     let cases: [Case; 4] = [
-        (|c| c.host = "  ".into(), "Host"),
-        (|c| c.port = 0, "Port"),
-        (|c| c.user = String::new(), "User"),
-        (|c| c.database = " ".into(), "Database"),
+        (|c| c.host = "  ".into(), "the host"),
+        (|c| c.port = 0, "port"),
+        (|c| c.user = String::new(), "the user"),
+        (|c| c.database = " ".into(), "the database"),
     ];
     for (mutate, expected) in cases {
         let mut bad = config("X");

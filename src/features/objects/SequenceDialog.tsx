@@ -68,6 +68,7 @@ export function SequenceDialog({
       const approved = await approve({
         title: `Set ${object.schema}.${object.name} on ${connectionName}?`,
         lines: preview.data.statements.map((s) => s.sql),
+        confirm: `Set ${object.name}`,
         reason: `set the sequence ${object.name} on ${connectionName}`,
       });
       if (!approved) return;

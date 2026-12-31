@@ -295,7 +295,7 @@ async fn only_tables_have_a_plan_and_a_missing_one_is_not_found() {
     assert!(view.message().contains("not a table"), "{}", view.message());
     let missing = generator_plan(&meta, "public", "nope").await.unwrap_err();
     assert!(
-        missing.message().contains("not found"),
+        missing.message().contains("There is no table"),
         "{}",
         missing.message()
     );

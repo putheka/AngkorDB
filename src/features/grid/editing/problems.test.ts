@@ -163,7 +163,7 @@ test("the server's refusal is found in the staged edits", () => {
   );
   assert.equal(
     refusalText({
-      message: "Change 1 of 2 (update row id = 7) failed: value too long — nothing was saved.",
+      message: "Change 1 of 2 (update row id = 7) failed: value too long. Nothing was saved.",
       place: { ...place, rule: null },
     }),
     "value too long",

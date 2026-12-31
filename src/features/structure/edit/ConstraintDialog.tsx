@@ -32,7 +32,7 @@ const ACTIONS: { id: RefAction; label: string }[] = [
   { id: "noAction", label: "No action (refuse if rows point at it)" },
   { id: "restrict", label: "Restrict (refuse, even when deferred)" },
   { id: "cascade", label: "Cascade (delete or update them too)" },
-  { id: "setNull", label: "Set null" },
+  { id: "setNull", label: "Set NULL" },
   { id: "setDefault", label: "Set default" },
 ];
 
@@ -118,7 +118,8 @@ export function ConstraintDialog({ connectionId, schema, columnNames, onAdd, onC
         <DialogHeader>
           <DialogTitle>New constraint</DialogTitle>
           <DialogDescription>
-            It is added to the staged changes; the SQL is shown before anything runs.
+            It is added to the changes that are not saved yet; the SQL is shown before anything
+            runs.
           </DialogDescription>
         </DialogHeader>
 

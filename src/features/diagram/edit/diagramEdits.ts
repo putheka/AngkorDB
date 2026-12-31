@@ -553,7 +553,7 @@ const NAME_BYTES = 63;
 function checkName(what: string, name: string): string | null {
   if (name.trim() === "") return `Give the ${what} a name.`;
   if (new TextEncoder().encode(name).length > NAME_BYTES) {
-    return `The ${what} name "${cutText(name, 20)}" is longer than ${NAME_BYTES} bytes: Postgres would cut it.`;
+    return `The ${what} name "${cutText(name, 20)}" is longer than ${NAME_BYTES} bytes: PostgreSQL would cut it.`;
   }
   return null;
 }
@@ -710,7 +710,7 @@ function warningsOf(model: Model): string[] {
         out.push(
           column.using === null || column.using.trim() === ""
             ? `${name} changes type with no USING: it fails if the values can't be cast.`
-            : `${name} changes type: Postgres rewrites the table.`,
+            : `${name} changes type: PostgreSQL rewrites the table.`,
         );
       }
     }

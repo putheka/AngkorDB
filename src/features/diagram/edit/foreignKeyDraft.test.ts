@@ -72,7 +72,7 @@ test("a column pointing at a unique column of another table is fine", () => {
   // Unique constraints count, not only primary keys; types of one kind are compatible.
   assert.equal(
     check(["orders", "note"], ["users", "email"]),
-    "orders.note is text but users.email is citext: Postgres can't compare them.",
+    "orders.note is text but users.email is citext: PostgreSQL can't compare them.",
   );
   assert.equal(check(["orders", "user_id"], ["orders", "id"]), null);
 });

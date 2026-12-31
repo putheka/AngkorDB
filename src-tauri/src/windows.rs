@@ -428,7 +428,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, registry: &WindowRegistry, start: St
     }
     match builder.build() {
         Ok(window) => style(&window),
-        Err(e) => eprintln!("could not open a window: {e}"),
+        Err(e) => eprintln!("Could not open a window: {e}"),
     }
 }
 

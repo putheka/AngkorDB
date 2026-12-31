@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { HoldButton } from "@/components/HoldButton";
 import { confirmationMatches } from "@/features/objects/createTable";
 import { useApprovalStore, type ApprovalLine, type Question } from "@/features/safety/approval";
+import { cutText } from "@/lib/cutText";
 import { TypeToConfirm } from "@/features/safety/TypeToConfirm";
 
 const TYPE_ID = "type-connection";
@@ -25,7 +26,8 @@ export function WriteApprovalDialog() {
   // Typed for one question; the next one starts empty.
   const [entry, setTyped] = useState<{ request: Question; text: string } | null>(null);
   const typed = entry !== null && entry.request === request ? entry.text : "";
-  const yes = request?.confirm ?? "Continue";
+  // A name can be 63 letters long; the title has all of it.
+  const yes = cutText(request?.confirm ?? "", 32);
   const matches = confirmationMatches(typed, request?.hold ?? "");
 
   return (

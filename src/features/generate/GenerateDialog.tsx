@@ -168,6 +168,7 @@ function Editor({
           `${form.rowCount.toLocaleString("en-US")} rows of test data (seed ${form.seed}) into ${shown.names.join(", ")}`,
           "In one transaction: if a row is refused or you stop, none are kept.",
         ],
+        confirm: `Add ${form.rowCount.toLocaleString("en-US")} rows`,
         reason: `add generated rows to ${plan.table} on ${connectionName}`,
       });
       if (!approved) return;

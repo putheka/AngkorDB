@@ -186,7 +186,7 @@ function SavedRow({
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" onSelect={onDelete}>
-          Delete
+          Delete query
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
