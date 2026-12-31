@@ -5,6 +5,7 @@
  */
 import type {
   RowMatch,
+  SkippedTable,
   TableMatch,
   TableProblem,
   ValueMatch,
@@ -84,7 +85,8 @@ export interface Merged {
 
 /**
  * The search and its retries as one result: a retried table leaves the problems as soon as its
- * retry has run, and its matches join the others in table order.
+ * retry has run, and its matches come last. Nothing that is on screen ever moves: matches are in
+ * the order they were found.
  */
 export function mergeResults(
   base: ValueSearchStatus | undefined,
@@ -99,7 +101,6 @@ export function mergeResults(
     matches.push(...status.matches);
     problems.push(...status.problems);
   }
-  matches.sort((a, b) => a.table.localeCompare(b.table));
   return {
     matches,
     problems,
@@ -173,18 +174,57 @@ export function pieces(
   return out;
 }
 
+/** The tables it looked at: all of them, or after Stop or a lost connection those it got to. */
+const tablesReached = (status: ValueSearchStatus): number =>
+  status.state === "cancelled" || status.state === "failed"
+    ? status.tablesDone
+    : status.tablesTotal;
+
 /** One line under the results: what was searched. */
 export function summary(status: ValueSearchStatus, found: number, notSearched = 0): string {
   const total = status.tablesTotal.toLocaleString("en-US");
-  const searched = Math.max(0, status.tablesTotal - notSearched).toLocaleString("en-US");
+  const reached = tablesReached(status);
+  const all = reached >= status.tablesTotal && notSearched === 0;
+  const searched = Math.max(0, reached - notSearched).toLocaleString("en-US");
   const parts = [
-    notSearched > 0
+    !all
       ? `${searched} of ${total} tables searched`
       : `${total} ${status.tablesTotal === 1 ? "table" : "tables"} searched`,
   ];
-  if (status.tablesSkipped > 0) {
-    parts.push(`${status.tablesSkipped.toLocaleString("en-US")} skipped (no column that fits)`);
+  if (status.skipped.length > 0) {
+    parts.push(`${status.skipped.length.toLocaleString("en-US")} skipped`);
   }
   parts.push(found === 0 ? "nothing found" : `found in ${found}`);
   return parts.join(" · ");
+}
+
+/** "app_settings and 2 others have no column that could hold it", one sentence for each reason. */
+export function skippedText(skipped: readonly SkippedTable[]): string[] {
+  const say = (reason: SkippedTable["reason"], one: string, several: string) => {
+    const names = skipped.filter((s) => s.reason === reason).map((s) => s.table);
+    if (names.length === 0) return [];
+    return [`${names.join(", ")}: ${names.length === 1 ? one : several}.`];
+  };
+  return [
+    ...say("notAllowed", "your role may not read it", "your role may not read them"),
+    ...say(
+      "noColumn",
+      "it has no column that could hold this value",
+      "they have no column that could hold this value",
+    ),
+  ];
+}
+
+/** "Nothing in public holds “x”. 8 tables were searched." */
+export function nothingText(schema: string, value: string, status: ValueSearchStatus): string {
+  const n = tablesReached(status);
+  if (n < status.tablesTotal) {
+    const total = status.tablesTotal.toLocaleString("en-US");
+    return `“${value}” was not in the ${n.toLocaleString("en-US")} of ${total} tables of ${schema} searched so far.`;
+  }
+  const searched =
+    n === 0
+      ? "No table has a column that could hold it."
+      : `${n.toLocaleString("en-US")} ${n === 1 ? "table was" : "tables were"} searched.`;
+  return `Nothing in ${schema} holds “${value}”. ${searched}`;
 }

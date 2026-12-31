@@ -1,33 +1,45 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, Loader2Icon, SearchIcon, TriangleAlertIcon } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 import type { ObjectKind, TableMatch, ValueSearchStatus } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { openTableWhere } from "@/features/grid/fkNavigation";
+import { useRowFocus } from "@/features/grid/rowFocus";
+import { useTableViews } from "@/features/grid/tableViews";
 import {
   RETRY_TIMEOUT_MS,
   formProblem,
   fraction,
   keyText,
   mergeResults,
+  nothingText,
   openCondition,
   pieces,
   rowsText,
+  skippedText,
   summary,
   toRequest,
   type SearchForm,
 } from "@/features/search/searchModel";
-import { tabState, useSearchTabs } from "@/features/search/searchTabs";
+import { forgetResults, tabState, useSearchTabs } from "@/features/search/searchTabs";
 import { track } from "@/features/jobs/jobs";
 import { OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import { useObjects } from "@/features/sidebar/useSchema";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
-import { useTabsStore } from "@/stores/tabs";
+import { useLayoutStore } from "@/stores/layout";
+import { tableTabId, useTabsStore } from "@/stores/tabs";
 
 const SELECT = "h-8 rounded-lg border bg-background px-2 text-sm";
 const SEARCHABLE: ObjectKind[] = ["table", "partitionedTable", "materializedView"];
@@ -42,6 +54,8 @@ function useSearchStatus(id: string | null) {
     refetchInterval: (query) =>
       query.state.data?.state === "running" || !query.state.data ? 250 : false,
     retry: false,
+    // Still there after an hour in another tab; `forgetResults` lets go of it.
+    gcTime: Infinity,
   });
 }
 
@@ -56,6 +70,8 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
   const saved = useSearchTabs((s) => s.byTab[tabId]);
   const state = saved ?? tabState(tabId);
   const { form, searchId, retries } = state;
+  // What the results are about, while something else is typed in the box.
+  const asked = state.asked ?? form;
   const setForm = (patch: Partial<SearchForm>) => useSearchTabs.getState().setForm(tabId, patch);
 
   const objects = useObjects(connectionId, schema);
@@ -68,6 +84,7 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
       refetchInterval: (query: { state: { data?: ValueSearchStatus } }) =>
         query.state.data?.state === "running" || !query.state.data ? 250 : (false as const),
       retry: false,
+      gcTime: Infinity,
     })),
   });
 
@@ -105,7 +122,11 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
         connectionId,
         tabId,
       });
-      useSearchTabs.getState().update(tabId, { connectionId, searchId: id, retries: [] });
+      const before = tabState(tabId);
+      useSearchTabs
+        .getState()
+        .update(tabId, { connectionId, asked: form, searchId: id, retries: [], at: null });
+      forgetResults(before);
     } catch (e) {
       setProblem(errorMessage(e));
     }
@@ -115,12 +136,12 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
     try {
       const id = await commands.startValueSearch(
         connectionId,
-        toRequest(schema, form, { tables: [table], tableTimeoutMs: RETRY_TIMEOUT_MS }),
+        toRequest(schema, asked, { tables: [table], tableTimeoutMs: RETRY_TIMEOUT_MS }),
       );
       track({
         id,
         kind: "search",
-        what: `“${form.value.trim()}” in ${table}`,
+        what: `“${asked.value.trim()}” in ${table}`,
         connectionId,
         tabId,
       });
@@ -136,12 +157,18 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
   const kindOf = (table: string): ObjectKind =>
     objects.data?.find((o) => o.name === table)?.kind ?? "table";
 
-  /** Show a table, and when a row is given only that row. */
-  async function open(match: TableMatch, row: TableMatch["sample"][number] | null) {
+  /** Show a table, and when a row is given only that row, with its details. */
+  async function open(match: TableMatch, index: number | null) {
+    const row = index === null ? undefined : match.sample[index];
     const conditions = row ? openCondition(match, row) : null;
+    useSearchTabs.getState().update(tabId, { at: hitId(match, index) });
     try {
       if (conditions) {
         await openTableWhere(connectionId, match.schema, match.table, conditions);
+        const table = tableTabId(match.schema, match.table);
+        useTableViews.getState().update(table, { mode: "data" });
+        if (!useLayoutStore.getState().detailOpen) useLayoutStore.getState().toggleDetail();
+        useRowFocus.getState().request(table);
       } else {
         useTabsStore
           .getState()
@@ -164,6 +191,26 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart]);
 
+  // Back from a row that was opened here: the cursor is on that hit again.
+  const list = useRef<HTMLDivElement>(null);
+  const [cameBackTo] = useState(state.at);
+  useEffect(() => {
+    if (cameBackTo === null) return;
+    list.current?.querySelector<HTMLElement>(`[data-hit="${CSS.escape(cameBackTo)}"]`)?.focus();
+  }, [cameBackTo]);
+
+  /** The arrows go through the hits, and up from the first one to the box. */
+  const box = useRef<HTMLInputElement>(null);
+  const onArrows = (e: KeyboardEvent<HTMLElement>) => {
+    const hits = [...(list.current?.querySelectorAll<HTMLElement>("[data-hit]") ?? [])];
+    const at = hits.findIndex((hit) => hit === document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: hits.length - 1 }[e.key];
+    if (to === undefined || e.metaKey || e.altKey || hits.length === 0) return;
+    e.preventDefault();
+    if (to < 0) box.current?.focus();
+    else hits[Math.min(to, hits.length - 1)]?.focus();
+  };
+
   const failed = searched?.state === "failed" ? searched.error : null;
   const shownError = problem ?? (failed ? failed.message : null);
 
@@ -176,7 +223,9 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
         <div className="relative min-w-60 flex-1">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
-            autoFocus
+            ref={box}
+            autoFocus={cameBackTo === null}
+            onKeyDown={(e) => e.key === "ArrowDown" && onArrows(e)}
             value={form.value}
             onChange={(e) => {
               setProblem(null);
@@ -261,7 +310,7 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
         />
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div ref={list} onKeyDown={onArrows} className="min-h-0 flex-1 overflow-y-auto p-3">
         {searchId === null ? (
           <Hint schema={schema} />
         ) : (
@@ -270,9 +319,9 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
               <MatchCard
                 key={`${match.schema}.${match.table}`}
                 match={match}
-                form={form}
+                form={asked}
                 icon={kindOf(match.table)}
-                onOpen={(row) => void open(match, row)}
+                onOpen={(index) => void open(match, index)}
               />
             ))}
             {!running &&
@@ -280,32 +329,47 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
               merged.matches.length === 0 &&
               merged.problems.length === 0 && (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  Nothing in {schema} holds “{form.value}”.
+                  {nothingText(schema, asked.value, searched)}
                 </p>
               )}
-            {merged.problems.length > 0 && (
-              <Problems
-                problems={merged.problems}
-                retrying={retries
-                  .filter((r) => {
-                    const s = retryStatuses[retries.indexOf(r)]?.data;
-                    return !s || s.state === "running";
-                  })
-                  .map((r) => r.table)}
-                onRetry={(table) => void retry(table)}
-              />
-            )}
-            {!running && searched && (
-              <p className="text-xs text-muted-foreground">
-                {summary(searched, merged.matches.length, merged.problems.length)}
-              </p>
-            )}
           </div>
         )}
       </div>
+
+      {/* Below the list and not in it, so that nothing under the pointer moves. */}
+      {searched && (merged.problems.length > 0 || !running) && (
+        <footer className="max-h-40 shrink-0 overflow-y-auto border-t px-3 py-2 text-xs text-muted-foreground">
+          {merged.problems.length > 0 && (
+            <Problems
+              problems={merged.problems}
+              retrying={retries
+                .filter((_, i) => (retryStatuses[i]?.data?.state ?? "running") === "running")
+                .map((r) => r.table)}
+              onRetry={(table) => void retry(table)}
+            />
+          )}
+          {!running && (
+            <details>
+              <summary className="w-fit cursor-default marker:text-muted-foreground/60">
+                {summary(searched, merged.matches.length, merged.problems.length)}
+              </summary>
+              <div className="flex flex-col gap-0.5 pt-1 pl-3 select-text">
+                {searched.skipped.length === 0 ? (
+                  <p>No table was skipped.</p>
+                ) : (
+                  skippedText(searched.skipped).map((line) => <p key={line}>{line}</p>)
+                )}
+              </div>
+            </details>
+          )}
+        </footer>
+      )}
     </div>
   );
 }
+
+/** Which hit it is, for the way back. Without a row: the table itself. */
+const hitId = (match: TableMatch, index: number | null) => `${match.table}:${index ?? "table"}`;
 
 function Hint({ schema }: { schema: string }) {
   return (
@@ -432,7 +496,7 @@ function MatchCard({
   match: TableMatch;
   form: SearchForm;
   icon: ObjectKind;
-  onOpen: (row: TableMatch["sample"][number] | null) => void;
+  onOpen: (index: number | null) => void;
 }) {
   const Icon = OBJECT_ICONS[icon];
   return (
@@ -466,15 +530,25 @@ function MatchCard({
             <li key={i}>
               <button
                 type="button"
-                className="flex w-full flex-wrap items-baseline gap-x-4 gap-y-0.5 px-3 py-1.5 text-left text-sm hover:bg-muted/50"
-                title="Open this row"
-                onClick={() => onOpen(row)}
+                data-hit={hitId(match, i)}
+                className="flex w-full flex-wrap items-baseline gap-x-4 gap-y-0.5 px-3 py-1.5 text-left text-sm outline-none hover:bg-muted/50 focus-visible:bg-accent"
+                title="Open this row with its details"
+                onClick={() => onOpen(i)}
               >
                 {where && <span className="font-mono text-xs text-muted-foreground">{where}</span>}
                 {row.cells.map((cell) => (
                   <span key={cell.column} className="min-w-0 truncate font-mono text-xs">
                     <span className="text-muted-foreground">{cell.column}: </span>
                     <Highlighted text={cell.value} form={form} />
+                  </span>
+                ))}
+                {row.about.map((field) => (
+                  <span
+                    key={field.column}
+                    title={`${field.column}: ${field.value}`}
+                    className="max-w-56 min-w-0 truncate text-xs text-muted-foreground"
+                  >
+                    {field.column}: <span className="text-foreground/80">{field.value}</span>
                   </span>
                 ))}
               </button>
@@ -501,20 +575,17 @@ function Problems({
   onRetry: (table: string) => void;
 }) {
   return (
-    <section className="rounded-lg border border-warning-solid/40 bg-warning-solid/5">
-      <h3 className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium">
+    <section className="pb-1.5">
+      <h3 className="flex items-center gap-2 font-medium text-foreground">
         <TriangleAlertIcon className="size-3.5 text-warning" />
         {problems.length === 1
           ? "1 table was not searched"
           : `${problems.length} tables were not searched`}
       </h3>
-      <ul className="divide-y">
+      <ul>
         {problems.map((p) => (
-          <li
-            key={`${p.schema}.${p.table}`}
-            className="flex items-center gap-3 px-3 py-1.5 text-sm"
-          >
-            <span className="font-mono text-xs">{p.table}</span>
+          <li key={`${p.schema}.${p.table}`} className="flex min-h-7 items-center gap-3 pl-5.5">
+            <span className="text-foreground">{p.table}</span>
             <span
               className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
               title={p.message}
@@ -525,7 +596,7 @@ function Problems({
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="xs"
                 disabled={retrying.includes(p.table)}
                 onClick={() => onRetry(p.table)}
               >

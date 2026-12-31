@@ -74,7 +74,7 @@ test("generated rows, a search and a comparison, running and done", () => {
     tablesDone: 3,
     tablesTotal: 12,
     current: null,
-    tablesSkipped: 0,
+    skipped: [],
     matches: [],
     problems: [],
     error: null,

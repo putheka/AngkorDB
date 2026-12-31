@@ -1953,6 +1953,8 @@ export type RowMatch = {
 	/**  The primary key of the row, in the order of `TableMatch::key_columns`. */
 	key: (string | null)[],
 	cells: CellMatch[],
+	/**  A few other fields of it, to know the row by. The ones that name it come first. */
+	about: CellMatch[],
 };
 
 export type RowPage = {
@@ -2092,6 +2094,17 @@ export type SharedConnection = {
 	needsSshSecret?: boolean,
 	needsSslKeySecret?: boolean,
 	needsSshJumpSecret?: boolean,
+};
+
+export type SkipReason = 
+/**  None of its columns could hold this value. */
+"noColumn" | 
+/**  The role may not read it. */
+"notAllowed";
+
+export type SkippedTable = {
+	table: string,
+	reason: SkipReason,
 };
 
 export type SortDir = "asc" | "desc";
@@ -2658,8 +2671,8 @@ export type ValueSearchStatus = {
 	tablesTotal: number,
 	/**  The table being searched. */
 	current: string | null,
-	/**  Tables without a column that could hold the value, or that can't be read. */
-	tablesSkipped: number,
+	/**  Tables that are not looked into at all. */
+	skipped: SkippedTable[],
 	matches: TableMatch[],
 	problems: TableProblem[],
 	error: AppError | null,

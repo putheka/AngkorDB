@@ -17,8 +17,8 @@ use crate::db::rows::quote_ident;
 use crate::db::session::Session;
 use crate::error::{AppError, AppResult};
 use crate::models::value_search::{
-    CellMatch, ColumnMatch, RowMatch, TableMatch, TableProblem, ValueMatch, ValueSearchRequest,
-    ValueSearchState, ValueSearchStatus,
+    CellMatch, ColumnMatch, RowMatch, SkipReason, SkippedTable, TableMatch, TableProblem,
+    ValueMatch, ValueSearchRequest, ValueSearchState, ValueSearchStatus,
 };
 
 /// Rows counted per table. Past this the table says "more".
@@ -31,6 +31,53 @@ const MAX_TIMEOUT_MS: u32 = 600_000;
 const MAX_VALUE_CHARS: usize = 1_000;
 /// Characters of a cell that are sent back.
 const CELL_CHARS: i32 = 200;
+/// Other fields shown with a row, and how many are read to find that many with something in them.
+const ABOUT: usize = 3;
+const ABOUT_READ: usize = 8;
+const ABOUT_CHARS: i32 = 80;
+
+/// Columns that usually name a row, best first. The same as `rowTitle.ts`.
+const NAMES: [&str; 8] = [
+    "name",
+    "full_name",
+    "display_name",
+    "title",
+    "label",
+    "username",
+    "email",
+    "slug",
+];
+
+/// The columns to know a row by: what names it, then the others in their order. Not the key,
+/// which is shown anyway, and not what is long or unreadable.
+fn about_columns(columns: &[(String, String)], keys: &[String]) -> Vec<String> {
+    let rank = |name: &str| {
+        let name = name.to_lowercase();
+        let like_a_name = ["name", "title", "email"].iter().any(|n| name.contains(n));
+        NAMES
+            .iter()
+            .position(|n| *n == name)
+            .unwrap_or(if like_a_name {
+                NAMES.len()
+            } else {
+                NAMES.len() + 1
+            })
+    };
+    let mut fit: Vec<&String> = columns
+        .iter()
+        .filter(|(name, type_name)| {
+            !keys.contains(name)
+                && !type_name.starts_with('_')
+                && !matches!(
+                    type_name.as_str(),
+                    "bytea" | "json" | "jsonb" | "xml" | "tsvector"
+                )
+        })
+        .map(|(name, _)| name)
+        .collect();
+    fit.sort_by_key(|name| rank(name));
+    fit.into_iter().take(ABOUT_READ).cloned().collect()
+}
 
 /// What a column holds, as far as comparing it with a value goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,6 +176,7 @@ fn statements(
     schema: &str,
     table: &str,
     key_columns: &[String],
+    about: &[String],
     found: &[Predicate],
 ) -> (String, String) {
     let from = format!("{}.{}", quote_ident(schema), quote_ident(table));
@@ -167,8 +215,15 @@ fn statements(
         })
         .collect::<Vec<_>>()
         .join(", ");
-    let rows =
-        format!("SELECT {keys}ARRAY[{cells}]::text[] FROM {from} WHERE {any} LIMIT {SAMPLE_ROWS}");
+    let others = about
+        .iter()
+        .map(|name| format!("left({}::text, {ABOUT_CHARS})", quote_ident(name)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let rows = format!(
+        "SELECT {keys}ARRAY[{cells}]::text[], ARRAY[{others}]::text[] FROM {from} WHERE {any} \
+         LIMIT {SAMPLE_ROWS}"
+    );
     (count, rows)
 }
 
@@ -188,7 +243,7 @@ impl ValueSearchJob {
                 tables_done: 0,
                 tables_total: 0,
                 current: None,
-                tables_skipped: 0,
+                skipped: Vec::new(),
                 matches: Vec::new(),
                 problems: Vec::new(),
                 error: None,
@@ -240,6 +295,8 @@ struct Candidate {
     table: String,
     key_columns: Vec<String>,
     columns: Vec<(String, ColumnKind)>,
+    /// Every column with its (base) type.
+    all: Vec<(String, String)>,
     readable: bool,
 }
 
@@ -295,12 +352,16 @@ async fn candidates(client: &Client, schema: &str) -> AppResult<Vec<Candidate>> 
                 table,
                 key_columns: row.get(4),
                 columns: Vec::new(),
+                all: Vec::new(),
                 readable: row.get(5),
             });
         }
         let type_name: String = row.get(2);
-        if let (Some(kind), Some(last)) = (kind_of(&type_name, row.get(3)), tables.last_mut()) {
-            last.columns.push((row.get(1), kind));
+        if let Some(last) = tables.last_mut() {
+            if let Some(kind) = kind_of(&type_name, row.get(3)) {
+                last.columns.push((row.get(1), kind));
+            }
+            last.all.push((row.get(1), type_name));
         }
     }
     Ok(tables)
@@ -322,7 +383,7 @@ pub async fn run(
     let all = candidates(&meta, &request.schema).await?;
     drop(meta);
     let mut work = Vec::new();
-    let mut skipped = 0;
+    let mut skipped = Vec::new();
     for candidate in all {
         if !request.tables.is_empty() && !request.tables.contains(&candidate.table) {
             continue;
@@ -333,7 +394,14 @@ pub async fn run(
             Vec::new()
         };
         if found.is_empty() {
-            skipped += 1;
+            skipped.push(SkippedTable {
+                reason: if candidate.readable {
+                    SkipReason::NoColumn
+                } else {
+                    SkipReason::NotAllowed
+                },
+                table: candidate.table,
+            });
         } else {
             work.push((candidate, found));
         }
@@ -341,7 +409,7 @@ pub async fn run(
     {
         let mut status = job.lock();
         status.tables_total = u32::try_from(work.len()).unwrap_or(u32::MAX);
-        status.tables_skipped = skipped;
+        status.skipped = skipped;
     }
 
     let client = session.tab_client(job.tab()).await?;
@@ -382,10 +450,12 @@ async fn search_table(
     found: &[Predicate],
     timeout_ms: u32,
 ) -> Result<Option<TableMatch>, tokio_postgres::Error> {
+    let about = about_columns(&candidate.all, &candidate.key_columns);
     let (count_sql, rows_sql) = statements(
         &request.schema,
         &candidate.table,
         &candidate.key_columns,
+        &about,
         found,
     );
     let trimmed = request.value.trim().to_owned();
@@ -419,7 +489,7 @@ async fn search_table(
             .query(&read, &values)
             .await?
             .iter()
-            .map(|row| row_match(row, candidate.key_columns.len(), found))
+            .map(|row| row_match(row, candidate.key_columns.len(), found, &about))
             .collect();
         Ok(Some(TableMatch {
             schema: request.schema.clone(),
@@ -436,9 +506,28 @@ async fn search_table(
     outcome
 }
 
-fn row_match(row: &Row, keys: usize, found: &[Predicate]) -> RowMatch {
+fn row_match(row: &Row, keys: usize, found: &[Predicate], about: &[String]) -> RowMatch {
     let cells: Vec<Option<String>> = row.get(keys);
+    let others: Vec<Option<String>> = row.get(keys + 1);
+    let hit = |name: &String| {
+        let mut asked = found.iter().zip(&cells);
+        asked.any(|(p, cell)| p.column == *name && cell.is_some())
+    };
+    let about = about
+        .iter()
+        .zip(others)
+        .filter(|(name, _)| !hit(name))
+        .filter_map(|(name, value)| {
+            let value = value.filter(|v| !v.trim().is_empty())?;
+            Some(CellMatch {
+                column: name.clone(),
+                value,
+            })
+        })
+        .take(ABOUT)
+        .collect();
     RowMatch {
+        about,
         key: (0..keys).map(|i| row.get(i)).collect(),
         cells: cells
             .into_iter()
@@ -636,7 +725,13 @@ mod tests {
             &request("1", ValueMatch::Exact, true),
         );
         assert_eq!(found[0].sql, r#""we""ird col" = $2::int8"#);
-        let (count, rows) = statements("My Schema", "Odd\"Table", &["id".into()], &found);
+        let (count, rows) = statements(
+            "My Schema",
+            "Odd\"Table",
+            &["id".into()],
+            &["na\"me".into()],
+            &found,
+        );
         assert!(count.contains(r#"FROM "My Schema"."Odd""Table" WHERE"#));
         assert!(rows.starts_with(r#"SELECT "id"::text, ARRAY["#));
         assert!(rows.ends_with(&format!("LIMIT {SAMPLE_ROWS}")));

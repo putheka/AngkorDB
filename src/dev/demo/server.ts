@@ -220,9 +220,17 @@ function searchTable(request: ValueSearchRequest, table: string): TableMatch | n
     }),
     rows: hits.length,
     more: false,
-    sample: hits
-      .slice(0, 5)
-      .map((h) => ({ key: keys.map((k) => h.row[k.i] ?? null), cells: h.cells })),
+    sample: hits.slice(0, 5).map((h) => ({
+      key: keys.map((k) => h.row[k.i] ?? null),
+      cells: h.cells,
+      about: described.columns
+        .flatMap(({ name, isPrimaryKey }, i) => {
+          const value = h.row[i];
+          const known = isPrimaryKey || h.cells.some((c) => c.column === name);
+          return value && !known ? [{ column: name, value }] : [];
+        })
+        .slice(0, 3),
+    })),
   };
 }
 
@@ -253,7 +261,7 @@ export const demoHandlers: Record<string, Handler> = {
       tablesDone: tables.length,
       tablesTotal: tables.length,
       current: null,
-      tablesSkipped: 0,
+      skipped: [],
       matches: tables.flatMap((t) => searchTable(request, t) ?? []),
       problems: [],
       error: null,

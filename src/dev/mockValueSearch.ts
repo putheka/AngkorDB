@@ -38,6 +38,11 @@ export function cancelMockValueSearch(id: string): boolean {
   return true;
 }
 
+const ABOUT = [
+  { column: "status", value: "paid" },
+  { column: "total", value: "12.50" },
+];
+
 function matchFor(request: ValueSearchRequest, table: string): TableMatch | null {
   const value = request.value.trim().toLowerCase();
   const base = { schema: request.schema, table, more: false };
@@ -57,6 +62,10 @@ function matchFor(request: ValueSearchRequest, table: string): TableMatch | null
             { column: "email", value: "dara@example.com" },
             { column: "name", value: "Dara Sok" },
           ],
+          about: [
+            { column: "status", value: "active" },
+            { column: "created_at", value: "2026-01-01 01:00:00+00" },
+          ],
         },
       ],
     };
@@ -71,8 +80,8 @@ function matchFor(request: ValueSearchRequest, table: string): TableMatch | null
       ],
       rows: 6,
       sample: [
-        { key: ["1"], cells: [{ column: "id", value: "1" }] },
-        { key: ["16"], cells: [{ column: "user_id", value: "1" }] },
+        { key: ["1"], cells: [{ column: "id", value: "1" }], about: ABOUT },
+        { key: ["16"], cells: [{ column: "user_id", value: "1" }], about: ABOUT },
       ],
     };
   }
@@ -82,7 +91,7 @@ function matchFor(request: ValueSearchRequest, table: string): TableMatch | null
       keyColumns: ["id"],
       columns: [{ column: "id", rows: 1 }],
       rows: 1,
-      sample: [{ key: ["1"], cells: [{ column: "id", value: "1" }] }],
+      sample: [{ key: ["1"], cells: [{ column: "id", value: "1" }], about: ABOUT }],
     };
   }
   if (value === "x" && table === "wide_table") {
@@ -92,7 +101,7 @@ function matchFor(request: ValueSearchRequest, table: string): TableMatch | null
       columns: [{ column: "col_01", rows: 1_000 }],
       rows: 1_000,
       more: true,
-      sample: [{ key: [], cells: [{ column: "col_01", value: "x" }] }],
+      sample: [{ key: [], cells: [{ column: "col_01", value: "x" }], about: [] }],
     };
   }
   return null;
@@ -112,7 +121,7 @@ export function mockValueSearchStatus(id: string): ValueSearchStatus {
     tablesDone: done,
     tablesTotal: total,
     current: finished ? null : `${search.request.schema}.${search.tables[done] ?? ""}`,
-    tablesSkipped: 0,
+    skipped: [{ table: "app_settings", reason: "noColumn" }],
     matches: searched.flatMap((t) => matchFor(search.request, t) ?? []),
     problems: slow
       ? searched

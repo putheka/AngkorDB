@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use angkordb_lib::db::session::Session;
 use angkordb_lib::db::value_search::{self, ValueSearchJob};
 use angkordb_lib::models::value_search::{
-    TableMatch, ValueMatch, ValueSearchRequest, ValueSearchState, ValueSearchStatus,
+    SkipReason, TableMatch, ValueMatch, ValueSearchRequest, ValueSearchState, ValueSearchStatus,
 };
 use common::{Scratch, open_or_skip, run_all};
 
@@ -232,7 +232,8 @@ async fn a_table_with_many_hits_is_capped_and_one_without_a_fitting_column_is_sk
     let mut flags = request("42", ValueMatch::Exact, true);
     flags.tables = vec!["flags".into()];
     let none = search(&session, &flags).await.unwrap();
-    assert_eq!((none.tables_total, none.tables_skipped), (0, 1));
+    assert_eq!((none.tables_total, none.skipped.len()), (0, 1));
+    assert_eq!(none.skipped[0].reason, SkipReason::NoColumn);
     assert!(none.matches.is_empty());
 
     // A schema that doesn't exist is an empty search, not an error.
@@ -364,4 +365,60 @@ async fn stopping_interrupts_the_table_it_is_on() {
     session.close_tab("locker").await;
     drop(session);
     db.drop_it(&admin).await;
+}
+
+#[tokio::test]
+async fn a_row_comes_with_fields_to_know_it_by() {
+    let Some(dev) = open_or_skip().await else {
+        return;
+    };
+    let (scratch, db) = scratch(&dev, "search_about").await;
+    let about = |status: &ValueSearchStatus, table: &str, row: usize| -> Vec<(String, String)> {
+        let found = status.matches.iter().find(|m| m.table == table).unwrap();
+        let fields = found.sample[row].about.iter();
+        fields
+            .map(|c| (c.column.clone(), c.value.clone()))
+            .collect()
+    };
+    let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+
+    let found = search(&db, &request("sok@", ValueMatch::Contains, false))
+        .await
+        .unwrap();
+    // The email is what was found, so the name leads; then the others in their order.
+    assert_eq!(
+        about(&found, "people", 0),
+        [
+            pair("name", "Sok"),
+            pair("mood", "sad"),
+            pair("code", "AB-2")
+        ]
+    );
+    // The key is shown anyway, and there is nothing else.
+    assert_eq!(about(&found, "orders", 0), []);
+    let number = search(&db, &request("42", ValueMatch::Exact, false))
+        .await
+        .unwrap();
+    assert_eq!(about(&number, "orders", 0), [pair("buyer_email", "x")]);
+    // A NULL (`note`) is left out, and so are json and what was found.
+    assert_eq!(about(&number, "people", 0)[0], pair("name", "Sok"));
+
+    // What the role may not read is left out, and said to be that.
+    let role = format!("angkordb_test_search_{}", std::process::id());
+    let set_role = async |sql: String| db.meta().await.unwrap().batch_execute(&sql).await;
+    let seen = match set_role(format!("CREATE ROLE {role}; SET ROLE {role}")).await {
+        Ok(()) => search(&db, &request("sok", ValueMatch::Contains, false)).await,
+        Err(e) => Err(e.into()),
+    };
+    let _ = set_role(format!("RESET ROLE; DROP ROLE IF EXISTS {role}")).await;
+    let seen = seen.unwrap();
+    assert_eq!(seen.tables_total, 0);
+    assert!(!seen.skipped.is_empty());
+    assert!(
+        seen.skipped
+            .iter()
+            .all(|s| s.reason == SkipReason::NotAllowed)
+    );
+    db.close().await;
+    scratch.drop_it(&dev).await;
 }

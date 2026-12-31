@@ -62,6 +62,8 @@ pub struct RowMatch {
     /// The primary key of the row, in the order of `TableMatch::key_columns`.
     pub key: Vec<Option<String>>,
     pub cells: Vec<CellMatch>,
+    /// A few other fields of it, to know the row by. The ones that name it come first.
+    pub about: Vec<CellMatch>,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -91,6 +93,22 @@ pub struct TableProblem {
     pub message: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedTable {
+    pub table: String,
+    pub reason: SkipReason,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SkipReason {
+    /// None of its columns could hold this value.
+    NoColumn,
+    /// The role may not read it.
+    NotAllowed,
+}
+
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ValueSearchStatus {
@@ -100,8 +118,8 @@ pub struct ValueSearchStatus {
     pub tables_total: u32,
     /// The table being searched.
     pub current: Option<String>,
-    /// Tables without a column that could hold the value, or that can't be read.
-    pub tables_skipped: u32,
+    /// Tables that are not looked into at all.
+    pub skipped: Vec<SkippedTable>,
     pub matches: Vec<TableMatch>,
     pub problems: Vec<TableProblem>,
     pub error: Option<AppErrorPayload>,
