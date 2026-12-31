@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import type { Direction } from "@/features/compare/syncScript";
 import { commands } from "@/lib/ipc";
 import { useTabsStore } from "@/stores/tabs";
 
@@ -13,6 +14,8 @@ export interface CompareRun {
   autoStart: boolean;
   /** The chosen group of rows, or `null` for all of them. */
   chip: "onlySource" | "onlyTarget" | "changed" | null;
+  /** Which side Sync writes to. */
+  direction: Direction;
 }
 
 interface CompareRunsState {
@@ -31,6 +34,7 @@ export const useCompareRuns = create<CompareRunsState>()((set) => ({
           compareId: null,
           autoStart: false,
           chip: null,
+          direction: "toTarget",
           ...state.byTab[tabId],
           ...patch,
         },

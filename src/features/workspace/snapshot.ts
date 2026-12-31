@@ -184,7 +184,12 @@ const MAX_TEXT = 2_000_000;
 /** A Compare tab's spec, or `null` if anything in it is missing or can't be trusted. */
 function readSpec(value: unknown): CompareSpec | null {
   if (!isObj(value) || !isObj(value["source"]) || !isObj(value["target"])) return null;
-  const source = { schema: str(value["source"]["schema"]), table: str(value["source"]["table"]) };
+  const sourceName = str(value["source"]["connectionName"]);
+  const source = {
+    schema: str(value["source"]["schema"]),
+    table: str(value["source"]["table"]),
+    ...(sourceName !== "" && { connectionName: sourceName }),
+  };
   const target = {
     connectionId: str(value["target"]["connectionId"]),
     connectionName: str(value["target"]["connectionName"]),

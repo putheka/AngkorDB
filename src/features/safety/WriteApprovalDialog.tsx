@@ -25,6 +25,7 @@ export function WriteApprovalDialog() {
   // Typed for one question; the next one starts empty.
   const [entry, setTyped] = useState<{ request: Question; text: string } | null>(null);
   const typed = entry !== null && entry.request === request ? entry.text : "";
+  const yes = request?.confirm ?? "Continue";
   const matches = confirmationMatches(typed, request?.hold ?? "");
 
   return (
@@ -51,7 +52,7 @@ export function WriteApprovalDialog() {
             <TypeToConfirm
               id={TYPE_ID}
               word={request.hold}
-              hold="Continue"
+              hold={yes}
               value={typed}
               onChange={(text) => setTyped({ request, text })}
             />
@@ -61,10 +62,10 @@ export function WriteApprovalDialog() {
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           {request?.hold && !matches ? (
             <HoldButton typeId={TYPE_ID} disabled={false} onConfirm={() => answer(true)}>
-              Continue
+              {yes}
             </HoldButton>
           ) : (
-            <AlertDialogAction onClick={() => answer(true)}>Continue</AlertDialogAction>
+            <AlertDialogAction onClick={() => answer(true)}>{yes}</AlertDialogAction>
           )}
         </AlertDialogFooter>
       </AlertDialogContent>

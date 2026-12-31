@@ -125,7 +125,11 @@ export function CompareDialog({
   const start = () => {
     if (!check || !target) return;
     const spec = buildSpec(check, {
-      source: { schema: seed.schema, table: seed.table },
+      source: {
+        schema: seed.schema,
+        table: seed.table,
+        connectionName: nameOf(connectionId),
+      },
       target: {
         connectionId: target.connectionId,
         connectionName: nameOf(target.connectionId),

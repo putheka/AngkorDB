@@ -9,7 +9,8 @@
  * a table, and formats the SQL in the editor); not by two commands that can be active at
  * the same time, and `app` is active with everything.
  */
-export type Scope = "app" | "sidebar" | "table" | "structure" | "query" | "editor" | "notebook";
+export type Scope =
+  "app" | "sidebar" | "table" | "structure" | "query" | "editor" | "notebook" | "compare";
 
 export type Group =
   | "General"
@@ -337,6 +338,20 @@ export const COMMANDS: readonly CommandDef[] = [
     group: "Tables",
     scope: "app",
     keys: ["Shift+Cmd+KeyG"],
+  },
+  {
+    id: "compare.next",
+    title: "Next difference",
+    group: "Tables",
+    scope: "compare",
+    keys: ["F7"],
+  },
+  {
+    id: "compare.previous",
+    title: "Previous difference",
+    group: "Tables",
+    scope: "compare",
+    keys: ["Shift+F7"],
   },
   {
     id: "table.mode",

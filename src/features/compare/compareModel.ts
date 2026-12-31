@@ -64,11 +64,90 @@ export function sidesOf(kind: DifferenceKind): { source: boolean; target: boolea
   return { source: kind !== "onlyTarget", target: kind !== "onlySource" };
 }
 
-export const KIND_LABEL: Record<DifferenceKind, string> = {
-  onlySource: "Only in source",
-  onlyTarget: "Only in target",
-  changed: "Changed",
-};
+/** What the two sides are called: by what tells them apart. */
+export interface Ends {
+  source: string;
+  target: string;
+}
+
+export function endsOf(spec: CompareSpec, sourceName: string, targetName: string): Ends {
+  if (sourceName !== targetName) return { source: sourceName, target: targetName };
+  if (spec.source.table !== spec.target.table)
+    return { source: spec.source.table, target: spec.target.table };
+  return {
+    source: `${spec.source.schema}.${spec.source.table}`,
+    target: `${spec.target.schema}.${spec.target.table}`,
+  };
+}
+
+export const kindLabel = (kind: DifferenceKind, ends: Ends): string =>
+  kind === "changed" ? "Changed" : `Only in ${kind === "onlySource" ? ends.source : ends.target}`;
+
+/** "12 rows changed, 3 only in Staging, 1 only in Production" */
+export function sentence(status: DataCompareStatus, ends: Ends): string {
+  const parts: string[] = [];
+  const add = (count: number, what: string) => {
+    if (count === 0) return;
+    const rows = parts.length > 0 ? "" : count === 1 ? " row" : " rows";
+    parts.push(`${n(count)}${rows} ${what}`);
+  };
+  add(status.changed, "changed");
+  add(status.onlySource, `only in ${ends.source}`);
+  add(status.onlyTarget, `only in ${ends.target}`);
+  return parts.length === 0 ? "No differences" : parts.join(", ");
+}
+
+/** What a stretch of the map beside the rows says: which sides have something to show there. */
+export interface MapMark {
+  /** From 0 (the top) to 1. */
+  from: number;
+  to: number;
+  source: boolean;
+  target: boolean;
+}
+
+/**
+ * The rows drawn small, one beside the other: a row that is only on one side marks that side, a
+ * changed one marks both. Neighbors that say the same are one mark, and there are never more
+ * marks than `steps`.
+ */
+export function changeMap(kinds: readonly DifferenceKind[], steps = 200): MapMark[] {
+  const size = Math.max(1, kinds.length / steps);
+  const marks: MapMark[] = [];
+  for (let at = 0; at < kinds.length; at += size) {
+    const part = kinds.slice(Math.floor(at), Math.max(Math.floor(at) + 1, Math.floor(at + size)));
+    const source = part.some((kind) => kind !== "onlyTarget");
+    const target = part.some((kind) => kind !== "onlySource");
+    const to = Math.min(1, (at + size) / kinds.length);
+    const last = marks.at(-1);
+    if (last && last.source === source && last.target === target) last.to = to;
+    else marks.push({ from: at / kinds.length, to, source, target });
+  }
+  return marks;
+}
+
+const NARROWEST = 6;
+const WIDEST = 36;
+
+/** How wide each column is, in letters: the same on both sides, so that they line up. */
+export function columnWidths(
+  keyColumns: readonly string[],
+  columns: readonly string[],
+  differences: readonly Difference[],
+): number[] {
+  const widths = [...keyColumns, ...columns].map((name) => name.length);
+  const see = (at: number, value: string | null | undefined) => {
+    widths[at] = Math.max(widths[at] ?? 0, cellText(value).text.length);
+  };
+  for (const d of differences) {
+    keyColumns.forEach((_, i) => see(i, d.key[i]));
+    columns.forEach((_, i) => {
+      if (d.source) see(keyColumns.length + i, d.source[i]);
+      if (d.target) see(keyColumns.length + i, d.target[i]);
+    });
+  }
+  return widths.map((width) => Math.min(WIDEST, Math.max(NARROWEST, width)));
+}
 
 /** "1,200" */
 export function n(count: number): string {
@@ -76,8 +155,8 @@ export function n(count: number): string {
 }
 
 /** The line under the buttons while it runs and after. */
-export function progressText(status: DataCompareStatus): string {
-  const read = `${n(status.sourceRead)} source rows and ${n(status.targetRead)} target rows read`;
+export function progressText(status: DataCompareStatus, ends: Ends): string {
+  const read = `${n(status.sourceRead)} rows read in ${ends.source}, ${n(status.targetRead)} in ${ends.target}`;
   switch (status.state) {
     case "running":
       return `Comparing… ${read}`;

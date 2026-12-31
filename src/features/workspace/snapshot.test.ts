@@ -207,6 +207,14 @@ test("a compare tab comes back with its spec, and a damaged one does not", () =>
     }),
   );
   assert.deepEqual(workspace?.tabs, [{ id: "compare:1", kind: "compare", spec, preview: false }]);
+
+  const named = { ...spec, source: { ...spec.source, connectionName: "Local dev" } };
+  const again = parseWorkspace(
+    JSON.stringify({ version: 1, tabs: [{ id: "compare:1", kind: "compare", spec: named }] }),
+  );
+  assert.deepEqual(again?.tabs, [
+    { id: "compare:1", kind: "compare", spec: named, preview: false },
+  ]);
 });
 
 test("only a notebook with a file comes back", () => {

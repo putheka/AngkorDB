@@ -7,10 +7,15 @@ import type { DataCompareStatus, Difference } from "@/bindings";
 import {
   cellText,
   changedCells,
+  changeMap,
+  columnWidths,
   counts,
+  endsOf,
+  kindLabel,
   keyCondition,
   notes,
   progressText,
+  sentence,
   sidesOf,
   toRequest,
   visible,
@@ -38,6 +43,68 @@ const status = (patch: Partial<DataCompareStatus> = {}): DataCompareStatus => ({
   stoppedAt: null,
   error: null,
   ...patch,
+});
+
+const ENDS = { source: "Staging", target: "Production" };
+
+test("one sentence says what is different, with the names of both ends", () => {
+  assert.equal(sentence(status(), ENDS), "3 rows changed, 2 only in Staging, 1 only in Production");
+  assert.equal(
+    sentence(status({ changed: 1, onlySource: 0, onlyTarget: 0 }), ENDS),
+    "1 row changed",
+  );
+  assert.equal(
+    sentence(status({ changed: 0, onlySource: 1200 }), ENDS),
+    "1,200 rows only in Staging, 1 only in Production",
+  );
+  assert.equal(
+    sentence(status({ changed: 0, onlySource: 0, onlyTarget: 0 }), ENDS),
+    "No differences",
+  );
+  assert.equal(kindLabel("onlyTarget", ENDS), "Only in Production");
+});
+
+test("the ends are called by what tells them apart", () => {
+  const spec = (schema: string, table: string) => ({
+    source: { schema: "public", table: "users" },
+    target: { connectionId: "c2", connectionName: "", schema, table },
+    key: ["id"],
+    columns: [],
+    where: "",
+  });
+  assert.deepEqual(endsOf(spec("public", "users"), "Staging", "Production"), ENDS);
+  assert.deepEqual(endsOf(spec("public", "users_old"), "Local", "Local"), {
+    source: "users",
+    target: "users_old",
+  });
+  assert.deepEqual(endsOf(spec("archive", "users"), "Local", "Local"), {
+    source: "public.users",
+    target: "archive.users",
+  });
+});
+
+test("the map marks the side a row is on, and joins neighbors that say the same", () => {
+  assert.deepEqual(changeMap([]), []);
+  assert.deepEqual(changeMap(["changed", "changed", "onlySource", "onlyTarget"]), [
+    { from: 0, to: 0.5, source: true, target: true },
+    { from: 0.5, to: 0.75, source: true, target: false },
+    { from: 0.75, to: 1, source: false, target: true },
+  ]);
+  const many = Array.from({ length: 1000 }, (_, i) =>
+    Math.floor(i / 5) % 2 === 0 ? ("onlySource" as const) : ("onlyTarget" as const),
+  );
+  const marks = changeMap(many, 200);
+  assert.equal(marks.length, 200);
+  assert.equal(marks.at(-1)?.to, 1);
+});
+
+test("columns are as wide as what is in them on either side, within limits", () => {
+  const rows = [
+    difference("changed", ["1"], ["short"], ["a longer value"]),
+    difference("onlySource", ["2"], ["x".repeat(90)], null),
+  ];
+  assert.deepEqual(columnWidths(["id"], ["name"], rows.slice(0, 1)), [6, 14]);
+  assert.deepEqual(columnWidths(["id"], ["name"], rows), [6, 36]);
 });
 
 test("the filter by group shows only those rows", () => {
@@ -102,10 +169,10 @@ test("the request carries the spec and keeps at most a thousand differences", ()
 
 test("the progress line and the notes say what the list leaves out", () => {
   assert.equal(
-    progressText(status({ state: "running" })),
-    "Comparing… 1,200 source rows and 1,188 target rows read",
+    progressText(status({ state: "running" }), ENDS),
+    "Comparing… 1,200 rows read in Staging, 1,188 in Production",
   );
-  assert.match(progressText(status({ state: "cancelled" })), /^Stopped: /);
+  assert.match(progressText(status({ state: "cancelled" }), ENDS), /^Stopped: /);
   assert.deepEqual(notes(status(), 6), []);
   const both = notes(status({ stoppedAt: 1_000_000, moreDifferences: 4_000 }), 1000);
   assert.equal(both.length, 2);

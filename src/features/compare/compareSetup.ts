@@ -127,7 +127,12 @@ export function checkFilter(text: string): string | null {
 /** What a Compare tab is about, as kept with the workspace. */
 export interface CompareSpec {
   /** In the connection whose workspace the tab belongs to. */
-  source: { schema: string; table: string };
+  source: {
+    schema: string;
+    table: string;
+    /** For the title. Tabs that were kept by an older version don't have it. */
+    connectionName?: string;
+  };
   target: {
     connectionId: string;
     /** For showing, if that connection is not open when the tab is. */
@@ -144,11 +149,22 @@ export interface CompareSpec {
 }
 
 /** What the tab's title says. */
-export function compareTitle(spec: CompareSpec): string {
-  const same = spec.source.table === spec.target.table;
-  return same
-    ? `Compare ${spec.source.table}`
-    : `Compare ${spec.source.table} with ${spec.target.table}`;
+export function compareTitle({ source, target }: CompareSpec): string {
+  const here = source.connectionName;
+  const there = target.connectionName;
+  if (!here) {
+    return source.table === target.table
+      ? `Compare ${source.table}`
+      : `Compare ${source.table} with ${target.table}`;
+  }
+  if (here !== there) {
+    return source.table === target.table
+      ? `${source.table}: ${here}, ${there}`
+      : `${source.table} in ${here}, ${target.table} in ${there}`;
+  }
+  return source.table === target.table
+    ? `${source.schema}.${source.table}, ${target.schema}.${target.table}: ${here}`
+    : `${source.table}, ${target.table}: ${here}`;
 }
 
 /** The spec for a check that passed, with the columns and filter the person chose. */

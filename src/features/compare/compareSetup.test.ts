@@ -149,6 +149,18 @@ test("the spec keeps the key, the picked columns that exist and a trimmed filter
   assert.deepEqual(spec.columns, ["email"]);
   assert.equal(spec.where, "age > 18");
   assert.equal(compareTitle(spec), "Compare users");
+  // With both names known, the title has both ends.
+  const at = (table: string, connectionName: string) => ({
+    ...spec,
+    source: { ...spec.source, connectionName: "Staging" },
+    target: { ...spec.target, table, connectionName },
+  });
+  assert.equal(compareTitle(at("users", "Production")), "users: Staging, Production");
+  assert.equal(
+    compareTitle(at("users_old", "Production")),
+    "users in Staging, users_old in Production",
+  );
+  assert.equal(compareTitle(at("users_old", "Staging")), "users, users_old: Staging");
   assert.equal(
     compareTitle({ ...spec, target: { ...spec.target, table: "users_old" } }),
     "Compare users with users_old",

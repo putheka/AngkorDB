@@ -23,6 +23,8 @@ export interface ApprovalRequest {
   lines: (string | ApprovalLine)[];
   /** It throws data away for good (a drop, a write with no WHERE). See `approveWrite`. */
   ruinous?: boolean;
+  /** What the button says, when it should name what it writes to. Without it: "Continue". */
+  confirm?: string;
   /** For the Touch ID sheet, which finishes "AngkorDB is trying to …": "save changes to Production". */
   reason: string;
 }

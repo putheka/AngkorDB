@@ -226,7 +226,9 @@ function TabItem({
             if (e.button === 1) void closeTab(tab.id); // middle click
           }}
           className={cn(
-            "group flex h-8 max-w-56 shrink-0 cursor-default items-center gap-2 rounded-lg border pr-1.5 pl-2.5 select-none focus-visible:-outline-offset-2",
+            "group flex h-8 shrink-0 cursor-default items-center gap-2 rounded-lg border pr-1.5 pl-2.5 select-none focus-visible:-outline-offset-2",
+            // A comparison is named by both its ends: one of them alone could be the wrong one.
+            tab.kind === "compare" ? "max-w-[32rem]" : "max-w-56",
             active
               ? "bg-card font-medium text-foreground"
               : beside

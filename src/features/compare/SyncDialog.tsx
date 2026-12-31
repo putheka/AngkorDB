@@ -19,7 +19,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { n } from "@/features/compare/compareModel";
+import { n, type Ends } from "@/features/compare/compareModel";
+import { SyncDirection } from "@/features/compare/SyncDirection";
 import type { CompareSpec } from "@/features/compare/compareSetup";
 import {
   DEFAULT_KINDS,
@@ -40,11 +41,14 @@ import { useSessionStore } from "@/stores/session";
 /** Script lines shown in the preview; Copy, Save and Run use all of it. */
 const PREVIEW_LINES = 200;
 
-const KIND_TEXT: Record<SyncKind, string> = {
-  insert: "Insert rows missing there",
-  update: "Update rows that changed",
-  delete: "Delete rows that aren't here",
-};
+const KINDS: readonly SyncKind[] = ["insert", "update", "delete"];
+
+const kindText = (kind: SyncKind, from: string, to: string): string =>
+  ({
+    insert: `Insert rows that are only in ${from}`,
+    update: "Update rows that changed",
+    delete: `Delete rows that are only in ${to}`,
+  })[kind];
 
 /**
  * "Sync…": turn the differences of a finished compare into a script that makes one table like
@@ -55,12 +59,19 @@ export function SyncDialog({
   connectionId,
   spec,
   status,
+  ends,
+  direction,
+  onDirection,
   onClose,
   onRan,
 }: {
   connectionId: string;
   spec: CompareSpec;
   status: DataCompareStatus;
+  /** What the two sides are called in the tab. */
+  ends: Ends;
+  direction: Direction;
+  onDirection: (direction: Direction) => void;
   onClose: () => void;
   /** After a run that changed something: compare again. */
   onRan: () => void;
@@ -70,7 +81,6 @@ export function SyncDialog({
   const frontId = useSessionStore((s) => s.activeConnectionId);
   const nameOf = (id: string) => connections.find((c) => c.id === id)?.name ?? id;
 
-  const [direction, setDirection] = useState<Direction>("toTarget");
   const [kinds, setKinds] = useState(DEFAULT_KINDS);
   const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -86,6 +96,8 @@ export function SyncDialog({
   };
   const from = toTarget ? sourceSide : targetSide;
   const to = toTarget ? targetSide : sourceSide;
+  const fromName = toTarget ? ends.source : ends.target;
+  const toName = toTarget ? ends.target : ends.source;
   const label = (side: typeof from) =>
     `${side.schema}.${side.table} in ${nameOf(side.connectionId)}`;
   const { approve } = useWriteApproval(to.connectionId);
@@ -122,6 +134,14 @@ export function SyncDialog({
     // `from`, `to` and `label` are derived from the direction and the spec.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [structure.data, status, direction, kinds, spec]);
+
+  /** How many rows a kind that is off would touch, so that "off" doesn't read as "none". */
+  const found = (kind: SyncKind) => {
+    const missing = toTarget ? "onlySource" : "onlyTarget";
+    const extra = toTarget ? "onlyTarget" : "onlySource";
+    const wanted = kind === "update" ? "changed" : kind === "insert" ? missing : extra;
+    return status.differences.filter((d) => d.kind === wanted).length;
+  };
 
   const destOpen = openIds.includes(to.connectionId);
   const readOnly = destMode === "read-only";
@@ -169,6 +189,7 @@ export function SyncDialog({
           `${n(total)} statement${total === 1 ? "" : "s"}, run in one transaction: if one fails, nothing changes`,
           ...(del > 0 ? ["Deleted rows are gone for good"] : []),
         ],
+        confirm: `Write to ${toName}`,
         reason: `change the rows of ${to.schema}.${to.table}`,
       });
       if (!approved) return;
@@ -196,46 +217,43 @@ export function SyncDialog({
     <Dialog open onOpenChange={(open) => !open && !running && onClose()}>
       <DialogContent className="max-h-[calc(100vh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Sync the differences</DialogTitle>
+          <DialogTitle>Sync to {toName}</DialogTitle>
           <DialogDescription>
-            Builds a script from the {n(status.differences.length)} differences listed. Nothing runs
-            until you press Run.
+            Makes {label(to)} like {label(from)}, from the {n(status.differences.length)}{" "}
+            differences listed. Nothing runs until you press Run.
           </DialogDescription>
         </DialogHeader>
 
-        <fieldset className="flex flex-col gap-1.5 text-sm">
-          <legend className="mb-1 font-medium">Direction</legend>
-          {(["toTarget", "toSource"] as const).map((d) => (
-            <label key={d} className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="sync-direction"
-                checked={direction === d}
-                onChange={() => {
-                  setDirection(d);
-                  setProblem(null);
-                  setNotice(null);
-                }}
-              />
-              {d === "toTarget"
-                ? `Make the target (${label(targetSide)}) like the source`
-                : `Make the source (${label(sourceSide)}) like the target`}
-            </label>
-          ))}
-        </fieldset>
+        <div className="flex items-center gap-3 text-sm">
+          <span className={toTarget ? "text-muted-foreground" : "font-medium"}>{ends.source}</span>
+          <SyncDirection
+            ends={ends}
+            direction={direction}
+            disabled={running}
+            onChange={(next) => {
+              onDirection(next);
+              setProblem(null);
+              setNotice(null);
+            }}
+          />
+          <span className={toTarget ? "font-medium" : "text-muted-foreground"}>{ends.target}</span>
+          <span className="text-xs text-muted-foreground">{toName} is written to</span>
+        </div>
 
         <fieldset className="flex flex-col gap-1.5 text-sm">
           <legend className="mb-1 font-medium">What to do</legend>
-          {(Object.keys(KIND_TEXT) as SyncKind[]).map((kind) => (
+          {KINDS.map((kind) => (
             <label key={kind} className="flex items-center gap-2">
               <input
                 type="checkbox"
                 checked={kinds[kind]}
                 onChange={(e) => setKinds({ ...kinds, [kind]: e.target.checked })}
               />
-              {KIND_TEXT[kind]}
+              {kindText(kind, fromName, toName)}
               {plan && (
-                <span className="text-muted-foreground tabular-nums">({n(plan.counts[kind])})</span>
+                <span className="text-muted-foreground tabular-nums">
+                  ({n(kinds[kind] ? plan.counts[kind] : found(kind))})
+                </span>
               )}
             </label>
           ))}
@@ -341,7 +359,7 @@ export function SyncDialog({
             </Button>
             <Button type="button" disabled={!canRun} onClick={() => void run()}>
               {running && <Loader2Icon className="animate-spin" />}
-              Run {total > 0 ? `${n(total)} statement${total === 1 ? "" : "s"}` : ""}
+              Run {total > 0 ? `${n(total)} statement${total === 1 ? "" : "s"} ` : ""}on {toName}
             </Button>
           </div>
         </DialogFooter>
