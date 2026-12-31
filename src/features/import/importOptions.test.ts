@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ImportPreview, ImportStatus } from "../../bindings.ts";
+import type { ColumnInfo, ImportPreview, ImportStatus } from "../../bindings.ts";
 import {
   autoMapping,
   columnNameOf,
@@ -10,6 +10,8 @@ import {
   errorsText,
   formProblem,
   guessFormat,
+  leftOut,
+  mapTo,
   mappingList,
   newColumns,
   progressOf,
@@ -44,6 +46,54 @@ test("columns are matched by name, case and spaces aside, each table column once
     { source: "a", column: "x" },
     { source: "c", column: "y" },
   ]);
+});
+
+test("a name written another way matches, but the same name comes first", () => {
+  assert.deepEqual(autoMapping(["firstName", "first_name", "E-mail"], ["first_name", "email"]), {
+    firstName: null,
+    first_name: "first_name",
+    "E-mail": "email",
+  });
+  assert.deepEqual(autoMapping(["First Name", "ឈ្មោះ"], ["first_name", "ឈ្មោះ"]), {
+    "First Name": "first_name",
+    ឈ្មោះ: "ឈ្មោះ",
+  });
+});
+
+test("a table column is filled by one column of the file: the last one chosen", () => {
+  const mapping = { a: "x", b: "y", c: null };
+  assert.deepEqual(mapTo(mapping, {}, "c", "x"), { c: "x", a: null });
+  assert.deepEqual(mapTo(mapping, { b: "y" }, "b", null), { b: null });
+});
+
+test("columns nothing goes to are named, and the ones that must be filled are told apart", () => {
+  const column = (name: string, more: Partial<ColumnInfo> = {}): ColumnInfo => ({
+    name,
+    position: 1,
+    typeName: "text",
+    baseType: "text",
+    typeOid: 25,
+    nullable: false,
+    defaultValue: null,
+    identity: null,
+    generated: false,
+    isPrimaryKey: false,
+    comment: null,
+    foreignKeys: [],
+    ...more,
+  });
+  const columns = [
+    column("id", { identity: "always" }),
+    column("name"),
+    column("email"),
+    column("note", { nullable: true }),
+    column("made", { defaultValue: "now()" }),
+    column("total", { generated: true }),
+  ];
+  assert.deepEqual(leftOut(columns, { n: "name", x: null }), {
+    names: ["id", "email", "note", "made"],
+    required: ["email"],
+  });
 });
 
 test("column names for a new table are usable and unique", () => {
@@ -82,7 +132,7 @@ test("what is wrong with the form", () => {
 test("the request follows the form", () => {
   const existing = toRequest(
     "/f.csv",
-    { ...defaultImportForm, truncate: true, skipBadRows: true, nullText: "\\N" },
+    { ...defaultImportForm, truncate: true, skipBadRows: true, nullText: "\\N", encoding: "utf8" },
     "public",
     "users",
     { a: "id", b: null },
@@ -90,7 +140,14 @@ test("the request follows the form", () => {
   );
   assert.deepEqual(existing, {
     path: "/f.csv",
-    format: { kind: "csv", delimiter: ",", quote: '"', header: true, nullText: "\\N" },
+    format: {
+      kind: "csv",
+      delimiter: ",",
+      quote: '"',
+      header: true,
+      nullText: "\\N",
+      encoding: "utf8",
+    },
     onError: "skip",
     target: {
       kind: "existing",

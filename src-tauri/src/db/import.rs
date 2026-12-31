@@ -20,18 +20,21 @@ use tokio_postgres::types::{ToSql, Type};
 
 use crate::db::alter::check_type;
 use crate::db::import_sniff::suggest_type;
+use crate::db::import_text;
+use crate::db::import_text::AsUtf8;
 use crate::db::introspect;
 use crate::db::rows::quote_ident;
 use crate::db::session::Session;
 use crate::error::{AppError, AppResult};
 use crate::models::import::{
-    ColumnMap, ImportFormat, ImportPreview, ImportRequest, ImportState, ImportStatus, ImportTarget,
-    NewColumn, OnError, PreviewRequest, RowError,
+    ColumnMap, ImportFormat, ImportGuess, ImportPreview, ImportRequest, ImportState, ImportStatus,
+    ImportTarget, NewColumn, OnError, PreviewRequest, RowError,
 };
 
 const BATCH_ROWS: usize = 10_000;
 const PREVIEW_ROWS: usize = 50;
 const SNIFF_ROWS: usize = 1_000;
+const GUESS_BYTES: u64 = 256 * 1024;
 /// Failed rows kept in the report.
 const MAX_ERRORS: usize = 200;
 
@@ -44,9 +47,9 @@ fn invalid(message: impl Into<String>) -> AppError {
 /// One row of the file, with the columns that were asked for. `at` is its line (CSV, NDJSON) or
 /// its place in the array (JSON).
 #[derive(Debug, Clone)]
-struct Row {
-    at: u64,
-    cells: Vec<Option<String>>,
+pub(crate) struct Row {
+    pub at: u64,
+    pub cells: Vec<Option<String>>,
 }
 
 struct Counting<R> {
@@ -62,11 +65,11 @@ impl<R: Read> Read for Counting<R> {
     }
 }
 
-struct Outcome {
+pub(crate) struct Outcome {
     /// The file's columns.
-    names: Vec<String>,
+    pub names: Vec<String>,
     /// There were more rows than `max_rows`.
-    more: bool,
+    pub more: bool,
 }
 
 fn open(path: &str) -> AppResult<(File, u64)> {
@@ -118,7 +121,7 @@ fn unique_names(raw: Vec<String>) -> Vec<String> {
 /// file doesn't have is `NULL`); `None`: all of them. `emit` gets each batch and says whether to
 /// go on.
 #[allow(clippy::too_many_arguments)]
-fn read_file(
+pub(crate) fn read_file(
     path: &str,
     format: &ImportFormat,
     wanted: Option<&[String]>,
@@ -149,8 +152,9 @@ fn read_file(
             quote,
             header,
             null_text,
+            encoding,
         } => read_csv(
-            reader,
+            AsUtf8::new(reader, *encoding),
             ascii_byte(delimiter, "delimiter")?,
             ascii_byte(quote, "quote character")?,
             *header,
@@ -189,7 +193,7 @@ fn read_csv(
         let line = e.position().map(|p| p.line());
         invalid(match (line, e.kind()) {
             (Some(l), csv::ErrorKind::Utf8 { .. }) => {
-                format!("Line {l} is not valid UTF-8. Save the file as UTF-8 and try again.")
+                format!("Line {l} is not valid UTF-8. Choose the encoding the file was saved in.")
             }
             (Some(l), _) => format!("Line {l}: {e}"),
             _ => e.to_string(),
@@ -439,6 +443,16 @@ fn read_json(
     Ok(Outcome { names, more })
 }
 
+/// How the file seems to be written, from its first part.
+pub fn guess(path: &str) -> AppResult<ImportGuess> {
+    let (file, _) = open(path)?;
+    let mut start = Vec::new();
+    file.take(GUESS_BYTES)
+        .read_to_end(&mut start)
+        .map_err(|e| invalid(format!("Can't read {path}: {e}.")))?;
+    Ok(import_text::guess(&start))
+}
+
 /// The start of a file: its columns, the first rows, and a type for each column.
 pub fn preview(request: &PreviewRequest) -> AppResult<ImportPreview> {
     let (_, size) = open(&request.path)?;
@@ -602,7 +616,7 @@ impl Imports {
 // ---- writing ---------------------------------------------------------------------------------
 
 /// Where the rows go.
-struct Plan {
+pub(crate) struct Plan {
     /// `"schema"."table"`, quoted.
     relation: String,
     /// `schema.table`, for the report.
@@ -611,13 +625,15 @@ struct Plan {
     create: Option<String>,
     truncate: bool,
     /// The file's columns to read, and the table's columns to write them to, in the same order.
-    sources: Vec<String>,
-    columns: Vec<String>,
+    pub sources: Vec<String>,
+    pub columns: Vec<String>,
     /// How to cast each column's text when it is inserted row by row.
-    types: Vec<String>,
+    pub types: Vec<String>,
+    /// The columns that take no `NULL`.
+    pub required: Vec<bool>,
 }
 
-async fn plan(client: &Client, target: &ImportTarget) -> AppResult<Plan> {
+pub(crate) async fn plan(client: &Client, target: &ImportTarget) -> AppResult<Plan> {
     match target {
         ImportTarget::Existing {
             schema,
@@ -633,6 +649,7 @@ async fn plan(client: &Client, target: &ImportTarget) -> AppResult<Plan> {
             let desc = introspect::describe_table(client, schema, table).await?;
             let mut columns = Vec::new();
             let mut types = Vec::new();
+            let mut required = Vec::new();
             for ColumnMap { source, column } in mapping {
                 let info = desc
                     .columns
@@ -651,6 +668,7 @@ async fn plan(client: &Client, target: &ImportTarget) -> AppResult<Plan> {
                 }
                 columns.push(info.name.clone());
                 types.push(info.type_name.clone());
+                required.push(!info.nullable);
                 let _ = source;
             }
             Ok(Plan {
@@ -661,6 +679,7 @@ async fn plan(client: &Client, target: &ImportTarget) -> AppResult<Plan> {
                 sources: mapping.iter().map(|m| m.source.clone()).collect(),
                 columns,
                 types,
+                required,
             })
         }
         ImportTarget::New {
@@ -701,6 +720,7 @@ async fn plan(client: &Client, target: &ImportTarget) -> AppResult<Plan> {
                 relation,
                 label: format!("{schema}.{table}"),
                 truncate: false,
+                required: vec![false; columns.len()],
                 sources: columns.iter().map(|c| c.source.clone()).collect(),
                 columns: columns.iter().map(|c| c.name.clone()).collect(),
                 types: columns
@@ -948,7 +968,7 @@ async fn write_batch(
 }
 
 /// What a place in the file is called: a line, or (a JSON array) an item.
-fn unit_of(path: &str, format: &ImportFormat) -> &'static str {
+pub(crate) fn unit_of(path: &str, format: &ImportFormat) -> &'static str {
     if matches!(format, ImportFormat::Json)
         && let Ok(mut file) = File::open(path)
     {

@@ -3399,7 +3399,7 @@ fn an_export_through_ipc_runs_reports_progress_and_can_be_cancelled() {
             "start_export",
             json!({ "connectionId": id, "request": {
                 "source": { "kind": "query", "sql": "SELECT * FROM no_such_table", "name": null },
-                "format": { "kind": "csv", "delimiter": ",", "quote": "\"", "header": true, "nullText": "" },
+                "format": { "kind": "csv", "delimiter": ",", "quote": "\"", "header": true, "nullText": "", "encoding": "utf8" },
                 "path": dir.path().join("bad.csv").display().to_string() } }),
         )
         .unwrap();
@@ -3415,7 +3415,7 @@ fn an_export_through_ipc_runs_reports_progress_and_can_be_cancelled() {
             json!({ "connectionId": id, "request": {
                 "source": { "kind": "table", "schema": "public", "table": "metrics_big", "filters": [],
                             "rawWhere": null, "sort": [] },
-                "format": { "kind": "csv", "delimiter": ",", "quote": "\"", "header": true, "nullText": "" },
+                "format": { "kind": "csv", "delimiter": ",", "quote": "\"", "header": true, "nullText": "", "encoding": "utf8" },
                 "path": dir.path().join("big.csv").display().to_string() } }),
         )
         .unwrap();
@@ -3446,8 +3446,7 @@ fn an_import_through_ipc_previews_runs_reports_errors_and_is_refused_when_read_o
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("people.csv");
     std::fs::write(&file, "id,name\n1,Ann\n2,Bob\nx,Cy\n4,Di\n").unwrap();
-    let format =
-        json!({ "kind": "csv", "delimiter": ",", "quote": "\"", "header": true, "nullText": "" });
+    let format = json!({ "kind": "csv", "delimiter": ",", "quote": "\"", "header": true, "nullText": "", "encoding": "utf8" });
 
     let ipc = setup();
     // The preview needs no connection.
@@ -3492,6 +3491,36 @@ fn an_import_through_ipc_previews_runs_reports_errors_and_is_refused_when_read_o
         );
     };
     drop_table();
+
+    // How it is written is guessed, and the check finds the bad row before anything is written.
+    let guess = ipc
+        .call(
+            "guess_import",
+            json!({ "path": file.display().to_string() }),
+        )
+        .unwrap();
+    assert_eq!(guess, json!({ "encoding": "utf8", "delimiter": "," }));
+    let check = json!({ "path": file.display().to_string(), "format": format, "target": target });
+    let checked = ipc
+        .call(
+            "check_import",
+            json!({ "connectionId": id, "request": check }),
+        )
+        .unwrap();
+    assert_eq!(checked["badRows"], json!(1.0));
+    assert_eq!(checked["problems"][0]["kind"], "invalid");
+    assert_eq!(
+        checked["problems"][0]["samples"],
+        json!([{ "at": "line 4", "value": "x" }])
+    );
+    assert_eq!(
+        ipc.call(
+            "check_import",
+            json!({ "connectionId": "nope", "request": check })
+        )
+        .unwrap_err()["code"],
+        "NOT_CONNECTED"
+    );
 
     // Skipping bad rows: three go in, one is listed with its line.
     let job = ipc

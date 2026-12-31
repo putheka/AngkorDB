@@ -5,6 +5,7 @@
  */
 import { mockTableHealth } from "@/dev/mockHealth";
 import type {
+  CheckRequest,
   SharedConnection,
   BackupRequest,
   RestoreRequest,
@@ -52,6 +53,8 @@ import {
 } from "@/dev/mockBackup";
 import {
   cancelMockImport,
+  mockCheck,
+  mockGuess,
   mockImportStatus,
   mockPreview as mockImportPreview,
   startMockImport,
@@ -524,6 +527,11 @@ const handlers: Record<string, Handler> = {
   tool_status: (args) => mockToolStatus(String(args["id"])),
   cancel_tool: (args) => cancelMockTool(String(args["id"])),
   preview_import: (args) => mockImportPreview(args["request"] as PreviewRequest),
+  guess_import: (args) => mockGuess(String(args["path"])),
+  check_import: (args) => {
+    requireOpen(String(args["connectionId"]));
+    return mockCheck(args["request"] as CheckRequest);
+  },
   start_import: (args) => {
     requireOpen(String(args["connectionId"]));
     requireWritable(String(args["connectionId"]));

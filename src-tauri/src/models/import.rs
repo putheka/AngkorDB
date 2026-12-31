@@ -5,6 +5,26 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::AppErrorPayload;
 
+/// What the text of a file is saved as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TextEncoding {
+    Utf8,
+    /// Either order of the bytes: its mark tells, or the text itself.
+    Utf16,
+    /// What Excel writes for Western Europe and the Americas.
+    Windows1252,
+}
+
+/// How a CSV file seems to be written.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportGuess {
+    pub encoding: TextEncoding,
+    /// `None`: there is only one column.
+    pub delimiter: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize, specta::Type)]
 #[serde(
     tag = "kind",
@@ -21,6 +41,7 @@ pub enum ImportFormat {
         header: bool,
         /// What `NULL` is written as in the file. Blank: an empty field.
         null_text: String,
+        encoding: TextEncoding,
     },
     /// An array of objects, or one object per line (told apart by the first character).
     Json,
@@ -106,6 +127,64 @@ pub struct ImportRequest {
     pub format: ImportFormat,
     pub target: ImportTarget,
     pub on_error: OnError,
+}
+
+/// Look at the values of a file before they are written.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckRequest {
+    pub path: String,
+    pub format: ImportFormat,
+    pub target: ImportTarget,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ImportProblemKind {
+    /// The column's type can't hold the value.
+    Invalid,
+    /// `NULL`, in a column that takes none.
+    Missing,
+}
+
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportSample {
+    /// `line 12` or `item 12`.
+    pub at: String,
+    pub value: Option<String>,
+}
+
+/// Rows whose value for one column can't be written.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportProblem {
+    /// The column of the table, and the one of the file.
+    pub column: String,
+    pub source: String,
+    pub type_name: String,
+    pub kind: ImportProblemKind,
+    pub rows: f64,
+    /// There may be more: it stopped looking.
+    pub at_least: bool,
+    /// Which rows of [`ImportCheck::preview`] it is about.
+    pub preview_rows: Vec<u32>,
+    pub samples: Vec<ImportSample>,
+}
+
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportCheck {
+    /// Rows that were looked at.
+    pub rows: f64,
+    /// The file has more.
+    pub more_rows: bool,
+    /// Rows with at least one problem.
+    pub bad_rows: f64,
+    /// The first rows as the table will show them, one cell per column written, in the order of
+    /// the request. A value that can't be read is as it is in the file.
+    pub preview: Vec<Vec<Option<String>>>,
+    pub problems: Vec<ImportProblem>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]

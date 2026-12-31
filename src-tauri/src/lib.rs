@@ -134,6 +134,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::generate::generate_status,
             commands::generate::cancel_generate,
             commands::import::preview_import,
+            commands::import::guess_import,
+            commands::import::check_import,
             commands::import::start_import,
             commands::import::import_status,
             commands::import::cancel_import,

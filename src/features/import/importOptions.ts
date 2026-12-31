@@ -1,11 +1,13 @@
 /** The import form: what to guess from the file, the mapping, the request, and progress. */
 import type {
+  ColumnInfo,
   ColumnMap,
   ImportFormat,
   ImportPreview,
   ImportRequest,
   ImportStatus,
   NewColumn,
+  TextEncoding,
 } from "../../bindings.ts";
 
 export type FormatKind = "csv" | "json";
@@ -13,6 +15,7 @@ export type FormatKind = "csv" | "json";
 export interface ImportForm {
   format: FormatKind;
   delimiter: string;
+  encoding: TextEncoding;
   header: boolean;
   nullText: string;
   /** Into a table that exists (`false`: a new one). */
@@ -25,6 +28,7 @@ export interface ImportForm {
 export const defaultImportForm: ImportForm = {
   format: "csv",
   delimiter: ",",
+  encoding: "utf8",
   header: true,
   nullText: "",
   intoExisting: true,
@@ -38,6 +42,12 @@ export const DELIMITERS = [
   { value: ";", label: "Semicolon ( ; )" },
   { value: "\t", label: "Tab" },
   { value: "|", label: "Pipe ( | )" },
+];
+
+export const ENCODINGS: { value: TextEncoding; label: string }[] = [
+  { value: "utf8", label: "UTF-8" },
+  { value: "utf16", label: "UTF-16" },
+  { value: "windows1252", label: "Windows (Western)" },
 ];
 
 const extensionOf = (path: string) => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
@@ -77,24 +87,63 @@ export function toFormat(form: ImportForm): ImportFormat {
         quote: '"',
         header: form.header,
         nullText: form.nullText,
+        encoding: form.encoding,
       };
 }
 
-/** Which table column each file column goes to: the one with the same name (any case), or none. */
+const plain = (name: string) => name.trim().toLowerCase();
+/** `First Name`, `first-name` and `firstName` are all `first_name`. */
+const squeezed = (name: string) => plain(name).replace(/[\s_.-]+/g, "");
+
+/** Which table column each file column goes to: the one with the same name, or none. */
 export function autoMapping(
   fileColumns: string[],
   tableColumns: string[],
 ): Record<string, string | null> {
   const taken = new Set<string>();
   const result: Record<string, string | null> = {};
-  for (const source of fileColumns) {
-    const match = tableColumns.find(
-      (c) => c.toLowerCase() === source.trim().toLowerCase() && !taken.has(c),
-    );
-    result[source] = match ?? null;
-    if (match) taken.add(match);
+  for (const source of fileColumns) result[source] = null;
+  // The same name first, so that a name that is only alike doesn't take its place.
+  for (const key of [plain, squeezed]) {
+    for (const source of fileColumns) {
+      if (result[source] || key(source) === "") continue;
+      const match = tableColumns.find((c) => key(c) === key(source) && !taken.has(c));
+      if (!match) continue;
+      result[source] = match;
+      taken.add(match);
+    }
   }
   return result;
+}
+
+/** The choices with `source` going to `column`. What went there before goes nowhere now. */
+export function mapTo(
+  mapping: Record<string, string | null>,
+  edits: Record<string, string | null>,
+  source: string,
+  column: string | null,
+): Record<string, string | null> {
+  const next = { ...edits, [source]: column };
+  if (column === null) return next;
+  for (const [other, to] of Object.entries(mapping)) {
+    if (other !== source && to === column) next[other] = null;
+  }
+  return next;
+}
+
+/** Columns of the table that nothing goes to, and those of them that have to be filled. */
+export function leftOut(
+  columns: ColumnInfo[],
+  mapping: Record<string, string | null>,
+): { names: string[]; required: string[] } {
+  const used = new Set(Object.values(mapping));
+  const rest = columns.filter((c) => !c.generated && !used.has(c.name));
+  return {
+    names: rest.map((c) => c.name),
+    required: rest
+      .filter((c) => !c.nullable && c.defaultValue === null && c.identity === null)
+      .map((c) => c.name),
+  };
 }
 
 /** The mapping as the backend wants it: skipped columns left out. */

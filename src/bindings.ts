@@ -309,6 +309,13 @@ export const commands = {
 	 *  file only; needs no connection.
 	 */
 	previewImport: (request: PreviewRequest, options?: InvokeOptions) => __TAURI_INVOKE<ImportPreview>("preview_import", { request }, options),
+	/**  The separator and the encoding of a CSV file, guessed from its first part. */
+	guessImport: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportGuess>("guess_import", { path }, options),
+	/**
+	 *  Which values of the file its columns can't take, and how the first rows will look. Reads the
+	 *  file and asks the server about its types; writes nothing.
+	 */
+	checkImport: (connectionId: string, request: CheckRequest, options?: InvokeOptions) => __TAURI_INVOKE<ImportCheck>("check_import", { connectionId, request }, options),
 	/**
 	 *  Start writing the file into the table in the background, in one transaction. Refused on a
 	 *  read-only connection. Returns the id to ask about it with.
@@ -638,6 +645,13 @@ export type ChangePlace = {
 	/**  The columns the error is about; empty when that can't be told. */
 	columns: string[],
 	rule: BrokenRule | null,
+};
+
+/**  Look at the values of a file before they are written. */
+export type CheckRequest = {
+	path: string,
+	format: ImportFormat,
+	target: ImportTarget,
 };
 
 /**  A part of a check that is simple enough to generate values for. */
@@ -1402,6 +1416,21 @@ export type HistoryFilter = "everything" |
 /**  Those that changed something: it can change data or the structure, and it succeeded. */
 "changes" | "failed";
 
+export type ImportCheck = {
+	/**  Rows that were looked at. */
+	rows: number | null,
+	/**  The file has more. */
+	moreRows: boolean,
+	/**  Rows with at least one problem. */
+	badRows: number | null,
+	/**
+	 *  The first rows as the table will show them, one cell per column written, in the order of
+	 *  the request. A value that can't be read is as it is in the file.
+	 */
+	preview: ((string | null)[])[],
+	problems: ImportProblem[],
+};
+
 /**
  *  One connection to import, with the secrets the person typed for it. It carries the settings
  *  that were shown, not a place in the file: what is saved is exactly what was on screen, even if
@@ -1423,9 +1452,16 @@ quote: string;
 /**  The first row has the column names. */
 header: boolean; 
 /**  What `NULL` is written as in the file. Blank: an empty field. */
-nullText: string } | 
+nullText: string; encoding: TextEncoding } | 
 /**  An array of objects, or one object per line (told apart by the first character). */
 { kind: "json" };
+
+/**  How a CSV file seems to be written. */
+export type ImportGuess = {
+	encoding: TextEncoding,
+	/**  `None`: there is only one column. */
+	delimiter: string | null,
+};
 
 export type ImportPreview = {
 	/**  The columns of the file: the header, or `column_1`, … without one; for JSON the keys. */
@@ -1439,11 +1475,38 @@ export type ImportPreview = {
 	moreRows: boolean,
 };
 
+/**  Rows whose value for one column can't be written. */
+export type ImportProblem = {
+	/**  The column of the table, and the one of the file. */
+	column: string,
+	source: string,
+	typeName: string,
+	kind: ImportProblemKind,
+	rows: number | null,
+	/**  There may be more: it stopped looking. */
+	atLeast: boolean,
+	/**  Which rows of [`ImportCheck::preview`] it is about. */
+	previewRows: number[],
+	samples: ImportSample[],
+};
+
+export type ImportProblemKind = 
+/**  The column's type can't hold the value. */
+"invalid" | 
+/**  `NULL`, in a column that takes none. */
+"missing";
+
 export type ImportRequest = {
 	path: string,
 	format: ImportFormat,
 	target: ImportTarget,
 	onError: OnError,
+};
+
+export type ImportSample = {
+	/**  `line 12` or `item 12`. */
+	at: string,
+	value: string | null,
 };
 
 export type ImportState = "running" | "done" | "failed" | "cancelled";
@@ -2538,6 +2601,13 @@ export type TestStep = {
 	/**  What was found: `TLSv1.3`, `not encrypted`. */
 	note: string | null,
 };
+
+/**  What the text of a file is saved as. */
+export type TextEncoding = "utf8" | 
+/**  Either order of the bytes: its mark tells, or the text itself. */
+"utf16" | 
+/**  What Excel writes for Western Europe and the Americas. */
+"windows1252";
 
 /**
  *  A stretch of the submitted text. Offsets count UTF-16 code units, which is what the

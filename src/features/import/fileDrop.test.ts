@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { chooseDropped, dropPrompt, dropTarget, isImportable, refusal } from "./fileDrop.ts";
+import {
+  chooseDropped,
+  dropPlace,
+  dropPrompt,
+  dropTarget,
+  isImportable,
+  refusal,
+} from "./fileDrop.ts";
 
 test("data files are importable, whatever the case, and nothing else is", () => {
   for (const f of ["/a/b.csv", "/a/B.CSV", "/a/x.tsv", "/a/x.json", "/a/x.NDJSON", "/a/x.jsonl"]) {
@@ -38,9 +45,19 @@ test("a file goes into the table in front, or becomes a new table", () => {
   assert.deepEqual(dropTarget(null, "app"), { schema: "app", table: null });
 });
 
+test("the place under the pointer decides", () => {
+  const front = { kind: "table", schema: "sales", name: "orders", objectKind: "table" };
+  const row = { schema: "app", table: "users" };
+  const at = (row: { schema: string; table: string } | null, overSidebar: boolean) =>
+    dropPlace({ row, overSidebar }, front, "public");
+  assert.deepEqual(at(row, true), row);
+  assert.deepEqual(at(null, true), { schema: "public", table: null });
+  assert.deepEqual(at(null, false), { schema: "sales", table: "orders" });
+});
+
 test("the prompts say where the file goes and why it can't", () => {
-  assert.equal(dropPrompt({ schema: "s", table: "t" }), "Drop to import into s.t");
-  assert.equal(dropPrompt({ schema: "s", table: null }), "Drop to import as a new table in s");
+  assert.equal(dropPrompt({ schema: "s", table: "t" }, "/a/b.csv"), "Add to t");
+  assert.equal(dropPrompt({ schema: "s", table: null }, "/a/b.csv"), "New table from b.csv");
   assert.match(refusal(["/a.png"]), /That file/);
   assert.match(refusal(["/a.png", "/b.png"]), /None of those/);
 });

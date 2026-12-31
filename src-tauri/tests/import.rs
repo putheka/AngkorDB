@@ -9,14 +9,15 @@ use std::time::{Duration, Instant};
 
 use angkordb_lib::db::export::{self, ExportJob};
 use angkordb_lib::db::import::{self, ImportJob, preview};
+use angkordb_lib::db::import_check::{by_halves, check};
 use angkordb_lib::db::session::Session;
 use angkordb_lib::error::AppError;
 use angkordb_lib::models::export::{
     CsvOptions, ExportFormat, ExportRequest, ExportSource, TableExport,
 };
 use angkordb_lib::models::import::{
-    ColumnMap, ImportFormat, ImportRequest, ImportState, ImportStatus, ImportTarget, NewColumn,
-    OnError, PreviewRequest,
+    CheckRequest, ColumnMap, ImportFormat, ImportProblemKind, ImportRequest, ImportState,
+    ImportStatus, ImportTarget, NewColumn, OnError, PreviewRequest, TextEncoding,
 };
 use common::{Scratch, open_or_skip, run_all};
 use tempfile::TempDir;
@@ -27,6 +28,7 @@ fn csv(delimiter: &str, header: bool, null_text: &str) -> ImportFormat {
         quote: "\"".into(),
         header,
         null_text: null_text.into(),
+        encoding: TextEncoding::Utf8,
     }
 }
 
@@ -243,6 +245,7 @@ async fn columns_are_mapped_by_name_extra_ones_skipped_and_defaults_used() {
         quote: "'".into(),
         header: true,
         null_text: "x".into(),
+        encoding: TextEncoding::Utf8,
     };
     let (result, status) = import(
         &db,
@@ -717,6 +720,170 @@ async fn the_preview_shows_the_start_of_the_file() {
     })
     .unwrap_err();
     assert!(error.message().contains("one ASCII character"));
+}
+
+#[tokio::test]
+async fn the_check_counts_bad_values_and_shows_rows_as_they_will_look() {
+    let Some(dev) = open_or_skip().await else {
+        return;
+    };
+    let (scratch, db) = scratch(&dev, "check").await;
+    run_all(
+        &db,
+        "CREATE TYPE mood AS ENUM ('happy', 'sad');
+         CREATE TABLE t (id integer PRIMARY KEY, name varchar(5) NOT NULL, born date,
+                         price numeric(4,2), feels mood, ok boolean);",
+        &[],
+    )
+    .await
+    .unwrap();
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("t.csv");
+    let mut text = String::from("id,name,born,price,feels,ok\n");
+    text.push_str("1,Ann,1/2/2026,1.5,happy,t\n"); // fine
+    text.push_str("2,Robert,2026-02-30,1,sad,no\n"); // the name is too long, no such day
+    text.push_str("x,,2026-01-01,100,angry,maybe\n"); // everything but the date
+    for i in 4..=15_000 {
+        text.push_str(&format!("{i},n,2026-01-01,1,sad,true\n"));
+    }
+    text.push_str("15001,n,soon,1,sad,true\n"); // in the second batch
+    std::fs::write(&file, text).unwrap();
+    let columns = ["id", "name", "born", "price", "feels", "ok"];
+    let pairs: Vec<(&str, &str)> = columns.iter().map(|c| (*c, *c)).collect();
+    let request = CheckRequest {
+        path: file.display().to_string(),
+        format: csv(",", true, ""),
+        target: existing("t", &pairs, false),
+    };
+    let client = db.meta().await.unwrap();
+    let found = check(&client, request.clone()).await.unwrap();
+
+    assert_eq!(found.rows, 15_001.0);
+    assert!(!found.more_rows);
+    assert_eq!(found.bad_rows, 3.0);
+    let of = |column: &str, kind: ImportProblemKind| {
+        found
+            .problems
+            .iter()
+            .find(|p| p.column == column && p.kind == kind)
+            .unwrap_or_else(|| panic!("nothing about {column}"))
+    };
+    use ImportProblemKind::{Invalid, Missing};
+    assert_eq!(found.problems.len(), 7);
+    let born = of("born", Invalid);
+    assert_eq!((born.rows, born.at_least), (2.0, false));
+    assert_eq!(born.preview_rows, [1]);
+    assert_eq!(born.samples[0].at, "line 3");
+    assert_eq!(born.samples[0].value.as_deref(), Some("2026-02-30"));
+    assert_eq!(born.samples[1].at, "line 15002");
+    assert_eq!(
+        of("name", Invalid).samples[0].value.as_deref(),
+        Some("Robert")
+    );
+    assert_eq!(of("name", Missing).preview_rows, [2]);
+    for column in ["id", "price", "feels", "ok"] {
+        assert_eq!(of(column, Invalid).rows, 1.0, "{column}");
+    }
+    // As the table will show them; what can't be read stays as it is.
+    assert_eq!(found.preview.len(), 20);
+    let row = |cells: [Option<&str>; 6]| cells.map(|c| c.map(str::to_owned)).to_vec();
+    assert_eq!(
+        found.preview[0],
+        row([
+            Some("1"),
+            Some("Ann"),
+            Some("2026-01-02"),
+            Some("1.50"),
+            Some("happy"),
+            Some("true")
+        ])
+    );
+    assert_eq!(
+        found.preview[2],
+        row([
+            Some("x"),
+            None,
+            Some("2026-01-01"),
+            Some("100"),
+            Some("angry"),
+            Some("maybe")
+        ])
+    );
+
+    // A server before 16 is asked by halves, and finds the same.
+    let values: Vec<Option<&str>> = (0..5_000)
+        .map(|i| match i {
+            7 | 4_321 => Some("soon"),
+            9 => None,
+            _ => Some("2026-01-01"),
+        })
+        .collect();
+    let mut bad = std::collections::BTreeSet::new();
+    assert!(by_halves(&client, "date", &values, &mut bad).await.unwrap());
+    assert_eq!(bad.into_iter().collect::<Vec<_>>(), [7, 4_321]);
+    // It stops when everything is wrong.
+    let all = vec![Some("soon"); 1_000];
+    let mut bad = std::collections::BTreeSet::new();
+    assert!(!by_halves(&client, "date", &all, &mut bad).await.unwrap());
+
+    // A new table: a serial is a number, a type nobody knows is said once.
+    let new = |type_name: &str| CheckRequest {
+        target: ImportTarget::New {
+            schema: "public".into(),
+            table: "fresh".into(),
+            columns: vec![NewColumn {
+                source: "id".into(),
+                name: "id".into(),
+                type_name: type_name.into(),
+            }],
+        },
+        ..request.clone()
+    };
+    assert_eq!(check(&client, new("serial")).await.unwrap().bad_rows, 1.0);
+    let error = check(&client, new("nonsense")).await.unwrap_err();
+    assert!(
+        error.message().contains("no type \"nonsense\""),
+        "{}",
+        error.message()
+    );
+
+    drop(client);
+    assert_eq!(count(&db, "t").await, 0); // nothing was written
+    db.close().await;
+    scratch.drop_it(&dev).await;
+}
+
+#[tokio::test]
+async fn a_file_in_another_encoding_is_guessed_and_read() {
+    let dir = TempDir::new().unwrap();
+    let latin = dir.path().join("latin.csv");
+    std::fs::write(&latin, b"id;name\n1;caf\xe9\n2;\x80 5\n").unwrap();
+    let wide = dir.path().join("wide.csv");
+    let text = "\u{feff}id\tname\n1\tខ្មែរ 🙏\n2\tb\n";
+    let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    std::fs::write(&wide, bytes).unwrap();
+    for (file, encoding, delimiter, name) in [
+        (&latin, TextEncoding::Windows1252, ";", "café"),
+        (&wide, TextEncoding::Utf16, "\t", "ខ្មែរ 🙏"),
+    ] {
+        let path = file.display().to_string();
+        let guess = import::guess(&path).unwrap();
+        assert_eq!(guess.encoding, encoding);
+        assert_eq!(guess.delimiter.as_deref(), Some(delimiter));
+        let shown = preview(&PreviewRequest {
+            path,
+            format: ImportFormat::Csv {
+                delimiter: delimiter.into(),
+                quote: "\"".into(),
+                header: true,
+                null_text: String::new(),
+                encoding,
+            },
+        })
+        .unwrap();
+        assert_eq!(shown.columns, ["id", "name"]);
+        assert_eq!(shown.rows[0][1].as_deref(), Some(name));
+    }
 }
 
 #[tokio::test]

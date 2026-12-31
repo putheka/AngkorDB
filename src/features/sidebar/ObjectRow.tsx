@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 
+import type { DbObject } from "@/bindings";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -14,6 +15,12 @@ import { OBJECT_COLORS, OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import type { TreeRow } from "@/features/sidebar/treeRows";
 import { formatCompact, formatRowCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+/** Marks a table that a file can be dropped on (`FileDropZone` looks for it). */
+const importInto = ({ kind, schema, name }: DbObject) =>
+  kind === "table" || kind === "partitionedTable"
+    ? { "data-drop-schema": schema, "data-drop-table": name }
+    : {};
 
 interface ObjectRowProps {
   row: Extract<TreeRow, { type: "object" }>;
@@ -46,6 +53,7 @@ export function ObjectRow({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
+          {...importInto(object)}
           onMouseDown={(e) => {
             // Not the other buttons, nor ⌃-click: those are for the menu.
             if (e.button === 0 && !e.ctrlKey) onOpen();

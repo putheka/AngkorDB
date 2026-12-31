@@ -39,11 +39,30 @@ export function dropTarget(
   return { schema: currentSchema ?? "public", table: null };
 }
 
-/** The line the drop overlay shows for a seed. */
-export function dropPrompt(target: { schema: string; table: string | null }): string {
-  return target.table === null
-    ? `Drop to import as a new table in ${target.schema}`
-    : `Drop to import into ${target.schema}.${target.table}`;
+export interface DropPlace {
+  schema: string;
+  /** `null`: the file becomes a new table. */
+  table: string | null;
+}
+
+/**
+ * Where a file goes that is let go here: into the table of the sidebar under the pointer, or
+ * into the one in front when it is over that. Anywhere else it becomes a new table.
+ */
+export function dropPlace(
+  under: { row: DropPlace | null; overSidebar: boolean },
+  front: DropTab | null,
+  currentSchema: string | null,
+): DropPlace {
+  if (under.row) return under.row;
+  return dropTarget(under.overSidebar ? null : front, currentSchema);
+}
+
+/** What letting go will do: `New table from orders.csv`, `Add to users`. */
+export function dropPrompt(place: DropPlace, path: string): string {
+  return place.table === null
+    ? `New table from ${path.slice(path.lastIndexOf("/") + 1)}`
+    : `Add to ${place.table}`;
 }
 
 /** The line shown when a drop can't be used. */

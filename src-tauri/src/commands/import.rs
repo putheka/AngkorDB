@@ -5,9 +5,13 @@ use std::sync::Arc;
 use tauri::State;
 
 use crate::db::import::{self, ImportJob};
+use crate::db::import_check;
 use crate::error::{AppError, AppResult};
 use crate::models::connection::SafeMode;
-use crate::models::import::{ImportPreview, ImportRequest, ImportStatus, PreviewRequest};
+use crate::models::import::{
+    CheckRequest, ImportCheck, ImportGuess, ImportPreview, ImportRequest, ImportStatus,
+    PreviewRequest,
+};
 use crate::state::AppState;
 
 /// The start of a file: its columns, the first 50 rows and a type for each column. Reads the
@@ -18,6 +22,29 @@ pub async fn preview_import(request: PreviewRequest) -> AppResult<ImportPreview>
     tokio::task::spawn_blocking(move || import::preview(&request))
         .await
         .map_err(|e| AppError::Internal(e.to_string()))?
+}
+
+/// The separator and the encoding of a CSV file, guessed from its first part.
+#[tauri::command]
+#[specta::specta]
+pub async fn guess_import(path: String) -> AppResult<ImportGuess> {
+    tokio::task::spawn_blocking(move || import::guess(&path))
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?
+}
+
+/// Which values of the file its columns can't take, and how the first rows will look. Reads the
+/// file and asks the server about its types; writes nothing.
+#[tauri::command]
+#[specta::specta]
+pub async fn check_import(
+    state: State<'_, AppState>,
+    connection_id: String,
+    request: CheckRequest,
+) -> AppResult<ImportCheck> {
+    let session = state.session(&connection_id).await?;
+    let client = session.meta().await?;
+    import_check::check(&client, request).await
 }
 
 /// Start writing the file into the table in the background, in one transaction. Refused on a
