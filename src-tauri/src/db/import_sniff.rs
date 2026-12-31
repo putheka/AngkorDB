@@ -117,7 +117,9 @@ fn is_date(v: &str) -> bool {
 
 /// `Some(has_zone)` for `2026-01-02 03:04:05[.123][Z|+01[:00]]` (a `T` works too).
 fn parse_timestamp(v: &str) -> Option<bool> {
-    if v.len() < 19 || !is_date(&v[..10]) || !matches!(v.as_bytes()[10], b' ' | b'T') {
+    // `get`: byte 10 can be in the middle of a letter.
+    if v.len() < 19 || !v.get(..10).is_some_and(is_date) || !matches!(v.as_bytes()[10], b' ' | b'T')
+    {
         return None;
     }
     let rest = &v[11..];
@@ -205,6 +207,18 @@ mod tests {
         );
         assert_eq!(kind(&["{\"a\": 1}", "[1, 2]"]), "jsonb");
         assert_eq!(kind(&["{not json"]), "text");
+    }
+
+    #[test]
+    fn letters_of_more_than_one_byte_are_text() {
+        for text in [
+            "ខ្មែរ ស្ត្រី",
+            "日本語のテキスト",
+            "éééééééééééé",
+            "2026-01-0日 03:04:05",
+        ] {
+            assert_eq!(kind(&[text]), "text", "{text}");
+        }
     }
 
     #[test]
