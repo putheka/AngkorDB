@@ -4,11 +4,12 @@
  * commands the pressed keys are bound to (defaults, or what the person chose) and runs the
  * handler of the first one that is open. Nothing else in the app listens for ⌘-keys.
  */
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { use, useEffect, useRef, useSyncExternalStore } from "react";
 
 import { commandsByChord } from "@/features/shortcuts/bindings";
 import { COMMANDS, MEMBERS } from "@/features/shortcuts/commands";
 import { chordIdOf } from "@/features/shortcuts/keys";
+import { HalfFocus } from "@/lib/halfFocus";
 import { useShortcuts } from "@/stores/shortcuts";
 
 /** `false` means "not mine": the next command that wants these keys gets a turn. */
@@ -112,7 +113,9 @@ export function useShortcutGroup(
   handler: (id: string, event: KeyboardEvent | null) => unknown,
   options: { enabled?: boolean; priority?: number } = {},
 ) {
-  const { enabled = true, priority = 0 } = options;
+  const { priority = 0 } = options;
+  // Of two tabs side by side, only the one with the focus is meant.
+  const enabled = use(HalfFocus) && (options.enabled ?? true);
   const latest = useRef(handler);
   useEffect(() => {
     latest.current = handler;
@@ -144,7 +147,9 @@ export function useShortcut(
   handler: ShortcutHandler,
   options: { enabled?: boolean; priority?: number } = {},
 ) {
-  const { enabled = true, priority = 0 } = options;
+  const { priority = 0 } = options;
+  // Of two tabs side by side, only the one with the focus is meant.
+  const enabled = use(HalfFocus) && (options.enabled ?? true);
   const latest = useRef(handler);
   useEffect(() => {
     latest.current = handler;

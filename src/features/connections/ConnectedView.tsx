@@ -1,8 +1,9 @@
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 
 import { useSessionStore } from "@/stores/session";
-import { useTabsStore } from "@/stores/tabs";
+import type { Tab } from "@/stores/tabs";
 import { HomeView } from "@/features/home/HomeView";
+import { Halves } from "@/features/tabs/Halves";
 
 // Each kind of tab is its own chunk, loaded when the first tab of that kind is shown: the SQL editor
 // and the data grid are most of the app's code, and neither is needed to show the welcome screen.
@@ -34,17 +35,12 @@ const QueryView = lazy(() =>
 /** The rest of the card that starts with the tab strip. */
 const CARD = "panel min-h-0 flex-1 rounded-t-none border-t-0";
 
-/** The main pane: whatever the front tab shows. */
+/** The main pane: whatever the front tab shows, and the tab beside it. */
 export function ConnectedView() {
-  return (
-    <Suspense fallback={<div className="min-h-0 flex-1" />}>
-      <FrontTab />
-    </Suspense>
-  );
+  return <Halves show={(tab) => <TabView tab={tab} />} />;
 }
 
-function FrontTab() {
-  const tab = useTabsStore((s) => s.tabs.find((t) => t.id === s.activeId));
+function TabView({ tab }: { tab: Tab | undefined }) {
   const connectionId = useSessionStore((s) => s.activeConnectionId);
 
   if (!connectionId) return null;

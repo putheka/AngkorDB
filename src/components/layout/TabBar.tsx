@@ -23,10 +23,12 @@ import {
   closeTab,
   closeTabsToTheRight,
 } from "@/features/tabs/closeTabs";
+import { useHalves } from "@/features/tabs/halvesStore";
+import { placeBeside, shareIn, type Shown, type Side } from "@/features/tabs/split";
 import { qualifiedName } from "@/lib/sql";
 import { useSortable } from "@/lib/useSortable";
 import { cn } from "@/lib/utils";
-import { tabTitle, useTabsStore, type Tab } from "@/stores/tabs";
+import { shownNow, tabTitle, useTabsStore, type Tab } from "@/stores/tabs";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 
 /** A query that is over by then doesn't make its tab flicker. */
@@ -36,7 +38,10 @@ const SHOW_RUNNING_MS = 400;
 export function TabBar() {
   const tabs = useTabsStore((s) => s.tabs);
   const activeId = useTabsStore((s) => s.activeId);
+  const besideId = useTabsStore((s) => s.split?.other);
   const barRef = useRef<HTMLDivElement>(null);
+  /** What was shown when a tab was pressed: the press itself brings it forward. */
+  const pressedOn = useRef<Shown | null>(null);
 
   // Keep the front tab visible when there are more tabs than fit, also when the strip gets
   // narrower (a panel opens, the window shrinks).
@@ -56,6 +61,19 @@ export function TabBar() {
   const sortable = useSortable(barRef, {
     axis: "x",
     onMove: (id, to) => useTabsStore.getState().move(id, to),
+    // Down into the left or right half of what is under the strip.
+    away: {
+      onMove: (id, point) => {
+        const drop = point && sideAt(pressedOn.current ?? shownNow(), id, point);
+        if (useHalves.getState().drop !== drop) useHalves.setState({ drop });
+      },
+      onDrop: (id, point) => {
+        const before = pressedOn.current ?? shownNow();
+        const side = sideAt(before, id, point);
+        if (side) useTabsStore.getState().showBeside(id, side, before);
+        return side !== null;
+      },
+    },
   });
 
   // A mouse wheel only scrolls vertically; let it scroll the tabs sideways.
@@ -91,13 +109,21 @@ export function TabBar() {
         onKeyDown={onKeyDown}
         onWheel={onWheel}
         {...sortable}
+        onPointerDownCapture={() => {
+          pressedOn.current = shownNow();
+        }}
         className="flex min-w-0 [scrollbar-width:none] items-center gap-1 overflow-x-auto"
       >
         {tabs.length === 0 && (
           <span className="self-center px-3 text-muted-foreground">No tabs</span>
         )}
         {tabs.map((tab) => (
-          <TabItem key={tab.id} tab={tab} active={tab.id === activeId} />
+          <TabItem
+            key={tab.id}
+            tab={tab}
+            active={tab.id === activeId}
+            beside={tab.id === besideId}
+          />
         ))}
       </div>
       <Tooltip>
@@ -120,7 +146,32 @@ export function TabBar() {
   );
 }
 
-function TabItem({ tab, active }: { tab: Tab; active: boolean }) {
+/** The half under the pointer, if this tab can go there. */
+function sideAt(before: Shown, id: string, point: { x: number; y: number }): Side | null {
+  const area = document.querySelector("[data-halves]")?.getBoundingClientRect();
+  if (!area || !useHalves.getState().fits) return null;
+  if (point.y < area.top || point.y > area.bottom || point.x < area.left || point.x > area.right) {
+    return null;
+  }
+  // With two halves already, they are not always equal.
+  const { split, share } = useTabsStore.getState();
+  const side =
+    point.x < area.left + area.width * (split ? shareIn(area.width, share) : 0.5)
+      ? "left"
+      : "right";
+  return placeBeside(before, id, side) ? side : null;
+}
+
+function TabItem({
+  tab,
+  active,
+  beside,
+}: {
+  tab: Tab;
+  active: boolean;
+  /** It is in the half without the focus. */
+  beside: boolean;
+}) {
   // Actions never change; the position and count do, and the menu's disabled items depend on them.
   const { pin, move, activate } = useTabsStore.getState();
   const dirty = useIsDirty(tab.id);
@@ -134,6 +185,7 @@ function TabItem({ tab, active }: { tab: Tab; active: boolean }) {
   const unseen = useQueryViews((s) => s.views[tab.id]?.unseen ?? null);
   const count = useTabsStore((s) => s.tabs.length);
   const index = useTabsStore((s) => s.tabs.findIndex((t) => t.id === tab.id));
+  const canSplit = useHalves((s) => s.fits) && count > 1;
   const Icon = tab.kind === "table" ? OBJECT_ICONS[tab.objectKind] : TAB_ICONS[tab.kind];
   const color =
     tab.kind === "table"
@@ -177,7 +229,9 @@ function TabItem({ tab, active }: { tab: Tab; active: boolean }) {
             "group flex h-8 max-w-56 shrink-0 cursor-default items-center gap-2 rounded-lg border pr-1.5 pl-2.5 select-none focus-visible:-outline-offset-2",
             active
               ? "bg-card font-medium text-foreground"
-              : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground active:bg-muted",
+              : beside
+                ? "bg-card/50 text-foreground"
+                : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground active:bg-muted",
             "data-lifted:relative data-lifted:z-10 data-lifted:bg-card data-lifted:shadow-md",
           )}
         >
@@ -236,6 +290,19 @@ function TabItem({ tab, active }: { tab: Tab; active: boolean }) {
       </ContextMenuTrigger>
       <ContextMenuContent>
         {tab.preview && <ContextMenuItem onSelect={() => pin(tab.id)}>Keep open</ContextMenuItem>}
+        {beside ? (
+          <ContextMenuItem onSelect={() => useTabsStore.getState().closeHalf(tab.id)}>
+            Close this half
+          </ContextMenuItem>
+        ) : (
+          <ContextMenuItem
+            disabled={!canSplit}
+            onSelect={() => useTabsStore.getState().showBeside(tab.id)}
+          >
+            Open beside
+          </ContextMenuItem>
+        )}
+        <ContextMenuSeparator />
         <ContextMenuItem onSelect={() => void closeTab(tab.id)}>
           Close{" "}
           <ContextMenuShortcut>

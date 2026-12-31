@@ -8,6 +8,7 @@
  */
 import type { FilterOp, ObjectKind, SortSpec } from "../../bindings.ts";
 import type { Tab } from "../../stores/tabs.ts";
+import { validShare, type Split } from "../tabs/split.ts";
 import { checkFilter, type CompareSpec } from "../compare/compareSetup.ts";
 import type { ColumnLayout } from "../grid/columns.ts";
 import { sanitizeLayout } from "../grid/columns.ts";
@@ -44,6 +45,9 @@ export interface Workspace {
   version: typeof WORKSPACE_VERSION;
   tabs: Tab[];
   activeId: string | null;
+  /** The tab beside the front one, and the part of the width of the left half (ANG-146). */
+  split: Split | null;
+  share: number;
   nextQueryNumber: number;
   /** The database the tabs belong to (the connection can be switched to another one). */
   database: string | null;
@@ -56,6 +60,8 @@ export interface Workspace {
 export interface WorkspaceInput {
   tabs: readonly Tab[];
   activeId: string | null;
+  split: Split | null;
+  share: number;
   nextQueryNumber: number;
   database: string | null;
   schema: string | null;
@@ -80,6 +86,8 @@ export function captureWorkspace(input: WorkspaceInput): Workspace {
     version: WORKSPACE_VERSION,
     tabs: input.tabs.map((tab) => ({ ...tab })),
     activeId: input.activeId,
+    split: input.split,
+    share: input.share,
     nextQueryNumber: input.nextQueryNumber,
     database: input.database,
     schema: input.schema,
@@ -254,6 +262,16 @@ function readTab(value: unknown): Tab | null {
   }
 }
 
+/** Two halves, if both tabs are back. */
+function readSplit(value: unknown, activeId: string | null, open: Set<string>): Split | null {
+  if (!isObj(value)) return null;
+  const other = str(value["other"]);
+  const otherIs = value["otherIs"];
+  return open.has(other) && other !== activeId && (otherIs === "left" || otherIs === "right")
+    ? { other, otherIs }
+    : null;
+}
+
 /** The saved query a tab belongs to, if it says so in full. */
 function readOrigin(value: unknown): { saved?: SavedOrigin } {
   if (!isObj(value)) return {};
@@ -398,6 +416,8 @@ export function parseWorkspace(text: string): Workspace | null {
     version: WORKSPACE_VERSION,
     tabs,
     activeId,
+    split: readSplit(raw["split"], activeId, seen),
+    share: validShare(raw["share"]),
     // The next new query must not reuse the number of one that is back.
     nextQueryNumber: Math.max(int(raw["nextQueryNumber"], 1, 1_000_000, 1), highest + 1),
     // A file from before this was kept has none: its tabs open in the connection's own database.

@@ -4,6 +4,15 @@ import { create } from "zustand";
 import type { ObjectKind } from "@/bindings";
 import { compareTitle, type CompareSpec } from "@/features/compare/compareSetup";
 import { titleFromPath } from "@/features/notebook/notebookFile";
+import {
+  besideSide,
+  placeBeside,
+  settleSplit,
+  validShare,
+  type Shown,
+  type Side,
+  type Split,
+} from "@/features/tabs/split";
 
 interface TabBase {
   id: string;
@@ -97,7 +106,12 @@ export const tabTitle = (tab: Tab) => {
 
 interface TabsState {
   tabs: Tab[];
+  /** The front tab. With two side by side: the one with the focus. */
   activeId: string | null;
+  /** The tab beside the front one, if any (ANG-146). It follows `activeId` and `tabs`. */
+  split: Split | null;
+  /** The part of the width that the left half has. */
+  share: number;
   nextQueryNumber: number;
 
   /**
@@ -133,6 +147,16 @@ interface TabsState {
   activateIndex: (index: number) => void;
   /** Next (`1`) or previous (`-1`) tab, wrapping around. */
   cycle: (direction: 1 | -1) => void;
+  /**
+   * Show a tab in one half, with the focus, and keep it open. `side`: the half without the focus
+   * when left out. `before`: what was shown before the tab was opened or pressed.
+   */
+  showBeside: (id: string, side?: Side, before?: Shown) => void;
+  /** Only the half with the focus stays. Both tabs stay open. */
+  endSplit: () => void;
+  /** Close the half that shows this tab. The tab stays open. */
+  closeHalf: (id: string) => void;
+  setShare: (share: number) => void;
   /** Turn a preview into a permanent tab. */
   pin: (id: string) => void;
   move: (id: string, toIndex: number) => void;
@@ -147,179 +171,230 @@ function keepFront(tabs: Tab[], activeId: string | null, fallback: string | null
   return tabs.some((t) => t.id === activeId) ? activeId : fallback;
 }
 
-export const useTabsStore = create<TabsState>()((set, get) => ({
-  tabs: [],
-  activeId: null,
-  nextQueryNumber: 1,
+const shownOf = ({ tabs, activeId, split }: Pick<TabsState, "tabs" | "activeId" | "split">) => ({
+  ids: tabs.map((t) => t.id),
+  activeId,
+  split,
+});
 
-  openTable: ({ schema, name, kind }, pin = false) =>
-    set((state) => {
-      const id = tableTabId(schema, name);
-      const existing = state.tabs.find((t) => t.id === id);
-      if (existing) {
+export const useTabsStore = create<TabsState>()((write, get) => {
+  /** Whatever changes the tabs or the front one, the split follows. */
+  const set = (change: Partial<TabsState> | ((state: TabsState) => Partial<TabsState>)) =>
+    write((state) => {
+      const patch = typeof change === "function" ? change(state) : change;
+      if (patch === state || "split" in patch) return patch;
+      const split = settleSplit(shownOf(state), shownOf({ ...state, ...patch }));
+      return split === state.split ? patch : { ...patch, split };
+    });
+  return {
+    tabs: [],
+    activeId: null,
+    split: null,
+    share: 0.5,
+    nextQueryNumber: 1,
+
+    openTable: ({ schema, name, kind }, pin = false) =>
+      set((state) => {
+        const id = tableTabId(schema, name);
+        const existing = state.tabs.find((t) => t.id === id);
+        if (existing) {
+          const tabs =
+            pin && existing.preview
+              ? state.tabs.map((t) => (t.id === id ? { ...t, preview: false } : t))
+              : state.tabs;
+          return { tabs, activeId: id };
+        }
+
+        const tab: TableTab = { id, kind: "table", schema, name, objectKind: kind, preview: !pin };
+        // Not the one beside it: that half was not asked to change.
+        const previewAt = pin
+          ? -1
+          : state.tabs.findIndex((t) => t.preview && t.id !== state.split?.other);
         const tabs =
-          pin && existing.preview
-            ? state.tabs.map((t) => (t.id === id ? { ...t, preview: false } : t))
-            : state.tabs;
+          previewAt === -1
+            ? [...state.tabs, tab]
+            : state.tabs.map((t, i) => (i === previewAt ? tab : t));
         return { tabs, activeId: id };
+      }),
+
+    setSaved: (id, saved) =>
+      set((state) => ({
+        tabs: state.tabs.map((t) => (t.id === id && t.kind === "query" ? { ...t, saved } : t)),
+      })),
+
+    renameSaved: (savedId, name) =>
+      set((state) =>
+        state.tabs.some(
+          (t) => t.kind === "query" && t.saved?.id === savedId && t.saved.name !== name,
+        )
+          ? {
+              tabs: state.tabs.map((t) =>
+                t.kind === "query" && t.saved?.id === savedId
+                  ? { ...t, saved: { ...t.saved, name } }
+                  : t,
+              ),
+            }
+          : state,
+      ),
+
+    newQuery: (saved) =>
+      set((state) => {
+        const number = state.nextQueryNumber;
+        const tab: QueryTab = {
+          id: `query:${number}`,
+          kind: "query",
+          number,
+          preview: false,
+          ...(saved ? { saved } : {}),
+        };
+        return { tabs: [...state.tabs, tab], activeId: tab.id, nextQueryNumber: number + 1 };
+      }),
+
+    openActivity: () =>
+      set((state) => {
+        if (state.tabs.some((t) => t.id === ACTIVITY_TAB_ID)) return { activeId: ACTIVITY_TAB_ID };
+        const tab: ActivityTab = { id: ACTIVITY_TAB_ID, kind: "activity", preview: false };
+        return { tabs: [...state.tabs, tab], activeId: tab.id };
+      }),
+
+    openRoles: () =>
+      set((state) => {
+        if (state.tabs.some((t) => t.id === ROLES_TAB_ID)) return { activeId: ROLES_TAB_ID };
+        const tab: RolesTab = { id: ROLES_TAB_ID, kind: "roles", preview: false };
+        return { tabs: [...state.tabs, tab], activeId: tab.id };
+      }),
+
+    openDiagram: (schema) =>
+      set((state) => {
+        const id = diagramTabId(schema);
+        if (state.tabs.some((t) => t.id === id)) return { activeId: id };
+        const tab: DiagramTab = { id, kind: "diagram", schema, preview: false };
+        return { tabs: [...state.tabs, tab], activeId: id };
+      }),
+
+    openSearch: (schema) =>
+      set((state) => {
+        const id = searchTabId(schema);
+        if (state.tabs.some((t) => t.id === id)) return { activeId: id };
+        const tab: SearchTab = { id, kind: "search", schema, preview: false };
+        return { tabs: [...state.tabs, tab], activeId: id };
+      }),
+
+    openCompare: (spec) => {
+      const taken = get().tabs.flatMap((t) =>
+        t.kind === "compare" ? [Number(t.id.slice("compare:".length))] : [],
+      );
+      const id = `compare:${Math.max(0, ...taken) + 1}`;
+      const tab: CompareTab = { id, kind: "compare", spec, preview: false };
+      set((state) => ({ tabs: [...state.tabs, tab], activeId: id }));
+      return id;
+    },
+
+    openNotebook: (path) => {
+      const open = path
+        ? get().tabs.find((t) => t.kind === "notebook" && t.path === path)
+        : undefined;
+      if (open) {
+        set({ activeId: open.id });
+        return open.id;
       }
+      const taken = get().tabs.flatMap((t) =>
+        t.kind === "notebook" ? [Number(t.id.slice("notebook:".length))] : [],
+      );
+      const id = `notebook:${Math.max(0, ...taken) + 1}`;
+      const tab: NotebookTab = { id, kind: "notebook", path, preview: false };
+      set((state) => ({ tabs: [...state.tabs, tab], activeId: id }));
+      return id;
+    },
 
-      const tab: TableTab = { id, kind: "table", schema, name, objectKind: kind, preview: !pin };
-      const previewAt = pin ? -1 : state.tabs.findIndex((t) => t.preview);
-      const tabs =
-        previewAt === -1
-          ? [...state.tabs, tab]
-          : state.tabs.map((t, i) => (i === previewAt ? tab : t));
-      return { tabs, activeId: id };
-    }),
+    setNotebookPath: (id, path) =>
+      set((state) => ({
+        tabs: state.tabs.map((t) => (t.id === id && t.kind === "notebook" ? { ...t, path } : t)),
+      })),
 
-  setSaved: (id, saved) =>
-    set((state) => ({
-      tabs: state.tabs.map((t) => (t.id === id && t.kind === "query" ? { ...t, saved } : t)),
-    })),
+    activate: (id) =>
+      set((state) => (state.tabs.some((t) => t.id === id) ? { activeId: id } : state)),
 
-  renameSaved: (savedId, name) =>
-    set((state) =>
-      state.tabs.some((t) => t.kind === "query" && t.saved?.id === savedId && t.saved.name !== name)
-        ? {
-            tabs: state.tabs.map((t) =>
-              t.kind === "query" && t.saved?.id === savedId
-                ? { ...t, saved: { ...t.saved, name } }
-                : t,
-            ),
-          }
-        : state,
-    ),
+    activateIndex: (index) =>
+      set((state) => {
+        const tab = state.tabs[index] ?? state.tabs[state.tabs.length - 1];
+        return tab ? { activeId: tab.id } : state;
+      }),
 
-  newQuery: (saved) =>
-    set((state) => {
-      const number = state.nextQueryNumber;
-      const tab: QueryTab = {
-        id: `query:${number}`,
-        kind: "query",
-        number,
-        preview: false,
-        ...(saved ? { saved } : {}),
-      };
-      return { tabs: [...state.tabs, tab], activeId: tab.id, nextQueryNumber: number + 1 };
-    }),
+    cycle: (direction) =>
+      set((state) => {
+        const count = state.tabs.length;
+        if (count < 2) return state;
+        const current = state.tabs.findIndex((t) => t.id === state.activeId);
+        const next = state.tabs[(current + direction + count) % count];
+        return next ? { activeId: next.id } : state;
+      }),
 
-  openActivity: () =>
-    set((state) => {
-      if (state.tabs.some((t) => t.id === ACTIVITY_TAB_ID)) return { activeId: ACTIVITY_TAB_ID };
-      const tab: ActivityTab = { id: ACTIVITY_TAB_ID, kind: "activity", preview: false };
-      return { tabs: [...state.tabs, tab], activeId: tab.id };
-    }),
+    showBeside: (id, side, before) =>
+      set((state) => {
+        const shown = before ?? shownOf(state);
+        const placed = placeBeside(shown, id, side ?? besideSide(shown));
+        if (!placed || !state.tabs.some((t) => t.id === id)) return state;
+        return {
+          ...placed,
+          tabs: state.tabs.map((t) => (t.id === id && t.preview ? { ...t, preview: false } : t)),
+        };
+      }),
 
-  openRoles: () =>
-    set((state) => {
-      if (state.tabs.some((t) => t.id === ROLES_TAB_ID)) return { activeId: ROLES_TAB_ID };
-      const tab: RolesTab = { id: ROLES_TAB_ID, kind: "roles", preview: false };
-      return { tabs: [...state.tabs, tab], activeId: tab.id };
-    }),
+    endSplit: () => set({ split: null }),
 
-  openDiagram: (schema) =>
-    set((state) => {
-      const id = diagramTabId(schema);
-      if (state.tabs.some((t) => t.id === id)) return { activeId: id };
-      const tab: DiagramTab = { id, kind: "diagram", schema, preview: false };
-      return { tabs: [...state.tabs, tab], activeId: id };
-    }),
+    closeHalf: (id) =>
+      set((state) =>
+        state.split
+          ? { split: null, activeId: id === state.activeId ? state.split.other : state.activeId }
+          : state,
+      ),
 
-  openSearch: (schema) =>
-    set((state) => {
-      const id = searchTabId(schema);
-      if (state.tabs.some((t) => t.id === id)) return { activeId: id };
-      const tab: SearchTab = { id, kind: "search", schema, preview: false };
-      return { tabs: [...state.tabs, tab], activeId: id };
-    }),
+    setShare: (share) => set({ share: validShare(share) }),
 
-  openCompare: (spec) => {
-    const taken = get().tabs.flatMap((t) =>
-      t.kind === "compare" ? [Number(t.id.slice("compare:".length))] : [],
-    );
-    const id = `compare:${Math.max(0, ...taken) + 1}`;
-    const tab: CompareTab = { id, kind: "compare", spec, preview: false };
-    set((state) => ({ tabs: [...state.tabs, tab], activeId: id }));
-    return id;
-  },
+    pin: (id) =>
+      set((state) => ({
+        tabs: state.tabs.map((t) => (t.id === id ? { ...t, preview: false } : t)),
+      })),
 
-  openNotebook: (path) => {
-    const open = path
-      ? get().tabs.find((t) => t.kind === "notebook" && t.path === path)
-      : undefined;
-    if (open) {
-      set({ activeId: open.id });
-      return open.id;
-    }
-    const taken = get().tabs.flatMap((t) =>
-      t.kind === "notebook" ? [Number(t.id.slice("notebook:".length))] : [],
-    );
-    const id = `notebook:${Math.max(0, ...taken) + 1}`;
-    const tab: NotebookTab = { id, kind: "notebook", path, preview: false };
-    set((state) => ({ tabs: [...state.tabs, tab], activeId: id }));
-    return id;
-  },
+    move: (id, toIndex) =>
+      set((state) => {
+        const from = state.tabs.findIndex((t) => t.id === id);
+        const tab = state.tabs[from];
+        if (!tab || from === toIndex || toIndex < 0 || toIndex >= state.tabs.length) return state;
+        const tabs = state.tabs.filter((t) => t.id !== id);
+        tabs.splice(toIndex, 0, tab);
+        return { tabs };
+      }),
 
-  setNotebookPath: (id, path) =>
-    set((state) => ({
-      tabs: state.tabs.map((t) => (t.id === id && t.kind === "notebook" ? { ...t, path } : t)),
-    })),
+    close: (id) =>
+      set((state) => {
+        const index = state.tabs.findIndex((t) => t.id === id);
+        if (index === -1) return state;
+        const tabs = state.tabs.filter((t) => t.id !== id);
+        // Closing the front tab leaves the other half; without one its right neighbour comes
+        // forward, else the left one.
+        const neighbour = state.split?.other ?? (tabs[index] ?? tabs[index - 1])?.id ?? null;
+        return { tabs, activeId: keepFront(tabs, state.activeId, neighbour) };
+      }),
 
-  activate: (id) =>
-    set((state) => (state.tabs.some((t) => t.id === id) ? { activeId: id } : state)),
+    closeOthers: (id) =>
+      set((state) => {
+        const tabs = state.tabs.filter((t) => t.id === id);
+        return { tabs, activeId: tabs[0]?.id ?? null };
+      }),
 
-  activateIndex: (index) =>
-    set((state) => {
-      const tab = state.tabs[index] ?? state.tabs[state.tabs.length - 1];
-      return tab ? { activeId: tab.id } : state;
-    }),
+    closeToRight: (id) =>
+      set((state) => {
+        const index = state.tabs.findIndex((t) => t.id === id);
+        if (index === -1) return state;
+        const tabs = state.tabs.slice(0, index + 1);
+        return { tabs, activeId: keepFront(tabs, state.activeId, id) };
+      }),
 
-  cycle: (direction) =>
-    set((state) => {
-      const count = state.tabs.length;
-      if (count < 2) return state;
-      const current = state.tabs.findIndex((t) => t.id === state.activeId);
-      const next = state.tabs[(current + direction + count) % count];
-      return next ? { activeId: next.id } : state;
-    }),
+    closeAll: () => set({ tabs: [], activeId: null, nextQueryNumber: 1 }),
+  };
+});
 
-  pin: (id) =>
-    set((state) => ({ tabs: state.tabs.map((t) => (t.id === id ? { ...t, preview: false } : t)) })),
-
-  move: (id, toIndex) =>
-    set((state) => {
-      const from = state.tabs.findIndex((t) => t.id === id);
-      const tab = state.tabs[from];
-      if (!tab || from === toIndex || toIndex < 0 || toIndex >= state.tabs.length) return state;
-      const tabs = state.tabs.filter((t) => t.id !== id);
-      tabs.splice(toIndex, 0, tab);
-      return { tabs };
-    }),
-
-  close: (id) =>
-    set((state) => {
-      const index = state.tabs.findIndex((t) => t.id === id);
-      if (index === -1) return state;
-      const tabs = state.tabs.filter((t) => t.id !== id);
-      // Closing the front tab brings its right neighbour forward, else the left one.
-      const neighbour = (tabs[index] ?? tabs[index - 1])?.id ?? null;
-      return { tabs, activeId: keepFront(tabs, state.activeId, neighbour) };
-    }),
-
-  closeOthers: (id) =>
-    set((state) => {
-      const tabs = state.tabs.filter((t) => t.id === id);
-      return { tabs, activeId: tabs[0]?.id ?? null };
-    }),
-
-  closeToRight: (id) =>
-    set((state) => {
-      const index = state.tabs.findIndex((t) => t.id === id);
-      if (index === -1) return state;
-      const tabs = state.tabs.slice(0, index + 1);
-      return { tabs, activeId: keepFront(tabs, state.activeId, id) };
-    }),
-
-  closeAll: () => set({ tabs: [], activeId: null, nextQueryNumber: 1 }),
-}));
+/** What is shown now: to compare with after a tab was opened. */
+export const shownNow = (): Shown => shownOf(useTabsStore.getState());

@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { useShortcut, useShortcutGroup } from "@/features/shortcuts/registry";
 import { closeTab } from "@/features/tabs/closeTabs";
+import { focusHalf, toggleSplit } from "@/features/tabs/splitTabs";
 import { useTabsStore } from "@/stores/tabs";
 
 let lastClose = 0;
@@ -34,6 +35,12 @@ export function useTabShortcuts(enabled: boolean) {
   useShortcut("tabs.close", () => closeFrontTabOrWindow());
   useShortcut("tabs.next", () => useTabsStore.getState().cycle(1), on);
   useShortcut("tabs.previous", () => useTabsStore.getState().cycle(-1), on);
+  useShortcut("tabs.split", () => toggleSplit(), on);
+  useShortcut(
+    "tabs.otherHalf",
+    (e) => focusHalf(e ? (e.code === "ArrowLeft" ? "left" : "right") : undefined),
+    on,
+  );
   useShortcutGroup(
     [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `tabs.goto.${n}`),
     (id) => {

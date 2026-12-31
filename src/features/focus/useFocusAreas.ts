@@ -34,6 +34,12 @@ const WORK = "canvas[tabindex], .cm-content";
 /** What is in front in an area, without the tabs and buttons above it. */
 const mainOf = (root: HTMLElement) => root.querySelector<HTMLElement>("[data-area-main]") ?? root;
 
+/** The rows or the text of what is in front are there to be focused, not only its buttons. */
+export function workIsThere(): boolean {
+  const root = areaElement("content");
+  return root !== null && mainOf(root).querySelector(WORK) !== null;
+}
+
 /** Put the focus in an area: where it was, else where its work is done, else its first control. */
 export function focusArea(area: Area): boolean {
   const root = areaElement(area);
@@ -42,7 +48,8 @@ export function focusArea(area: Area): boolean {
   // What is in front comes before the tabs and buttons above it.
   const main = mainOf(root);
   const places = [
-    before && before.isConnected && root.contains(before) ? before : null,
+    // In the half with the focus, not the other one.
+    before && before.isConnected && main.contains(before) ? before : null,
     root.querySelector<HTMLElement>("[data-area-start]"),
     main.querySelector<HTMLElement>(WORK),
     ...main.querySelectorAll<HTMLElement>(FOCUSABLE),

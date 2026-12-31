@@ -30,6 +30,8 @@ function currentText(connectionId: string): string {
     captureWorkspace({
       tabs: tabs.tabs,
       activeId: tabs.activeId,
+      split: tabs.split,
+      share: tabs.share,
       nextQueryNumber: tabs.nextQueryNumber,
       database: useCurrentDatabase.getState().byConnection[connectionId] ?? null,
       schema: useBrowserStore.getState().schema,
@@ -108,6 +110,8 @@ export async function restoreWorkspace(connectionId: string): Promise<boolean> {
     useTabsStore.setState({
       tabs: workspace.tabs,
       activeId: workspace.activeId,
+      split: workspace.split,
+      share: workspace.share,
       nextQueryNumber: workspace.nextQueryNumber,
     });
     useQueryViews.setState((state) => ({

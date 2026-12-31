@@ -261,6 +261,20 @@ export const COMMANDS: readonly CommandDef[] = [
     scope: "app",
     keys: ["Shift+Cmd+BracketLeft", "Ctrl+Shift+Tab"],
   },
+  {
+    id: "tabs.split",
+    title: "Two tabs side by side, or one",
+    group: "Tabs",
+    scope: "app",
+    keys: ["Cmd+Backslash"],
+  },
+  {
+    id: "tabs.otherHalf",
+    title: "Go to the left or right half",
+    group: "Tabs",
+    scope: "app",
+    keys: ["Alt+Cmd+ArrowLeft", "Alt+Cmd+ArrowRight"],
+  },
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(goto),
 
   { id: "table.save", title: "Save changes", group: "Tables", scope: "table", keys: ["Cmd+KeyS"] },
@@ -494,6 +508,8 @@ export const MENU_COMMAND_IDS: readonly string[] = [
   "nav.forward",
   "tabs.next",
   "tabs.previous",
+  "tabs.split",
+  "tabs.otherHalf",
   "app.shortcuts",
   "app.settings",
 ];

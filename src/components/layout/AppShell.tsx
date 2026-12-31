@@ -7,6 +7,7 @@ import { SidebarPeek } from "@/components/layout/SidebarPeek";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { TabToolbar } from "@/components/layout/TabToolbar";
 import { TitleBar } from "@/components/layout/TitleBar";
+import { useHalves } from "@/features/tabs/halvesStore";
 import { useTabShortcuts } from "@/features/tabs/useTabShortcuts";
 import { QuitConfirmDialog } from "@/features/settings/quitConfirm";
 import { Toasts } from "@/components/Toasts";
@@ -17,6 +18,7 @@ import { useAppearance } from "@/stores/appearance";
 import { useBackupDialog } from "@/stores/backupDialog";
 import { useBrowserStore } from "@/stores/browser";
 import { useImportDialog } from "@/stores/importDialog";
+import { useTabsStore } from "@/stores/tabs";
 import { useUpdates } from "@/stores/updates";
 import { useWelcome } from "@/stores/welcome";
 import { useFocusAreas } from "@/features/focus/useFocusAreas";
@@ -86,6 +88,8 @@ export function AppShell() {
   const explorerShown = openCount > 0 && (narrow ? drawerOpen : !sidebarCollapsed);
   const [rightSlot, setRightSlot] = useState<HTMLElement | null>(null);
   const toggleSidebar = useLayoutStore((s) => s.toggleSidebar);
+  const room = useHalves((s) => s.fits);
+  const two = useTabsStore((s) => s.split !== null) && room;
 
   useTabShortcuts(connected);
   useNarrowWindow();
@@ -189,24 +193,28 @@ export function AppShell() {
           <RightSlotContext value={rightSlot}>
             <main data-area="content" className="flex min-w-0 flex-1 flex-col">
               {/* The top of the first card; the front tab's view draws the rest of it. */}
-              <div className="shrink-0 overflow-hidden rounded-t-xl border border-b-0 bg-background">
+              <div
+                className={cn(
+                  "shrink-0 overflow-hidden border bg-background",
+                  // Over two halves it is a card of its own; each half has its top.
+                  two ? "mb-1.5 rounded-xl" : "rounded-t-xl border-b-0",
+                )}
+              >
                 <TabBar />
                 <TabToolbar />
               </div>
-              {/* Outside of the loading state, so it is there while a view loads. */}
-              <div data-area-main className="contents">
-                <Suspense
-                  fallback={<div className="min-h-0 flex-1 panel rounded-t-none border-t-0" />}
-                >
-                  <ConnectedView />
-                </Suspense>
-              </div>
+              <Suspense
+                fallback={<div className="min-h-0 flex-1 panel rounded-t-none border-t-0" />}
+              >
+                <ConnectedView />
+              </Suspense>
             </main>
             <div
               ref={setRightSlot}
               data-area="details"
               className={cn(
                 "flex min-h-0 shrink-0 empty:hidden",
+                "[&:has([data-of-half=focused])>[data-of-half=other]]:hidden",
                 narrow && "absolute inset-y-0 right-2 z-10 max-w-[85vw] shadow-2xl",
               )}
             />

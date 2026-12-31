@@ -14,6 +14,8 @@ import {
 
 /** Pointer travel before a press turns into a drag. */
 const THRESHOLD = 5;
+/** And away from the list, when it can go elsewhere: a click may slip a little. */
+const AWAY_THRESHOLD = 20;
 /** This close to the edge of a list that scrolls, it does. */
 const EDGE = 28;
 const FASTEST_SCROLL = 14;
@@ -27,6 +29,18 @@ interface Options {
   onMove: (id: string, to: number) => void;
   /** Where it would go now; `null` once it is over. */
   onPlace?: (place: { id: string; to: number } | null) => void;
+  /** Places outside of the list where an item can go too. */
+  away?: {
+    /** Where the pointer is; `null` once it is over. */
+    onMove: (id: string, point: Point | null) => void;
+    /** Let go there. `true`: it was taken, and the order stays as it was. */
+    onDrop: (id: string, point: Point) => boolean;
+  };
+}
+
+interface Point {
+  x: number;
+  y: number;
 }
 
 const lessMotion = () => document.documentElement.dataset["motion"] === "less";
@@ -55,6 +69,9 @@ class Sorter {
     from: number;
     scrolled: number;
     now: number;
+    /** The pointer, and how far it was from the list's own direction. */
+    point: Point;
+    across: number;
     /** How far the item was from its place: it can be caught while it settles. */
     offset: number;
   } | null = null;
@@ -159,7 +176,16 @@ class Sorter {
     this.scroller = scrollerOf(list, this.options.axis);
     const at = this.along(e);
     const offset = this.springs.get(id)?.x ?? 0;
-    this.press = { id, pointer: e.pointerId, from: at, scrolled: this.scrolled(), now: at, offset };
+    this.press = {
+      id,
+      pointer: e.pointerId,
+      from: at,
+      scrolled: this.scrolled(),
+      now: at,
+      point: { x: e.clientX, y: e.clientY },
+      across: 0,
+      offset,
+    };
     window.addEventListener("pointermove", this.move);
     window.addEventListener("pointerup", this.up);
     window.addEventListener("pointercancel", this.cancel);
@@ -231,15 +257,23 @@ class Sorter {
     const press = this.press;
     if (!press || e.pointerId !== press.pointer) return;
     press.now = this.along(e);
+    const { x, y } = press.point;
+    press.across += Math.abs(this.options.axis === "x" ? e.clientY - y : e.clientX - x);
+    press.point = { x: e.clientX, y: e.clientY };
     if (this.drag) this.follow();
-    else if (Math.abs(press.now - press.from) >= THRESHOLD) this.begin();
+    else if (this.travelled(press)) this.begin();
+    if (this.drag) this.options.away?.onMove(press.id, press.point);
   };
+
+  private travelled = (press: { now: number; from: number; across: number }) =>
+    Math.abs(press.now - press.from) >= THRESHOLD ||
+    (this.options.away !== undefined && press.across >= AWAY_THRESHOLD);
 
   private up = (e: PointerEvent) => {
     const { press, drag } = this;
     if (!press || e.pointerId !== press.pointer) return;
     if (!drag) return this.end();
-    const moved = Math.abs(press.now - press.from) >= THRESHOLD;
+    const moved = this.travelled(press);
     const { x = 0 } = this.springs.get(press.id) ?? {};
     const speed = speedOf(drag.samples, performance.now());
     this.springs.set(press.id, { x, v: speed, target: 0 });
@@ -253,7 +287,9 @@ class Sorter {
       setTimeout(() => window.removeEventListener("click", stop, true));
     }
     const { ids, slots, index, to } = drag;
+    const taken = this.options.away?.onDrop(press.id, press.point) === true;
     this.end();
+    if (taken) return this.home();
     if (to === index) return this.home();
 
     // In the new order everything stays where it is on the screen, and springs home from there.
@@ -299,6 +335,7 @@ class Sorter {
 
   private end() {
     const dragged = this.drag !== null;
+    const id = this.press?.id;
     this.press = null;
     this.drag = null;
     window.removeEventListener("pointermove", this.move);
@@ -307,6 +344,7 @@ class Sorter {
     window.removeEventListener("blur", this.cancel);
     window.removeEventListener("keydown", this.key, true);
     if (dragged) this.options.onPlace?.(null);
+    if (dragged && id !== undefined) this.options.away?.onMove(id, null);
   }
 
   stop() {

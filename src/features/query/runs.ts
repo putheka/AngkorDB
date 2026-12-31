@@ -5,6 +5,7 @@ import { useQueryViews, type QueryView } from "@/features/query/queryViews";
 import { isNews, newsOf } from "@/features/query/runWords";
 import { commands } from "@/lib/ipc";
 import { inNativeApp } from "@/lib/native";
+import { isShown } from "@/features/tabs/halvesStore";
 import { useTabsStore } from "@/stores/tabs";
 
 /** Between two requests to stop, for a server that didn't follow the first. */
@@ -26,7 +27,7 @@ export function runStarts(tabId: string) {
 /** And ends: `patch` is what came of it. A tab that is not in front says so until it is. */
 export function runEnds(tabId: string, failed: boolean, patch: Partial<QueryView>) {
   const { startedAt = null, stopping = false } = viewOf(tabId) ?? {};
-  const behind = useTabsStore.getState().activeId !== tabId;
+  const behind = !isShown(tabId);
   useQueryViews.getState().update(tabId, {
     running: false,
     stopping: false,

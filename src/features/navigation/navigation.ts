@@ -89,6 +89,8 @@ export function rememberBeforeChanging(tabId: string) {
 
 useTabsStore.subscribe((state, before) => {
   if (travelling || state.activeId === before.activeId) return;
+  // From one half to the other: both places are still in sight.
+  if (state.split?.other === before.activeId && before.split?.other === state.activeId) return;
   const left = placeOf(before.tabs.find((t) => t.id === before.activeId));
   if (left) useNavigation.setState((s) => ({ history: visit(s.history, left) }));
 });

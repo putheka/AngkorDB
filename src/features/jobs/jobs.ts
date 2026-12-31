@@ -16,6 +16,7 @@ import {
   type Progress,
   titleOf,
 } from "@/features/jobs/jobModel";
+import { isShown } from "@/features/tabs/halvesStore";
 import { commands, isAppError } from "@/lib/ipc";
 import { errorMessage } from "@/lib/errors";
 import { notify } from "@/lib/notify";
@@ -168,9 +169,7 @@ export function useWatchJob(id: string | null) {
 
 const onScreen = ({ id, tabId }: Job) =>
   watched.has(id) ||
-  (tabId !== undefined &&
-    useTabsStore.getState().activeId === tabId &&
-    document.visibilityState === "visible");
+  (tabId !== undefined && isShown(tabId) && document.visibilityState === "visible");
 
 function ended(job: Job) {
   if (job.kind === "import" || job.kind === "generate" || job.kind === "restore") {

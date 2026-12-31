@@ -27,6 +27,7 @@ import type { ColumnLayout } from "@/features/grid/columns";
 import { ColumnsMenu } from "@/features/grid/ColumnsMenu";
 import { PAGE_SIZES } from "@/features/grid/tableViews";
 import { formatCompact, formatDuration } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 const number = new Intl.NumberFormat("en-US");
 
@@ -71,7 +72,13 @@ export function GridFooter(props: GridFooterProps) {
     // The footer is a container: its buttons drop their words when it is narrow (a small window,
     // the details panel open). As a last resort it scrolls sideways, so nothing is cut off.
     <footer className="@container/footer flex h-9 shrink-0 [scrollbar-width:none] items-center justify-between gap-3 overflow-x-auto border-t px-2 text-xs">
-      <div className="flex shrink-0 items-center gap-1">
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-1",
+          // In half a window there is no room for both, and Save has to be in sight.
+          props.pending && "@max-[28rem]/footer:hidden",
+        )}
+      >
         <Button
           variant="ghost"
           size="icon-xs"

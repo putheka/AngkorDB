@@ -7,6 +7,7 @@ import { isOpenable } from "../sidebar/treeRows.ts";
 
 export type ObjectActionId =
   | "open"
+  | "beside"
   | "pin"
   | "structure"
   | "diagram"
@@ -45,17 +46,21 @@ export function actionsFor(
   {
     writable,
     pinned,
+    besideTab = false,
   }: {
     /** The connection allows writes: without, the actions that write are left out. */
     writable: boolean;
     /** It is at the top of the sidebar. */
     pinned: boolean;
+    /** A tab is open, and there is room for another beside it. */
+    besideTab?: boolean;
   },
 ): ObjectActionItem[] {
   const openable = isOpenable(kind);
   const table = TABLES.includes(kind);
   const list: [ObjectActionId, string, boolean][] = [
     ["open", "Open in new tab", openable],
+    ["beside", "Open beside", openable && besideTab],
     ["pin", pinned ? "Unpin from sidebar" : "Pin to sidebar", openable],
     ["structure", "Open structure", openable],
     ["diagram", "Show in diagram", openable],

@@ -202,6 +202,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &sep()?,
             &item(app, "tabs.next", "Next Tab")?,
             &item(app, "tabs.previous", "Previous Tab")?,
+            &sep()?,
+            &item(app, "tabs.split", "Side by Side")?,
+            &item(app, "tabs.otherHalf", "Other Half")?,
         ],
     )?;
 

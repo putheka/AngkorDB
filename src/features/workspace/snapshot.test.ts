@@ -57,12 +57,28 @@ const table: SavedTable = {
 const input = {
   tabs,
   activeId: "query:2",
+  split: { other: "table:public.users", otherIs: "left" as const },
+  share: 0.4,
   nextQueryNumber: 3,
   database: "shop",
   schema: "sales",
   queryViews: { "query:2": query, "query:9": { ...query, text: "closed tab" } },
   tableViews: { "table:public.users": table },
 };
+
+test("two halves come back only when both tabs do", () => {
+  const read = (patch: object) => {
+    const raw: object = JSON.parse(serializeWorkspace(captureWorkspace(input)));
+    return parseWorkspace(JSON.stringify({ ...raw, ...patch }));
+  };
+  assert.deepEqual(read({})?.split, input.split);
+  assert.equal(read({ split: { other: "query:77", otherIs: "left" } })?.split, null);
+  assert.equal(read({ split: { other: "query:2", otherIs: "left" } })?.split, null);
+  assert.equal(read({ split: { other: "table:public.users", otherIs: "up" } })?.split, null);
+  // A file from before there were halves.
+  assert.equal(read({ split: undefined, share: undefined })?.split, null);
+  assert.equal(read({ split: undefined, share: undefined })?.share, 0.5);
+});
 
 test("what is kept comes back the same, through the text it is saved as", () => {
   const saved = captureWorkspace(input);

@@ -17,6 +17,8 @@ import { copyAndNotify } from "@/lib/notify";
 import { qualifiedName } from "@/lib/sql";
 import { useCompareDialog } from "@/stores/compareDialog";
 import { useGenerateDialog } from "@/stores/generateDialog";
+import { useHalves } from "@/features/tabs/halvesStore";
+import { openTableBeside } from "@/features/tabs/splitTabs";
 import { useImportDialog } from "@/stores/importDialog";
 import { useLayoutStore } from "@/stores/layout";
 import { useObjectDialog } from "@/stores/objectDialog";
@@ -48,6 +50,10 @@ export function useObjectActions(
   const { pins, setPins } = usePins(connectionId);
   const writable = connections.find((c) => c.id === connectionId)?.safeMode !== "read-only";
 
+  // The menu asks for its actions when it is drawn: this is up to date by then.
+  const room = useHalves((s) => s.fits);
+  const besideTab = useTabsStore((s) => s.activeId !== null) && room;
+
   const run = (id: ObjectActionId, object: DbObject) => {
     const { schema, name, kind } = object;
     const table = { schema, table: name };
@@ -59,6 +65,9 @@ export function useObjectActions(
     switch (id) {
       case "open":
         return open();
+      case "beside":
+        openTableBeside(object);
+        return useLayoutStore.getState().closeDrawer();
       case "structure":
         open();
         return useTableViews.getState().update(tableTabId(schema, name), { mode: "structure" });
@@ -94,7 +103,8 @@ export function useObjectActions(
     }
   };
   return {
-    actionsOf: (object) => actionsFor(object, { writable, pinned: isPinned(pins, object) }),
+    actionsOf: (object) =>
+      actionsFor(object, { writable, pinned: isPinned(pins, object), besideTab }),
     run,
   };
 }
