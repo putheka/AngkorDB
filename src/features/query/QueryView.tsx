@@ -644,6 +644,12 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
                 running={view.running}
                 runError={view.runError}
                 onTab={(resultTab) => update({ resultTab })}
+                charts={view.charts}
+                onChart={(key, chart) =>
+                  update({
+                    charts: { ...useQueryViews.getState().views[tab.id]?.charts, [key]: chart },
+                  })
+                }
                 onPin={pin}
                 onUnpin={unpin}
                 beside={view.beside}

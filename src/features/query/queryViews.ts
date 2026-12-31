@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { create } from "zustand";
 
 import type { ExplainRun, FieldValue, QueryRun, StatementOutcome, TxState } from "@/bindings";
+import type { ChartState } from "@/features/chart/chartModel";
 import type { FieldValues } from "@/features/query/fields/fields";
 import { pickTab, type ResultTab } from "@/features/query/resultTabs";
 import { NO_MARKS, type Marks } from "@/features/query/statementMarks";
@@ -65,6 +66,8 @@ export interface QueryView {
   resultTab: ResultTab;
   /** The plan of the last Explain / Analyze. */
   plan: PlanRun | null;
+  /** How a result is shown as a chart, by its columns: running again keeps it. */
+  charts: Record<string, ChartState>;
   /** Results kept across runs. */
   pinned: PinnedResult[];
   /** The pinned result that stands beside the one in front. */
@@ -94,6 +97,7 @@ export const DEFAULT_QUERY_VIEW: QueryView = {
   marks: NO_MARKS,
   resultTab: pickTab([]),
   plan: null,
+  charts: {},
   pinned: [],
   beside: null,
   layout: "below",

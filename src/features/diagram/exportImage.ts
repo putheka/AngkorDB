@@ -13,7 +13,7 @@ const MAX_PIXELS = 100_000_000;
  * A CSS color as `rgb(...)`, whatever the theme wrote (`oklch`, `color-mix`…): painted on one
  * pixel and read back, because other viewers can't read all of what the page can.
  */
-function toRgb(css: string): string {
+export function toRgb(css: string): string {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -64,7 +64,7 @@ function loadImage(svg: string): Promise<HTMLImageElement> {
 }
 
 /** The SVG drawn to a canvas at `scale`, as the base64 of a PNG. */
-async function pngOf(svg: string, width: number, height: number): Promise<string> {
+export async function pngOf(svg: string, width: number, height: number): Promise<string> {
   const fit = Math.min(
     1,
     MAX_SIDE / Math.max(width, height),

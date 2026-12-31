@@ -2,7 +2,10 @@ import { Columns2Icon, DownloadIcon, PinIcon, XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { Notice, SortSpec, StatementOutcome, StatementResult } from "@/bindings";
+import { Segmented } from "@/components/Segmented";
 import { Button } from "@/components/ui/button";
+import { chartKey, type ChartState } from "@/features/chart/chartModel";
+import { ChartView } from "@/features/chart/ChartView";
 import { EMPTY_LAYOUT } from "@/features/grid/columns";
 import { FindableGrid } from "@/features/grid/find/FindableGrid";
 import { PlanView } from "@/features/query/plan/PlanView";
@@ -22,6 +25,11 @@ import { Shortcut } from "@/features/shortcuts/Shortcut";
 
 const number = new Intl.NumberFormat("en-US");
 
+const SHOW_AS = [
+  { value: "table", label: "Table" },
+  { value: "chart", label: "Chart" },
+] as const;
+
 type RowsOutcome = Extract<StatementOutcome, { kind: "rows" }>;
 
 interface ResultsPaneProps {
@@ -34,6 +42,9 @@ interface ResultsPaneProps {
   /** The run couldn't take place at all. */
   runError: string | null;
   onTab: (tab: ResultTab) => void;
+  /** Table or chart, and which columns, by `chartKey`. */
+  charts: Record<string, ChartState>;
+  onChart: (key: string, chart: ChartState) => void;
   /** Keep the rows of statement `index` of the last run. */
   onPin: (index: number) => void;
   onUnpin: (id: number) => void;
@@ -64,6 +75,8 @@ export function ResultsPane(props: ResultsPaneProps) {
     running,
     runError,
     onTab,
+    charts,
+    onChart,
     onPin,
     onUnpin,
     beside,
@@ -106,6 +119,11 @@ export function ResultsPane(props: ResultsPaneProps) {
   const titles = run ? resultTitles(run.sql, statements) : [];
   const messages = messageCount(statements);
 
+  const charted = (outcome: RowsOutcome) => {
+    const key = chartKey(outcome.columns);
+    return { chart: charts[key], onChart: (chart: ChartState) => onChart(key, chart) };
+  };
+
   let body;
   if (tab.kind === "plan") {
     body = plan ? (
@@ -118,6 +136,7 @@ export function ResultsPane(props: ResultsPaneProps) {
         key={`pinned:${kept.id}`}
         outcome={kept.outcome}
         time={formatDuration(kept.durationMs)}
+        {...charted(kept.outcome)}
       />
     ) : null;
   } else if (tab.kind === "result") {
@@ -128,6 +147,7 @@ export function ResultsPane(props: ResultsPaneProps) {
           key={`${run?.id}:${tab.index}`}
           outcome={statement.outcome}
           time={formatDuration(statement.durationMs)}
+          {...charted(statement.outcome)}
           onPin={() => onPin(tab.index)}
           {...(onExport && run
             ? {
@@ -216,6 +236,7 @@ export function ResultsPane(props: ResultsPaneProps) {
               name={compared.title}
               outcome={compared.outcome}
               time={formatDuration(compared.durationMs)}
+              {...charted(compared.outcome)}
             />
           </section>
         </div>
@@ -415,6 +436,8 @@ function RowsResult({
   name,
   outcome,
   time,
+  chart,
+  onChart,
   onPin,
   onExport,
 }: {
@@ -422,6 +445,8 @@ function RowsResult({
   name?: string;
   outcome: RowsOutcome;
   time: string;
+  chart: ChartState | undefined;
+  onChart: (chart: ChartState) => void;
   onPin?: () => void;
   onExport?: () => void;
 }) {
@@ -433,18 +458,30 @@ function RowsResult({
     [outcome.columns, outcome.rows, sort],
   );
 
+  const charting = chart?.shown === true && outcome.rows.length > 0;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1">
-        <FindableGrid
-          columns={outcome.columns}
-          rows={rows}
-          firstRowNumber={1}
-          layout={layout}
-          onLayoutChange={setLayout}
-          sort={sort}
-          onSortChange={setSort}
-        />
+        {charting ? (
+          <ChartView
+            columns={outcome.columns}
+            rows={rows}
+            truncated={outcome.truncated}
+            spec={chart.spec}
+            onSpec={(spec) => onChart({ shown: true, spec })}
+          />
+        ) : (
+          <FindableGrid
+            columns={outcome.columns}
+            rows={rows}
+            firstRowNumber={1}
+            layout={layout}
+            onLayoutChange={setLayout}
+            sort={sort}
+            onSortChange={setSort}
+          />
+        )}
         {outcome.rows.length === 0 && (
           <p className="pointer-events-none absolute inset-x-0 top-24 text-center text-sm text-muted-foreground">
             The query returned no rows.
@@ -470,6 +507,15 @@ function RowsResult({
           </span>
         )}
         <span className="ml-auto flex items-center gap-1">
+          {outcome.rows.length > 0 && (
+            <Segmented
+              label="Show the result as"
+              options={SHOW_AS}
+              value={charting ? "chart" : "table"}
+              onChange={(as) => onChart({ spec: chart?.spec ?? null, shown: as === "chart" })}
+              className="mr-1"
+            />
+          )}
           {onExport && (
             <Button variant="ghost" size="xs" aria-label="Export the result" onClick={onExport}>
               <DownloadIcon /> Export
