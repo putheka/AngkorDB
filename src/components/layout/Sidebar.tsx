@@ -14,7 +14,7 @@ const MOST = 0.28;
 const MOST_FLOATING = 0.85;
 
 /** The panel's place and its edge. It alone follows the width: the tree isn't drawn again for it. */
-function SidebarFrame({ children }: { children: ReactNode }) {
+function SidebarFrame({ peek, children }: { peek: boolean; children: ReactNode }) {
   const width = useLayoutStore((s) => s.sidebarWidth);
   const narrow = useLayoutStore((s) => s.narrow);
   const { setSidebarWidth, toggleSidebar } = useLayoutStore.getState();
@@ -23,9 +23,11 @@ function SidebarFrame({ children }: { children: ReactNode }) {
       style={{ width }}
       className={cn(
         "relative flex min-h-0 shrink-0 has-[[data-hides]]:opacity-50",
-        narrow
-          ? "absolute inset-y-0 left-2 z-30 max-w-[85vw] shadow-2xl"
-          : "max-w-[28vw] has-[[data-dragged]]:max-w-none",
+        peek
+          ? "max-w-[85vw] shadow-2xl"
+          : narrow
+            ? "absolute inset-y-0 left-2 z-30 max-w-[85vw] shadow-2xl"
+            : "max-w-[28vw] has-[[data-dragged]]:max-w-none",
       )}
     >
       {children}
@@ -34,10 +36,13 @@ function SidebarFrame({ children }: { children: ReactNode }) {
         size={width}
         usual={SIDEBAR_DEFAULT}
         min={SIDEBAR_MIN}
-        max={() => Math.min(SIDEBAR_MAX, window.innerWidth * (narrow ? MOST_FLOATING : MOST))}
+        max={() =>
+          Math.min(SIDEBAR_MAX, window.innerWidth * (narrow || peek ? MOST_FLOATING : MOST))
+        }
         grows="right"
         onSize={setSidebarWidth}
-        onHide={toggleSidebar}
+        // It is hidden already, and goes by itself.
+        {...(peek ? {} : { onHide: toggleSidebar })}
         className="absolute inset-y-0 -right-1 z-10"
       />
     </div>
@@ -46,15 +51,15 @@ function SidebarFrame({ children }: { children: ReactNode }) {
 
 /**
  * The explorer panel: every connection and what is in it, then the tables and queries the person
- * keeps at hand. In a narrow window it floats over the tabs.
+ * keeps at hand. In a narrow window it floats over the tabs; `peek`: it does for a moment.
  */
-export function Sidebar() {
+export function Sidebar({ peek = false }: { peek?: boolean }) {
   const activeId = useSessionStore((s) => s.activeConnectionId);
   const { data: connections = [] } = useConnections();
   const active = connections.find((c) => c.id === activeId);
 
   return (
-    <SidebarFrame>
+    <SidebarFrame peek={peek}>
       <aside
         aria-label="Explorer"
         data-area="sidebar"

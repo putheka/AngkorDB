@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { TabBar } from "@/components/layout/TabBar";
 import { ConnectionHosts } from "@/components/layout/ConnectionHosts";
 import { RightSlotContext } from "@/components/layout/rightSlotContext";
+import { SidebarPeek } from "@/components/layout/SidebarPeek";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { TabToolbar } from "@/components/layout/TabToolbar";
 import { TitleBar } from "@/components/layout/TitleBar";
@@ -183,6 +184,7 @@ export function AppShell() {
             <Sidebar />
           </Suspense>
         )}
+        {openCount > 0 && !explorerShown && <SidebarPeek />}
         {connected ? (
           <RightSlotContext value={rightSlot}>
             <main data-area="content" className="flex min-w-0 flex-1 flex-col">

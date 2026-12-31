@@ -138,7 +138,7 @@ class Sorter {
       const rests = atRest(next);
       if (rests && next.target === 0) {
         this.springs.delete(id);
-        this.element(id)?.removeAttribute("data-dragged");
+        this.element(id)?.removeAttribute("data-lifted");
       } else this.springs.set(id, rests ? { x: next.target, v: 0, target: next.target } : next);
       this.draw(id);
     }
@@ -180,7 +180,7 @@ class Sorter {
     const slots = this.slots(items);
     this.drag = { index, ids, slots, to: index, samples: [] };
     press.offset = askedFor(slots, index, press.offset);
-    el.setAttribute("data-dragged", "");
+    el.setAttribute("data-lifted", "");
     try {
       el.setPointerCapture(press.pointer);
     } catch {
@@ -274,7 +274,7 @@ class Sorter {
         v: this.springs.get(id)?.v ?? 0,
         target: 0,
       });
-      if (id === press.id) el.setAttribute("data-dragged", "");
+      if (id === press.id) el.setAttribute("data-lifted", "");
       this.draw(id);
     });
     this.run();

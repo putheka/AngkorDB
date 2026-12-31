@@ -169,7 +169,7 @@ function TabItem({ tab, active }: { tab: Tab; active: boolean }) {
             active
               ? "bg-card font-medium text-foreground"
               : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground active:bg-muted",
-            "data-dragged:relative data-dragged:z-10 data-dragged:bg-card data-dragged:shadow-md",
+            "data-lifted:relative data-lifted:z-10 data-lifted:bg-card data-lifted:shadow-md",
           )}
         >
           <span className="relative shrink-0">

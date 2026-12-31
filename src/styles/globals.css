@@ -457,6 +457,31 @@ html.translucent-sidebar [data-canvas] {
   }
 }
 /*
+ * The hidden explorer slides over the tabs while the pointer is on it (ANG-151), and out the same
+ * way: past the gap at the window's edge and its own shadow. With less motion it only fades.
+ */
+@utility peek {
+  --away: translateX(calc(-100% - 4rem));
+  transition: transform 200ms var(--ease-drawer);
+  @starting-style {
+    transform: var(--away);
+  }
+  &[data-gone] {
+    transform: var(--away);
+  }
+  [data-motion="less"] & {
+    transition: opacity 150ms ease;
+    transform: none;
+    @starting-style {
+      opacity: 0;
+      transform: none;
+    }
+    &[data-gone] {
+      opacity: 0;
+    }
+  }
+}
+/*
  * A linked row in the details panel (ANG-208) comes in from the right over the row before, and
  * Back sends it there again. With less motion it only fades.
  */

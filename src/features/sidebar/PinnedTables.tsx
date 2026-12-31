@@ -63,7 +63,7 @@ export function PinnedTables({ connectionId }: { connectionId: string }) {
         <ContextMenuTrigger asChild>
           <div
             data-sort={index === null ? undefined : pinId(table)}
-            className="group flex h-7 items-center px-1.5 py-px data-dragged:relative data-dragged:z-10 data-dragged:rounded-md data-dragged:bg-sidebar-accent data-dragged:shadow-md"
+            className="group flex h-7 items-center px-1.5 py-px data-lifted:relative data-lifted:z-10 data-lifted:rounded-md data-lifted:bg-sidebar-accent data-lifted:shadow-md"
           >
             <button
               type="button"

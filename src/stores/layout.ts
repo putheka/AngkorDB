@@ -43,6 +43,9 @@ interface LayoutState {
   narrow: boolean;
   /** The explorer is over the tabs right now (narrow windows only). */
   drawerOpen: boolean;
+  /** The hidden explorer is over the tabs while the pointer is on it. */
+  peeking: boolean;
+  setPeeking: (peeking: boolean) => void;
   setNarrow: (narrow: boolean) => void;
   closeDrawer: () => void;
   setDetailWidth: (width: number) => void;
@@ -81,17 +84,25 @@ export const useLayoutStore = create<LayoutState>()(
       detailWidth: DETAIL_DEFAULT,
       narrow: false,
       drawerOpen: false,
+      peeking: false,
+      setPeeking: (peeking) => set((s) => (s.peeking === peeking ? s : { peeking })),
       // In a narrow window the details would cover the rows, so they wait until asked for.
       setNarrow: (narrow) =>
-        set({ narrow, drawerOpen: false, ...(narrow ? { detailOpen: false } : {}) }),
-      closeDrawer: () => set({ drawerOpen: false }),
+        set({
+          narrow,
+          drawerOpen: false,
+          peeking: false,
+          ...(narrow ? { detailOpen: false } : {}),
+        }),
+      closeDrawer: () => set({ drawerOpen: false, peeking: false }),
       setDetailWidth: (width) => set({ detailWidth: loose(width, DETAIL_MIN, DETAIL_MAX) }),
       toggleDetail: () => set((s) => ({ detailOpen: !s.detailOpen })),
       setSidebarWidth: (width) => set({ sidebarWidth: loose(width, SIDEBAR_MIN, SIDEBAR_MAX) }),
       toggleSidebar: () =>
-        set((s) =>
-          s.narrow ? { drawerOpen: !s.drawerOpen } : { sidebarCollapsed: !s.sidebarCollapsed },
-        ),
+        set((s) => ({
+          peeking: false,
+          ...(s.narrow ? { drawerOpen: !s.drawerOpen } : { sidebarCollapsed: !s.sidebarCollapsed }),
+        })),
     }),
     {
       name: "angkordb.layout",

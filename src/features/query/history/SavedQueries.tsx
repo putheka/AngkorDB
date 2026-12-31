@@ -167,7 +167,7 @@ function SavedRow({
           title={[query.description, oneLine(query.sql, 400)].filter(Boolean).join("\n\n")}
           onClick={onOpen}
           className={cn(
-            "flex w-full items-center gap-1.5 py-1 pr-2 text-left text-xs hover:bg-sidebar-accent focus-visible:bg-sidebar-accent focus-visible:outline-none data-dragged:relative data-dragged:z-10 data-dragged:bg-sidebar-accent data-dragged:shadow-md",
+            "flex w-full items-center gap-1.5 py-1 pr-2 text-left text-xs hover:bg-sidebar-accent focus-visible:bg-sidebar-accent focus-visible:outline-none data-lifted:relative data-lifted:z-10 data-lifted:bg-sidebar-accent data-lifted:shadow-md",
             indented ? "pl-8" : "pl-3",
           )}
         >
