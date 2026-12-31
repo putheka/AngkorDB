@@ -194,6 +194,8 @@ pub fn run() {
         // tauri.conf.json (ANG-59); the process plugin restarts the app once one is installed.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        // Tells that a long query ended while another app was in front (ANG-206).
+        .plugin(tauri_plugin_notification::init())
         // Size, position and maximized state of the window come back at the next launch (ANG-50).
         // Only the windows the app makes itself keep their place: the others open next to the one
         // they were made from.

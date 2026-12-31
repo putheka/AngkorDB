@@ -6,8 +6,14 @@ import { roughly } from "../admin/activity.ts";
 const LONG_MS = 10_000;
 
 /** Whether the end of a run is news: it took long, and nobody is looking at the app. */
-export const isNews = (startedAt: number | null, now: number, looking: boolean): boolean =>
-  !looking && startedAt !== null && now - startedAt >= LONG_MS;
+export const isNews = (startedAt: number, now: number, looking: boolean): boolean =>
+  !looking && now - startedAt >= LONG_MS;
+
+/** The notification. Others may see the screen: no SQL, no data, no names. */
+export const newsOf = (failed: boolean, ms: number) => ({
+  title: failed ? "Query failed" : "Query finished",
+  body: `It ran for ${roughly(ms / 1000)}.`,
+});
 
 const who = ({ pid, user, application, transactionSecs }: Blocker): string => {
   if (pid === 0) return "a prepared transaction";

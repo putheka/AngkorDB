@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Blocker } from "@/bindings";
-import { describeQueryWait, isNews } from "./runWords.ts";
+import { describeQueryWait, isNews, newsOf } from "./runWords.ts";
 
 const blocker = (extra: Partial<Blocker> = {}): Blocker => ({
   pid: 3902,
@@ -48,5 +48,9 @@ test("only a long run that nobody is looking at is news", () => {
   assert.equal(isNews(0, 10_000, false), true);
   assert.equal(isNews(0, 9_999, false), false);
   assert.equal(isNews(0, 60_000, true), false);
-  assert.equal(isNews(null, 60_000, false), false);
+});
+
+test("the notification says how it ended and how long it took, and nothing else", () => {
+  assert.deepEqual(newsOf(false, 12_400), { title: "Query finished", body: "It ran for 12 s." });
+  assert.deepEqual(newsOf(true, 185_000), { title: "Query failed", body: "It ran for 3 min." });
 });

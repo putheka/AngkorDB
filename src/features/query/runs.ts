@@ -1,8 +1,8 @@
-import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
+import { sendNotification } from "@tauri-apps/plugin-notification";
 import { useEffect, useState } from "react";
 
 import { useQueryViews, type QueryView } from "@/features/query/queryViews";
-import { isNews } from "@/features/query/runWords";
+import { isNews, newsOf } from "@/features/query/runWords";
 import { commands } from "@/lib/ipc";
 import { inNativeApp } from "@/lib/native";
 import { useTabsStore } from "@/stores/tabs";
@@ -25,7 +25,7 @@ export function runStarts(tabId: string) {
 
 /** And ends: `patch` is what came of it. A tab that is not in front says so until it is. */
 export function runEnds(tabId: string, failed: boolean, patch: Partial<QueryView>) {
-  const startedAt = viewOf(tabId)?.startedAt ?? null;
+  const { startedAt = null, stopping = false } = viewOf(tabId) ?? {};
   const behind = useTabsStore.getState().activeId !== tabId;
   useQueryViews.getState().update(tabId, {
     running: false,
@@ -34,15 +34,12 @@ export function runEnds(tabId: string, failed: boolean, patch: Partial<QueryView
     unseen: behind ? (failed ? "failed" : "done") : null,
     ...patch,
   });
-  if (isNews(startedAt, Date.now(), document.hasFocus())) callBack();
-}
-
-/** The Dock icon jumps once. It says nothing of the query, and macOS asks no permission for it. */
-function callBack() {
-  if (!inNativeApp()) return;
-  void getCurrentWindow()
-    .requestUserAttention(UserAttentionType.Informational)
-    .catch(() => undefined);
+  const now = Date.now();
+  // Who pressed Stop knows that it ends.
+  if (startedAt !== null && !stopping && isNews(startedAt, now, document.hasFocus())) {
+    // The first one makes macOS ask whether the app may send them; the answer is kept there.
+    if (inNativeApp()) sendNotification(newsOf(failed, now - startedAt));
+  }
 }
 
 useTabsStore.subscribe(({ activeId }, before) => {
