@@ -16,8 +16,13 @@ use common::{Scratch, open_or_skip, run_all};
 const TAB: &str = "t";
 
 async fn ask(session: &Arc<Session>, sql: &str) -> EstimateOutcome {
-    let mut found =
-        estimate_writes(Arc::clone(session), TAB.to_owned(), vec![sql.to_owned()]).await;
+    let mut found = estimate_writes(
+        Arc::clone(session),
+        TAB.to_owned(),
+        vec![sql.to_owned()],
+        vec![],
+    )
+    .await;
     assert_eq!(found.len(), 1, "{sql}");
     found.remove(0).outcome
 }
@@ -202,6 +207,7 @@ async fn finding_out_changes_nothing() {
             Arc::clone(&session),
             TAB.into(),
             vec!["DELETE FROM t; DELETE FROM t".into()],
+            vec![],
         )
         .await;
         assert_eq!(value(&session, state).await, "100/0", "inside: {inside}");

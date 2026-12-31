@@ -101,6 +101,8 @@ export function formatSql(sql: string, options: FormatOptions): string {
       keywordCase: options.keywordCase,
       tabWidth: options.tabWidth,
       linesBetweenQueries: 1,
+      // `:name` is a field. Not where there are brackets: `tags[1:n]` would become `tags[1 :n]`.
+      paramTypes: { named: sql.includes("[") ? [] : [":"] },
     });
   } catch (error) {
     const first = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";

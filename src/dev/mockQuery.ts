@@ -4,9 +4,12 @@
  * `SELECT g FROM generate_series(1, 25000) g`, `SELECT pg_sleep(5)`, INSERT/UPDATE/DELETE and
  * DDL give plausible results; anything else is a syntax error at its first word.
  */
+import { mockFields, refusedValue, withValues } from "@/dev/mockFields";
 import { mockStopSummary } from "@/dev/mockColumnSummary";
 import type {
   ExplainRun,
+  FieldValue,
+  QueryField,
   QueryRun,
   EstimateOutcome,
   StatementClass,
@@ -341,10 +344,22 @@ export function createQueryHandlers(requireOpen: (id: string) => void): Record<s
           /^(?:\s|--[^\n]*\n?|\/\*[\s\S]*?\*\/)*([A-Za-z]+)/.exec(text)?.[1] ?? ""
         ).toUpperCase();
         // After an error inside a transaction only ending it works.
-        const outcome =
+        const fields = (args["fields"] as FieldValue[] | null) ?? [];
+        const refused = refusedValue(text, fields);
+        const outcome: StatementOutcome =
           txOf(tabId) === "failed" && !["ROLLBACK", "COMMIT", "END"].includes(first)
             ? abortedError(span.start)
-            : await execute(tabId, text, span.start);
+            : refused
+              ? {
+                  kind: "error",
+                  error: appError("POSTGRES", refused.message, { pgCode: "22P02" }),
+                  offset: span.start + refused.at,
+                }
+              : await execute(
+                  tabId,
+                  fields.length > 0 ? withValues(text, fields) : text,
+                  span.start,
+                );
         if (outcome.kind === "error") {
           if (txOf(tabId) === "open") setTx(tabId, "failed");
         } else {
@@ -404,6 +419,12 @@ export function createQueryHandlers(requireOpen: (id: string) => void): Record<s
     query_tab_transaction: (args): TransactionStatus => {
       requireOpen(String(args["connectionId"]));
       return { state: txOf(String(args["tabId"])), lost: false };
+    },
+
+    query_fields: async (args): Promise<QueryField[]> => {
+      requireOpen(String(args["connectionId"]));
+      await sleep(10);
+      return mockFields(String(args["sql"]));
     },
 
     explain_query: async (args): Promise<ExplainRun> => {

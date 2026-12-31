@@ -150,6 +150,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::data_compare::save_sync_script,
             commands::query::run_query,
             commands::query::explain_query,
+            commands::query::query_fields,
             commands::query::cancel_query,
             commands::query::commit_query_tab,
             commands::query::rollback_query_tab,

@@ -10,17 +10,22 @@
 //! Because the tab keeps one connection, `SET`, temp tables and an open transaction last from
 //! one run to the next.
 
+use std::error::Error;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use futures_util::StreamExt;
 use tokio_postgres::error::SqlState;
-use tokio_postgres::{Client, SimpleQueryMessage};
+use tokio_postgres::types::{FromSql, Type};
+use tokio_postgres::{Client, SimpleQueryMessage, Statement as Prepared};
 
 use crate::db::classify;
+use crate::db::fields::{self, Filled, Sent};
 use crate::db::script::{self, Statement};
 use crate::db::session::Session;
 use crate::error::{AppError, AppErrorPayload, AppResult};
 use crate::models::connection::SafeMode;
+use crate::models::fields::FieldValue;
 use crate::models::query::{
     QueryRun, StatementOutcome, StatementResult, TextRange, TransactionStatus, TxState,
 };
@@ -40,6 +45,17 @@ const QUERY_CANCELED: &str = "57014";
 /// Run every statement of `sql` on the tab's connection. Only a failure to get a connection is
 /// an `Err`; a statement that fails is the last entry of the result.
 pub async fn run_script(session: &Session, tab_id: &str, sql: &str) -> AppResult<QueryRun> {
+    run_with_fields(session, tab_id, sql, &[]).await
+}
+
+/// [`run_script`] with a value for each `:name` in it (ANG-203). Without any values the text is
+/// sent as it is.
+pub async fn run_with_fields(
+    session: &Session,
+    tab_id: &str,
+    sql: &str,
+    values: &[FieldValue],
+) -> AppResult<QueryRun> {
     let turn = session.tab_turn(tab_id);
     let _turn = turn.lock().await;
     let client = session.tab_client(tab_id).await?;
@@ -60,7 +76,7 @@ pub async fn run_script(session: &Session, tab_id: &str, sql: &str) -> AppResult
         {
             blocked(&statement)
         } else {
-            run_statement(session, tab_id, &client, sql, &statement).await
+            run_statement(session, tab_id, &client, sql, &statement, values).await
         };
         let failed = matches!(result.outcome, StatementOutcome::Error { .. });
         statements.push(result);
@@ -173,13 +189,21 @@ async fn run_statement(
     client: &Client,
     sql: &str,
     statement: &Statement,
+    values: &[FieldValue],
 ) -> StatementResult {
     let text = &sql[statement.start..statement.end];
     let started = Instant::now();
-    let outcome = match execute(session, tab_id, client, text).await {
-        Ok(outcome) => outcome,
-        Err(error) => error_outcome(&error, text, statement.utf16_start),
+    let filled = if values.is_empty() {
+        Ok(None)
+    } else {
+        fields::fill(text, values)
     };
+    let outcome = match filled {
+        Ok(filled) => execute(session, tab_id, client, text, filled.as_ref()).await,
+        Err(error) => Err(Box::new(AppErrorPayload::from(&error))),
+    };
+    let outcome =
+        outcome.unwrap_or_else(|error| error_outcome(*error, text, statement.utf16_start));
     StatementResult {
         range: TextRange {
             start: statement.utf16_start,
@@ -196,9 +220,19 @@ async fn execute(
     tab_id: &str,
     client: &Client,
     text: &str,
-) -> AppResult<StatementOutcome> {
-    let prepared = client.prepare(text).await?;
-    let mut columns: Vec<ResultColumn> = prepared
+    filled: Option<&Filled>,
+) -> Result<StatementOutcome, Box<AppErrorPayload>> {
+    // An error in terms of the text the person wrote, whatever was sent for it.
+    let told = |error: tokio_postgres::Error, sent: &Sent| {
+        Box::new(match filled {
+            Some(filled) => filled.explain(&error.into(), sent),
+            None => AppErrorPayload::from(&AppError::from(error)),
+        })
+    };
+    let whole = Sent::Statement { after: 0 };
+    let sent = filled.map_or(text, Filled::sql);
+    let prepared = client.prepare(sent).await.map_err(|e| told(e, &whole))?;
+    let columns: Vec<ResultColumn> = prepared
         .columns()
         .iter()
         .map(|c| ResultColumn {
@@ -207,9 +241,101 @@ async fn execute(
             type_name: c.type_().name().to_owned(),
         })
         .collect();
+    let Some(filled) = filled else {
+        drop(prepared);
+        return read(session, tab_id, client, text, text, columns)
+            .await
+            .map_err(|e| told(e, &whole));
+    };
+    // `PREPARE` takes only what returns rows or changes them, and not `EXPLAIN` or
+    // `CREATE TABLE AS`. Those are run here, with the values bound: there are no rows to read as
+    // text, or they are text already.
+    if columns.is_empty() || command_word(text) == "EXPLAIN" {
+        return run_bound(client, &prepared, filled, text, columns)
+            .await
+            .map_err(|e| told(e, &whole));
+    }
     drop(prepared);
+    // A name of its own: when a transaction fails, the old one can't be let go of.
+    static NAMES: AtomicU64 = AtomicU64::new(0);
+    let name = format!("angkordb_fields_{}", NAMES.fetch_add(1, Ordering::Relaxed));
+    let prefix = format!("PREPARE {name} AS ");
+    client
+        .batch_execute(&format!("{prefix}{sent}"))
+        .await
+        .map_err(|e| {
+            told(
+                e,
+                &Sent::Statement {
+                    after: prefix.chars().count(),
+                },
+            )
+        })?;
+    let call = filled.call(&name);
+    let outcome = read(session, tab_id, client, text, &call.sql, columns)
+        .await
+        .map_err(|e| told(e, &Sent::Call(&call)));
+    // In a failed transaction this is refused too, which changes nothing.
+    let _ = client.batch_execute(&format!("DEALLOCATE {name}")).await;
+    outcome
+}
 
-    let mut stream = std::pin::pin!(client.simple_query_raw(text).await?);
+/// Any value that is text on the wire.
+struct Text(String);
+
+impl<'a> FromSql<'a> for Text {
+    fn from_sql(_: &Type, raw: &'a [u8]) -> Result<Self, Box<dyn Error + Sync + Send>> {
+        Ok(Self(String::from_utf8_lossy(raw).into_owned()))
+    }
+
+    fn accepts(_: &Type) -> bool {
+        true
+    }
+}
+
+/// Run a prepared statement with its values bound to it.
+async fn run_bound(
+    client: &Client,
+    prepared: &Prepared,
+    filled: &Filled,
+    text: &str,
+    columns: Vec<ResultColumn>,
+) -> Result<StatementOutcome, tokio_postgres::Error> {
+    let mut stream = std::pin::pin!(client.query_raw(prepared, filled.values()).await?);
+    let mut rows = Vec::new();
+    while let Some(row) = stream.next().await {
+        let row = row?;
+        let mut cells = Vec::with_capacity(row.len());
+        for i in 0..row.len() {
+            cells.push(row.try_get::<_, Option<Text>>(i)?.map(|t| t.0));
+        }
+        rows.push(cells);
+    }
+    Ok(if columns.is_empty() {
+        StatementOutcome::Command {
+            command: command_word(text),
+            affected: u32::try_from(stream.rows_affected().unwrap_or(0)).unwrap_or(u32::MAX),
+        }
+    } else {
+        StatementOutcome::Rows {
+            columns,
+            rows,
+            truncated: false,
+        }
+    })
+}
+
+/// Send `sent` with the simple protocol and read what comes back. `text` is the statement that
+/// the person wrote.
+async fn read(
+    session: &Session,
+    tab_id: &str,
+    client: &Client,
+    text: &str,
+    sent: &str,
+    mut columns: Vec<ResultColumn>,
+) -> Result<StatementOutcome, tokio_postgres::Error> {
+    let mut stream = std::pin::pin!(client.simple_query_raw(sent).await?);
     let mut rows: Vec<Vec<Option<String>>> = Vec::new();
     let mut affected = 0u64;
     let mut returned_rows = !columns.is_empty();
@@ -220,7 +346,7 @@ async fn execute(
             Ok(message) => message,
             // We cancelled it ourselves after the row cap: that's the expected end.
             Err(e) if truncated && is_canceled(&e) => break,
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(e),
         };
         match message {
             SimpleQueryMessage::RowDescription(described) => {
@@ -241,7 +367,8 @@ async fn execute(
                     truncated = true;
                     // Keep reading until the server confirms it stopped, so the connection is
                     // idle again for the next statement; what arrives meanwhile is dropped.
-                    session.cancel_tab(tab_id).await?;
+                    // If it can't be told to stop, it is read to its end.
+                    let _ = session.cancel_tab(tab_id).await;
                     continue;
                 }
                 let mut cells = Vec::with_capacity(row.len());
@@ -303,8 +430,11 @@ pub(crate) fn command_word(text: &str) -> String {
 
 /// A failed statement as the UI shows it. The server's position (1-based, in characters of the
 /// statement) becomes an offset into the whole script, in UTF-16 units.
-fn error_outcome(error: &AppError, statement_text: &str, statement_start: u32) -> StatementOutcome {
-    let payload = AppErrorPayload::from(error);
+fn error_outcome(
+    payload: AppErrorPayload,
+    statement_text: &str,
+    statement_start: u32,
+) -> StatementOutcome {
     let offset = payload
         .position
         .map(|position| script_offset(statement_text, statement_start, position));

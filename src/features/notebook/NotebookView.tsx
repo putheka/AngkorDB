@@ -112,7 +112,7 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
         const text = cell.text;
         let failed: boolean;
         try {
-          const run = await commands.runQuery(connectionId, tab.id, text);
+          const run = await commands.runQuery(connectionId, tab.id, text, null);
           void queryClient.invalidateQueries({ queryKey: historyKey });
           // The same transaction rules as a query tab: BEGIN carries over to the next cell.
           useQueryViews.getState().update(tab.id, {

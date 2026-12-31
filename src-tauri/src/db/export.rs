@@ -16,6 +16,7 @@ use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, SimpleQueryMessage};
 
 use crate::db::export_format::{Column, RowWriter, kind_of};
+use crate::db::fields::{self, Filled};
 use crate::db::introspect;
 use crate::db::rows::{build_export_select, quote_ident};
 use crate::db::script;
@@ -115,6 +116,8 @@ struct Unit {
     /// A `SELECT` (with `$n` for the values of `params`).
     sql: String,
     params: Vec<String>,
+    /// Of a query with fields: the statement with `$1`, and its values.
+    filled: Option<Filled>,
     /// The table name `INSERT` statements use, quoted.
     insert_into: String,
     label: String,
@@ -170,6 +173,7 @@ async fn table_unit(client: &Client, export: &TableExport) -> AppResult<Unit> {
     Ok(Unit {
         sql: built.sql,
         params: built.params,
+        filled: None,
         insert_into: format!(
             "{}.{}",
             quote_ident(&export.schema),
@@ -198,6 +202,10 @@ fn query_unit(export: &QueryExport) -> AppResult<Unit> {
         .trim_end_matches(';')
         .trim_end()
         .to_owned();
+    let filled = match export.fields.as_deref() {
+        None | Some([]) => None,
+        Some(values) => fields::fill(&sql, values)?,
+    };
     let name = export
         .name
         .as_deref()
@@ -207,6 +215,7 @@ fn query_unit(export: &QueryExport) -> AppResult<Unit> {
     Ok(Unit {
         sql,
         params: Vec::new(),
+        filled,
         insert_into: quote_ident(name),
         label: "query".to_owned(),
         estimate: None,
@@ -352,10 +361,12 @@ async fn stream(
         .collect();
 
     client.batch_execute("BEGIN READ ONLY").await?;
-    let statement = client
-        .prepare_typed(&unit.sql, &types)
-        .await
-        .map_err(not_a_query)?;
+    let statement = match &unit.filled {
+        // The server says what type each field has.
+        Some(filled) => client.prepare(filled.sql()).await,
+        None => client.prepare_typed(&unit.sql, &types).await,
+    }
+    .map_err(not_a_query)?;
     let columns: Vec<Column> = statement
         .columns()
         .iter()
@@ -365,13 +376,22 @@ async fn stream(
         })
         .collect();
     let mut writer = RowWriter::new(format, columns, unit.insert_into.clone())?;
-    client
-        .execute_typed(
-            &format!("DECLARE {CURSOR} NO SCROLL CURSOR FOR {}", unit.sql),
-            &values,
-        )
-        .await
-        .map_err(not_a_query)?;
+    let declare = format!("DECLARE {CURSOR} NO SCROLL CURSOR FOR ");
+    match &unit.filled {
+        Some(filled) => {
+            let cursor = client
+                .prepare(&format!("{declare}{}", filled.sql()))
+                .await
+                .map_err(not_a_query)?;
+            client.execute(&cursor, &filled.params()).await
+        }
+        None => {
+            client
+                .execute_typed(&format!("{declare}{}", unit.sql), &values)
+                .await
+        }
+    }
+    .map_err(not_a_query)?;
 
     let file = tokio::fs::File::create(part)
         .await

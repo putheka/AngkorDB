@@ -14,6 +14,7 @@ pub mod diagram;
 pub mod estimate;
 pub mod explain;
 pub mod export;
+pub mod fields;
 pub mod generator;
 pub mod history;
 pub mod import;

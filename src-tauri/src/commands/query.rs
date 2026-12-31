@@ -2,9 +2,10 @@
 
 use tauri::State;
 
-use crate::db::{explain, query, script};
+use crate::db::{explain, fields, query, script};
 use crate::error::AppResult;
 use crate::models::explain::ExplainRun;
+use crate::models::fields::{FieldValue, QueryField};
 use crate::models::query::{
     QueryRun, StatementOutcome, StatementSpan, TextRange, TransactionStatus,
 };
@@ -12,7 +13,8 @@ use crate::state::AppState;
 use crate::storage::history::{self, RowCount};
 
 /// Run the statements of `sql` one after another on the query tab's own connection. A
-/// statement that fails ends the run and is reported as the last result.
+/// statement that fails ends the run and is reported as the last result. `fields` has the values
+/// of the `:name` fields in it.
 #[tauri::command]
 #[specta::specta]
 pub async fn run_query(
@@ -20,9 +22,10 @@ pub async fn run_query(
     connection_id: String,
     tab_id: String,
     sql: String,
+    fields: Option<Vec<FieldValue>>,
 ) -> AppResult<QueryRun> {
     let session = state.session(&connection_id).await?;
-    let run = query::run_script(&session, &tab_id, &sql).await?;
+    let run = query::run_with_fields(&session, &tab_id, &sql, &fields.unwrap_or_default()).await?;
     remember(&state, &connection_id, &sql, &run);
     Ok(run)
 }
@@ -84,9 +87,30 @@ pub async fn explain_query(
     tab_id: String,
     sql: String,
     analyze: bool,
+    fields: Option<Vec<FieldValue>>,
 ) -> AppResult<ExplainRun> {
     let session = state.session(&connection_id).await?;
-    explain::explain(&session, &tab_id, &sql, analyze).await
+    explain::explain(
+        &session,
+        &tab_id,
+        &sql,
+        analyze,
+        &fields.unwrap_or_default(),
+    )
+    .await
+}
+
+/// The `:name` fields in `sql`, with the types Postgres gives them. Nothing is run.
+#[tauri::command]
+#[specta::specta]
+pub async fn query_fields(
+    state: State<'_, AppState>,
+    connection_id: String,
+    sql: String,
+) -> AppResult<Vec<QueryField>> {
+    let session = state.session(&connection_id).await?;
+    let client = session.meta().await?;
+    fields::fields_of(&client, &sql).await
 }
 
 /// Ask the server to stop what the tab is running. `false` if the tab has no connection yet.

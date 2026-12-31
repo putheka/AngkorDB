@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 
-import type { ExportSource, Filter, SortSpec } from "@/bindings";
+import type { ExportSource, FieldValue, Filter, SortSpec } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet } from "@/components/ui/sheet";
@@ -41,7 +41,7 @@ export type ExportSeed =
       rawWhere: string | null;
       sort: SortSpec[];
     }
-  | { kind: "query"; sql: string }
+  | { kind: "query"; sql: string; fields: FieldValue[] }
   /** A table picked in the sidebar; more can be ticked. */
   | { kind: "tables"; schema: string; first: string };
 
@@ -117,7 +117,12 @@ export function ExportDialog({ connectionId, seed, onClose }: Props) {
           sort: seed.sort,
         };
       case "query":
-        return { kind: "query", sql: seed.sql, name: form.tableName.trim() || null };
+        return {
+          kind: "query",
+          sql: seed.sql,
+          name: form.tableName.trim() || null,
+          fields: seed.fields,
+        };
       case "tables":
         return ticked.length === 1
           ? {

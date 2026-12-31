@@ -10,12 +10,15 @@ use tokio_postgres::error::SqlState;
 use tokio_postgres::{Client, SimpleQueryMessage};
 
 use crate::db::classify::{self, Kind};
+use crate::db::estimate::Json;
+use crate::db::fields::{self, Filled, Sent};
 use crate::db::query;
 use crate::db::script;
 use crate::db::session::Session;
 use crate::error::{AppError, AppErrorPayload, AppResult};
 use crate::models::connection::SafeMode;
 use crate::models::explain::{ExplainOutcome, ExplainRun};
+use crate::models::fields::FieldValue;
 use crate::models::query::StatementKind;
 
 const SAVEPOINT: &str = "angkordb_explain";
@@ -71,6 +74,7 @@ pub async fn explain(
     tab_id: &str,
     sql: &str,
     analyze: bool,
+    values: &[FieldValue],
 ) -> AppResult<ExplainRun> {
     let statements = script::split(sql);
     let statement = match statements.as_slice() {
@@ -103,6 +107,12 @@ pub async fn explain(
         ));
     }
 
+    let filled = if values.is_empty() {
+        None
+    } else {
+        fields::fill(text, values)?
+    };
+
     let turn = session.tab_turn(tab_id);
     let _turn = turn.lock().await;
     let client = session.tab_client(tab_id).await?;
@@ -119,25 +129,33 @@ pub async fn explain(
     } else {
         None
     };
-    let result = client.simple_query(&format!("{prefix}{text}")).await;
+    let result = match &filled {
+        Some(filled) => plan_with(&client, &prefix, filled).await,
+        None => client
+            .simple_query(&format!("{prefix}{text}"))
+            .await
+            .map(|messages| first_value(&messages)),
+    };
     if let Some(guard) = &guard {
         end(&client, guard).await;
     }
     let duration_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
 
     let outcome = match result {
-        Ok(messages) => match first_value(&messages) {
+        Ok(json) => match json {
             Some(json) => ExplainOutcome::Plan { json },
             None => {
                 return Err(AppError::Internal("EXPLAIN returned no plan.".into()));
             }
         },
-        Err(error) => error_outcome(
-            &AppError::from(error),
-            text,
-            statement.utf16_start,
-            prefix.chars().count(),
-        ),
+        Err(error) => {
+            let (error, after) = (AppError::from(error), prefix.chars().count());
+            let payload = match &filled {
+                Some(filled) => filled.explain(&error, &Sent::Statement { after }),
+                None => without_prefix(&error, after),
+            };
+            error_outcome(payload, text, statement.utf16_start)
+        }
     };
     Ok(ExplainRun {
         outcome,
@@ -149,6 +167,18 @@ pub async fn explain(
     })
 }
 
+/// `EXPLAIN` a statement with fields: the server takes parameters there too.
+async fn plan_with(
+    client: &Client,
+    prefix: &str,
+    filled: &Filled,
+) -> Result<Option<String>, tokio_postgres::Error> {
+    let prepared = client.prepare(&format!("{prefix}{}", filled.sql())).await?;
+    let row = client.query_opt(&prepared, &filled.params()).await?;
+    row.map(|row| row.try_get::<_, Json>(0).map(|json| json.0))
+        .transpose()
+}
+
 /// The first column of the first row.
 fn first_value(messages: &[SimpleQueryMessage]) -> Option<String> {
     messages.iter().find_map(|message| match message {
@@ -158,13 +188,8 @@ fn first_value(messages: &[SimpleQueryMessage]) -> Option<String> {
 }
 
 /// The server's error with its position moved from the `EXPLAIN (…) …` text we sent to the
-/// statement the person wrote, and then into `sql` as a UTF-16 offset.
-fn error_outcome(
-    error: &AppError,
-    statement_text: &str,
-    statement_start: u32,
-    prefix_chars: usize,
-) -> ExplainOutcome {
+/// statement the person wrote.
+fn without_prefix(error: &AppError, prefix_chars: usize) -> AppErrorPayload {
     let mut payload = AppErrorPayload::from(error);
     // 1-based in characters of what was sent; a position inside our own prefix means nothing.
     payload.position = payload
@@ -173,6 +198,15 @@ fn error_outcome(
         .and_then(|p| p.checked_sub(prefix_chars))
         .filter(|p| *p >= 1)
         .and_then(|p| u32::try_from(p).ok());
+    payload
+}
+
+/// An error whose position is in the statement, with that position in `sql` as a UTF-16 offset.
+fn error_outcome(
+    payload: AppErrorPayload,
+    statement_text: &str,
+    statement_start: u32,
+) -> ExplainOutcome {
     let offset = payload.position.map(|position| {
         let before: u32 = statement_text
             .chars()

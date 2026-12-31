@@ -277,6 +277,10 @@ export function analyze(sql: string, cursor: number): CompletionContext {
   }
 
   const prev = statement[index - 1];
+  // The name of a fill-in field is made up: `:user_id`, but not `::date`.
+  if (prev?.value === ":" && prev.end === from && sql.charAt(prev.start - 1) !== ":") {
+    return { kind: "none" };
+  }
   if (prev?.type === "dot") {
     const qualifier: string[] = [];
     let at = index - 1;

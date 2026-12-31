@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::AppErrorPayload;
+use crate::models::fields::FieldValue;
 use crate::models::rows::{Filter, SortSpec};
 
 /// What to export.
@@ -43,6 +44,8 @@ pub struct QueryExport {
     pub sql: String,
     /// The table name in `INSERT` statements. `query_result` when blank.
     pub name: Option<String>,
+    /// The values of the `:name` fields in it.
+    pub fields: Option<Vec<FieldValue>>,
 }
 
 #[derive(Debug, Clone, Deserialize, specta::Type)]

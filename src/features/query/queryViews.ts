@@ -1,7 +1,8 @@
 import { useCallback } from "react";
 import { create } from "zustand";
 
-import type { ExplainRun, QueryRun, StatementOutcome, TxState } from "@/bindings";
+import type { ExplainRun, FieldValue, QueryRun, StatementOutcome, TxState } from "@/bindings";
+import type { FieldValues } from "@/features/query/fields/fields";
 import { pickTab, type ResultTab } from "@/features/query/resultTabs";
 import { NO_MARKS, type Marks } from "@/features/query/statementMarks";
 import { commands } from "@/lib/ipc";
@@ -17,6 +18,8 @@ export interface LastRun {
   base: number;
   /** The text that was run (the statements' ranges are into it). */
   sql: string;
+  /** What its `:name` fields had. */
+  fields: FieldValue[];
 }
 
 /** The rows of a result that were kept from an earlier run. */
@@ -44,6 +47,8 @@ export interface PlanRun {
 export interface QueryView {
   text: string;
   selection: { anchor: number; head: number };
+  /** What is in the boxes of its `:name` fields. */
+  fieldValues: FieldValues;
   /** Height of the editor in pixels; the results take the rest. */
   editorHeight: number;
   running: boolean;
@@ -77,6 +82,7 @@ export interface QueryView {
 export const DEFAULT_QUERY_VIEW: QueryView = {
   text: "",
   selection: { anchor: 0, head: 0 },
+  fieldValues: {},
   editorHeight: 240,
   running: false,
   startedAt: null,

@@ -99,3 +99,15 @@ test("sanitizePrefs keeps valid values and replaces the rest with defaults", () 
   assert.equal(sanitizePrefs({ fontSize: 14 }).fontSize, 14);
   assert.equal(sanitizePrefs({ fontFamily: "toString" }).fontFamily, "system");
 });
+
+test("a fill-in field stays one, and an array slice doesn't become one", () => {
+  const options = { keywordCase: "upper", tabWidth: 2 } as const;
+  assert.equal(
+    formatSql("select a::date from t where b=:b and c>:c_1::int", options),
+    "SELECT\n  a::date\nFROM\n  t\nWHERE\n  b = :b\n  AND c > :c_1::int",
+  );
+  const sliced = formatSql("select tags[1:n], tags[:n] from t where b = :b", options);
+  assert.match(sliced, /tags\[1:n\]/);
+  assert.match(sliced, /tags\[:n\]/);
+  assert.match(sliced, /:b$/);
+});

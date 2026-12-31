@@ -7,6 +7,7 @@ use crate::db::classify::{self, Kind};
 use crate::db::{estimate, script};
 use crate::error::AppResult;
 use crate::models::estimate::WriteEstimate;
+use crate::models::fields::FieldValue;
 use crate::models::query::{StatementClass, StatementKind, TextRange};
 use crate::state::AppState;
 
@@ -47,9 +48,10 @@ pub async fn estimate_writes(
     connection_id: String,
     tab_id: String,
     scripts: Vec<String>,
+    fields: Option<Vec<FieldValue>>,
 ) -> AppResult<Vec<WriteEstimate>> {
     let session = state.session(&connection_id).await?;
-    Ok(estimate::estimate_writes(session, tab_id, scripts).await)
+    Ok(estimate::estimate_writes(session, tab_id, scripts, fields.unwrap_or_default()).await)
 }
 
 /// Show the macOS Touch ID / password prompt with `reason` and wait. Succeeds only when the

@@ -742,6 +742,10 @@ fn schema_commands_need_an_open_connection() {
             json!({ "connectionId": "nope", "schema": "public", "table": "users" }),
         ),
         (
+            "query_fields",
+            json!({ "connectionId": "nope", "sql": "SELECT :a" }),
+        ),
+        (
             "column_statistics",
             json!({ "connectionId": "nope", "schema": "public", "table": "users", "column": "id" }),
         ),

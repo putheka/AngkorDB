@@ -21,10 +21,12 @@ use tokio_postgres::types::{FromSql, Type};
 use tokio_postgres::{Client, Row};
 
 use crate::db::classify::{self, Kind};
+use crate::db::fields::{self, Filled};
 use crate::db::script;
 use crate::db::session::Session;
 use crate::error::AppError;
 use crate::models::estimate::{CascadeTable, EstimateOutcome, WriteEstimate, WriteTarget};
+use crate::models::fields::FieldValue;
 
 /// After this the question is asked without the numbers.
 const BUDGET: Duration = Duration::from_secs(1);
@@ -36,6 +38,7 @@ const SLOW: &str = "The server took too long to say.";
 const BUSY: &str = "This tab is still busy with something else.";
 const FAILED_TRANSACTION: &str = "The open transaction has failed. Roll it back first.";
 const AFTER_CHANGE: &str = "An earlier statement here can change what this one works on.";
+const NO_VALUE: &str = "It has a field without a value.";
 const RUNS_IN_EXPLAIN: &str = "EXPLAIN ANALYZE runs the statement, so it isn't planned first.";
 
 /// Commands that leave alone what a table name means to the statements after them.
@@ -62,12 +65,14 @@ struct Question {
     script: u32,
     start: u32,
     text: String,
+    /// With the values of its fields, when it has any.
+    filled: Option<Filled>,
     /// Why there is no point in asking the server.
     known_reason: Option<&'static str>,
 }
 
 /// The statements of `scripts` that update or delete, in the order they would run.
-fn questions(scripts: &[String]) -> Vec<Question> {
+fn questions(scripts: &[String], values: &[FieldValue]) -> Vec<Question> {
     let mut out = Vec::new();
     let mut settled = true;
     for (index, sql) in scripts.iter().enumerate() {
@@ -76,6 +81,11 @@ fn questions(scripts: &[String]) -> Vec<Question> {
             let class = classify::classify(text);
             if class.kind == Kind::Write && matches!(class.command.as_str(), "UPDATE" | "DELETE") {
                 let analyzed = crate::db::query::command_word(text) == "EXPLAIN";
+                let filled = if values.is_empty() {
+                    Ok(None)
+                } else {
+                    fields::fill(text, values)
+                };
                 out.push(Question {
                     script: u32::try_from(index).unwrap_or(u32::MAX),
                     start: statement.utf16_start,
@@ -84,9 +94,12 @@ fn questions(scripts: &[String]) -> Vec<Question> {
                         Some(AFTER_CHANGE)
                     } else if analyzed {
                         Some(RUNS_IN_EXPLAIN)
+                    } else if filled.is_err() {
+                        Some(NO_VALUE)
                     } else {
                         None
                     },
+                    filled: filled.unwrap_or_default(),
                 });
             }
             if !HARMLESS.contains(&class.command.as_str()) || class.unlocks_writes {
@@ -103,8 +116,9 @@ pub async fn estimate_writes(
     session: Arc<Session>,
     tab_id: String,
     scripts: Vec<String>,
+    values: Vec<FieldValue>,
 ) -> Vec<WriteEstimate> {
-    let questions = Arc::new(questions(&scripts));
+    let questions = Arc::new(questions(&scripts, &values));
     let answers = Arc::new(Mutex::new(Vec::<EstimateOutcome>::new()));
     if questions.iter().any(|q| q.known_reason.is_none()) {
         // A task of its own: when the time is up the answer goes out at once, while the task
@@ -182,7 +196,7 @@ async fn ask(
         } else if left < TOO_LATE {
             unknown(SLOW)
         } else {
-            estimate(&client, in_transaction, &question.text, left).await
+            estimate(&client, in_transaction, question, left).await
         };
         answers.lock().await.push(answer);
     }
@@ -198,7 +212,7 @@ async fn ask(
 async fn estimate(
     client: &Client,
     in_transaction: bool,
-    statement: &str,
+    question: &Question,
     left: Duration,
 ) -> EstimateOutcome {
     let millis = left.as_millis().max(1);
@@ -207,7 +221,7 @@ async fn estimate(
         "{begin} SET LOCAL transaction_read_only = on; SET LOCAL statement_timeout = {millis}"
     );
     let result = match client.batch_execute(&setup).await {
-        Ok(()) => read_plan(client, statement).await,
+        Ok(()) => read_plan(client, question).await,
         Err(error) => Err(error),
     };
     let undo = if in_transaction {
@@ -229,17 +243,20 @@ async fn estimate(
 
 async fn read_plan(
     client: &Client,
-    statement: &str,
+    question: &Question,
 ) -> Result<EstimateOutcome, tokio_postgres::Error> {
+    let filled = question.filled.as_ref();
+    let statement = filled.map_or(question.text.as_str(), Filled::sql);
     // Prepared, not sent as plain text: the server then takes one statement only, whatever the
     // text holds.
     let explain = client
         .prepare(&format!("EXPLAIN (VERBOSE, FORMAT JSON) {statement}"))
         .await?;
-    if !explain.params().is_empty() {
+    let params = filled.map(Filled::params).unwrap_or_default();
+    if explain.params().len() != params.len() {
         return Ok(unknown("It has parameters without a value."));
     }
-    let Some(row) = client.query_opt(&explain, &[]).await? else {
+    let Some(row) = client.query_opt(&explain, &params).await? else {
         return Ok(unknown("The server gave no plan."));
     };
     let plan = serde_json::from_str(&row.get::<_, Json>(0).0).unwrap_or(Value::Null);
@@ -375,7 +392,7 @@ fn find_targets(plan: &Value, out: &mut Vec<WriteTarget>) {
 }
 
 /// A `json` value as its text.
-struct Json(String);
+pub(super) struct Json(pub(super) String);
 
 impl<'a> FromSql<'a> for Json {
     fn from_sql(_: &Type, raw: &'a [u8]) -> Result<Self, Box<dyn Error + Sync + Send>> {
@@ -394,7 +411,7 @@ mod tests {
 
     fn reasons(scripts: &[&str]) -> Vec<(u32, u32, Option<&'static str>)> {
         let scripts: Vec<String> = scripts.iter().map(|s| (*s).to_owned()).collect();
-        questions(&scripts)
+        questions(&scripts, &[])
             .iter()
             .map(|q| (q.script, q.start, q.known_reason))
             .collect()

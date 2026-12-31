@@ -30,6 +30,7 @@ import type { SchemaIndex } from "@/features/query/completion/suggest";
 import { editorTheme, highlightStyle } from "@/features/query/editorTheme";
 import { errorMarks, setError, type ErrorNote } from "@/features/query/errorNote";
 import { FormatError, formatSql } from "@/features/query/format";
+import { fieldAt } from "@/features/query/fields/fields";
 import { FONT_CHOICES } from "@/features/query/prefs";
 import { bindingsOf } from "@/features/shortcuts/bindings";
 import { commands } from "@/lib/ipc";
@@ -85,6 +86,8 @@ export interface SqlEditorHandle {
   focus: () => void;
   /** Move the cursor to `offset`, underline the word there and say what is wrong under it. */
   showError: (offset: number, note?: ErrorNote) => void;
+  /** Take that away: the text is run again. */
+  clearError: () => void;
   /** Replace the selection (or insert at the cursor) with `text`, and focus the editor. */
   insertText: (text: string) => void;
   /** Lay out the selection, or everything when nothing is selected. */
@@ -225,7 +228,8 @@ export function SqlEditor({
       const found = wrong ? near.toLowerCase().indexOf(wrong.toLowerCase()) : -1;
       // Gone from there (the text was edited since): don't offer to replace something else.
       const shown = note && found < 0 ? { ...note, fix: null } : note;
-      const word = editor.state.wordAt(at);
+      const field = fieldAt(near, 0);
+      const word = field ? { from: at, to: at + 1 + field.length } : editor.state.wordAt(at);
       const from = found >= 0 ? at + found : word ? word.from : at;
       const to =
         found >= 0 && wrong
@@ -241,6 +245,7 @@ export function SqlEditor({
         ],
       });
     },
+    clearError: () => view.current?.dispatch({ effects: setError.of(null) }),
     format: () => formatRef.current(),
     insertText: (text) => {
       const editor = view.current;

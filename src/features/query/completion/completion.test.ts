@@ -125,6 +125,9 @@ test("after FROM and JOIN: tables, other schemas qualified; after a comma in FRO
   }
   // After the table name it is an alias or a keyword, not another table.
   assert.notEqual(analyze("SELECT * FROM users |", 21).kind, "table");
+  // The name of a fill-in field is the person's own; the type of a cast is not.
+  assert.equal(analyze("SELECT * FROM users WHERE id = :us", 34).kind, "none");
+  assert.equal(analyze("SELECT now()::da", 16).kind, "expression");
   // A comma in a SELECT list is not a table list.
   assert.equal(analyze("SELECT a, | FROM users", 10).kind, "expression");
 });

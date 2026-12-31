@@ -14,6 +14,7 @@ use angkordb_lib::models::export::{
     CsvOptions, ExportFormat, ExportRequest, ExportSource, ExportState, ExportStatus, QueryExport,
     TableExport, TableRef,
 };
+use angkordb_lib::models::fields::FieldValue;
 use angkordb_lib::models::rows::{Filter, FilterOp, SortDir, SortSpec};
 use common::{Scratch, open_or_skip, run_all};
 use tempfile::TempDir;
@@ -315,6 +316,7 @@ async fn a_query_is_exported_and_only_a_query() {
         ExportSource::Query(QueryExport {
             sql: sql.into(),
             name: Some("squares".into()),
+            fields: None,
         })
     };
 
@@ -334,6 +336,36 @@ async fn a_query_is_exported_and_only_a_query() {
     assert!(
         sql.starts_with("INSERT INTO \"squares\" (\"n\", \"square\") VALUES\n  (1, 1),"),
         "{sql}"
+    );
+
+    // With fields: the values go beside the text.
+    let value = |name: &str, value: &str| FieldValue {
+        name: name.into(),
+        value: Some(value.into()),
+    };
+    let with_fields = |max: &str| {
+        ExportSource::Query(QueryExport {
+            sql: "SELECT id, :said::text AS said FROM mixed WHERE id < :max ORDER BY id -- all"
+                .into(),
+            name: None,
+            fields: Some(vec![value("max", max), value("said", "it's")]),
+        })
+    };
+    let file = dir.path().join("fields.csv");
+    export(&db, &request(with_fields("3"), csv(), &file))
+        .await
+        .unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        ["id,said", "1,it's", "2,it's"]
+    );
+    let wrong = export(&db, &request(with_fields("x"), csv(), &file))
+        .await
+        .unwrap_err();
+    assert!(
+        wrong.message().contains("invalid input syntax"),
+        "{wrong:?}"
     );
 
     // Two statements, nothing, something that isn't a query, a statement that changes data.

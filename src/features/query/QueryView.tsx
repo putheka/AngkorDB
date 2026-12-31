@@ -1,4 +1,4 @@
-import type { AppError, SavedQuery } from "@/bindings";
+import type { AppError, FieldValue, SavedQuery } from "@/bindings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 
@@ -6,6 +6,17 @@ import { RightPanel } from "@/components/layout/RightSlot";
 import { Splitter } from "@/components/Splitter";
 import { Button } from "@/components/ui/button";
 import { useWriteApproval } from "@/features/safety/approval";
+import { FieldRow } from "@/features/query/fields/FieldRow";
+import {
+  fieldAt,
+  inWords,
+  isMissing,
+  mayHaveFields,
+  toSend,
+  type FieldValues,
+} from "@/features/query/fields/fields";
+import { useFieldMemory } from "@/features/query/fields/memoryStore";
+import { useQueryFields } from "@/features/query/fields/useQueryFields";
 import { buildIndex } from "@/features/query/completion/suggest";
 import { HistoryPanel } from "@/features/query/history/HistoryPanel";
 import { suggestName } from "@/features/query/history/historyText";
@@ -18,6 +29,7 @@ import {
   nextRunId,
   useQueryView,
   useQueryViews,
+  type LastRun,
   type PinnedResult,
 } from "@/features/query/queryViews";
 import { tellApart } from "@/features/query/resultNames";
@@ -43,6 +55,15 @@ const MIN_RESULTS_WIDTH = 240;
 
 const ExportDialog = lazyNamed(() => import("@/features/export/ExportDialog"), "ExportDialog");
 
+/** The field whose value the last run was refused for, as long as it still has that value. */
+function refusedField(run: LastRun | null, values: FieldValues): string | null {
+  const last = run?.result.statements.at(-1)?.outcome;
+  if (!run || last?.kind !== "error" || last.offset === null) return null;
+  const name = fieldAt(run.sql, last.offset);
+  const sent = run.fields.find((field) => field.name === name);
+  return sent && values[sent.name] === sent.value ? sent.name : null;
+}
+
 /** A SQL editor over its results, on a connection of its own. */
 export function QueryView({ connectionId, tab }: { connectionId: string; tab: QueryTab }) {
   const { view, update } = useQueryView(tab.id);
@@ -54,7 +75,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
   /** `tied`: what is saved is the text of this tab, which then belongs to it. */
   const [saving, setSaving] = useState<{ draft: SaveQueryDraft; tied: boolean } | null>(null);
   const [clash, setClash] = useState<{ query: SavedQuery; sql: string } | null>(null);
-  const [exportSql, setExportSql] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<{ sql: string; fields: FieldValue[] } | null>(null);
   const savedQueries = useSavedQueries(connectionId);
   const folders = useMemo(
     () => [...new Set((savedQueries.data ?? []).map((q) => q.folder).filter(Boolean))],
@@ -91,18 +112,52 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     [names],
   );
 
+  // The boxes for `:name` (ANG-203): what was typed in this tab, else what the saved query had
+  // when it last ran.
+  const fields = useQueryFields(connectionId, view.text);
+  const savedId = tab.saved?.id;
+  const remembered = useFieldMemory((s) =>
+    savedId === undefined ? undefined : s.bySaved[savedId],
+  );
+  const fieldValues = useMemo(
+    () => ({ ...remembered, ...view.fieldValues }),
+    [remembered, view.fieldValues],
+  );
+  const [asked, setAsked] = useState<{ name: string } | null>(null);
+  /** The values `sql` needs, or `null` when one has to be filled in first: that box gets the cursor. */
+  const valuesFor = useCallback(
+    async (sql: string): Promise<FieldValue[] | null> => {
+      if (!mayHaveFields(sql)) return [];
+      const found = await commands.queryFields(connectionId, sql);
+      const values = {
+        ...(savedId === undefined ? {} : useFieldMemory.getState().bySaved[savedId]),
+        ...useQueryViews.getState().views[tab.id]?.fieldValues,
+      };
+      const missing = found.find((field) => isMissing(field, values));
+      setAsked(missing ? { name: missing.name } : null);
+      return missing ? null : toSend(found, values);
+    },
+    [connectionId, tab.id, savedId],
+  );
+
   const run = useCallback(
     async (sql: string, base: number) => {
-      if (useQueryViews.getState().views[tab.id]?.running) return;
+      const busy = () => useQueryViews.getState().views[tab.id]?.running === true;
+      if (busy()) return;
+      let fields: FieldValue[];
 
       // Confirm and Touch ID modes ask first when something in the script changes data or schema.
       try {
+        const values = await valuesFor(sql);
+        if (!values) return;
+        fields = values;
         if (
           !(await approveChangingSql(sql, {
             connectionId,
             tabId: tab.id,
             safeMode,
             connectionName,
+            fields,
             approve,
           }))
         )
@@ -112,20 +167,27 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
         return;
       }
 
+      // Return was pressed twice, and the first one is on its way.
+      if (busy()) return;
+      editor.current?.clearError();
       update({ running: true, startedAt: Date.now(), runError: null });
+      if (savedId !== undefined && fields.length > 0) {
+        const values = Object.fromEntries(fields.map((f) => [f.name, f.value]));
+        useFieldMemory.getState().remember(savedId, values);
+      }
       const id = nextRunId();
       // Read when they are changed: the text, and the marks with it, may be edited meanwhile.
       const marks = () => useQueryViews.getState().views[tab.id]?.marks ?? NO_MARKS;
       try {
         const spans = await commands.splitSql(sql);
         update({ marks: startMarks(marks(), id, base, sql, spans) });
-        const result = await commands.runQuery(connectionId, tab.id, sql);
+        const result = await commands.runQuery(connectionId, tab.id, sql, fields);
         // What was run is in the history now.
         void queryClient.invalidateQueries({ queryKey: historyKey });
         update({
           running: false,
           startedAt: null,
-          lastRun: { id, result, base, sql },
+          lastRun: { id, result, base, sql, fields },
           marks: finishMarks(marks(), id, result.statements),
           resultTab: pickTab(result.statements),
           transaction: result.transaction.state,
@@ -145,7 +207,18 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
         });
       }
     },
-    [connectionId, tab.id, update, safeMode, connectionName, approve, queryClient, showError],
+    [
+      connectionId,
+      tab.id,
+      savedId,
+      update,
+      safeMode,
+      connectionName,
+      approve,
+      queryClient,
+      showError,
+      valuesFor,
+    ],
   );
 
   /** The selection, or the statement the cursor is in; `null` if the editor has no SQL. */
@@ -170,6 +243,26 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     [run, update, view.text, pickStatement],
   );
 
+  /** Return in the box of a field: run the statement it is in, the one at the cursor if it can. */
+  const runField = async (name: string) => {
+    try {
+      const { text } = editor.current?.snapshot() ?? view;
+      const uses = (await commands.queryFields(connectionId, text)).find(
+        (field) => field.name === name,
+      )?.uses;
+      if (!uses) return;
+      const isIn = (from: number, to: number) => uses.some((use) => use >= from && use < to);
+      const picked = await pickStatement();
+      if (picked && isIn(picked.base, picked.base + picked.sql.length)) {
+        return void run(picked.sql, picked.base);
+      }
+      const span = (await commands.splitSql(text)).find((s) => isIn(s.start, s.end));
+      if (span) void run(text.slice(span.start, span.end), span.start);
+    } catch (error) {
+      update({ runError: errorMessage(error) });
+    }
+  };
+
   /** Explain the statement at the cursor (or the selection); with `analyze`, run it for real. */
   const explain = useCallback(
     async (analyze: boolean) => {
@@ -179,6 +272,16 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
         update({
           runError: "There is no SQL to explain: the editor is empty or only has comments.",
         });
+        return;
+      }
+
+      let fields: FieldValue[];
+      try {
+        const values = await valuesFor(picked.sql);
+        if (!values) return;
+        fields = values;
+      } catch (error) {
+        update({ runError: errorMessage(error) });
         return;
       }
 
@@ -192,6 +295,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
               title: `Analyze a statement that changes ${connectionName}?`,
               lines: [
                 text.length > 80 ? `${text.slice(0, 80)}…` : text,
+                ...(fields.length > 0 ? [`With ${inWords(fields)}`] : []),
                 "It runs for real inside a transaction that is rolled back afterwards.",
               ],
               reason: `analyze SQL that changes ${connectionName}`,
@@ -204,9 +308,16 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
         }
       }
 
+      editor.current?.clearError();
       update({ running: true, startedAt: Date.now(), runError: null });
       try {
-        const result = await commands.explainQuery(connectionId, tab.id, picked.sql, analyze);
+        const result = await commands.explainQuery(
+          connectionId,
+          tab.id,
+          picked.sql,
+          analyze,
+          fields,
+        );
         update({
           running: false,
           startedAt: null,
@@ -220,7 +331,17 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
         update({ running: false, startedAt: null, runError: errorMessage(error) });
       }
     },
-    [connectionId, tab.id, update, safeMode, connectionName, approve, pickStatement, showError],
+    [
+      connectionId,
+      tab.id,
+      update,
+      safeMode,
+      connectionName,
+      approve,
+      pickStatement,
+      showError,
+      valuesFor,
+    ],
   );
 
   /** `COMMIT` or `ROLLBACK` the tab's transaction. */
@@ -288,8 +409,10 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     tieTo(saved);
     notify(`Saved ${saved.name}`, { id: `saved:${saved.id}` });
   };
-  const tieTo = ({ id, name, sql }: SavedQuery) =>
+  const tieTo = ({ id, name, sql }: SavedQuery) => {
+    useFieldMemory.getState().remember(id, fieldValues);
     useTabsStore.getState().setSaved(tab.id, { id, name, version: versionOf(sql) });
+  };
 
   /** ⌘S: write the saved query this tab came from. The first time it needs a name. */
   const saveQuery = async () => {
@@ -323,8 +446,14 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
   useShortcut("query.analyze", () => void explain(true));
   useShortcut("query.export", async () => {
     const picked = await pickStatement();
-    if (picked) setExportSql(picked.sql);
-    else
+    if (picked) {
+      try {
+        const values = await valuesFor(picked.sql);
+        if (values) setExporting({ sql: picked.sql, fields: values });
+      } catch (error) {
+        update({ runError: errorMessage(error) });
+      }
+    } else
       update({ runError: "There is no SQL to export: the editor is empty or only has comments." });
   });
   useShortcut("query.stop", () => stop(), { enabled: view.running });
@@ -390,12 +519,12 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {exportSql !== null && (
+      {exporting && (
         <Suspense fallback={null}>
           <ExportDialog
             connectionId={connectionId}
-            seed={{ kind: "query", sql: exportSql }}
-            onClose={() => setExportSql(null)}
+            seed={{ kind: "query", ...exporting }}
+            onClose={() => setExporting(null)}
           />
         </Suspense>
       )}
@@ -465,6 +594,23 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
           />
 
           <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !horizontal && "panel")}>
+            {fields.length > 0 && (
+              <FieldRow
+                fields={fields}
+                values={fieldValues}
+                asked={asked}
+                refused={refusedField(view.lastRun, fieldValues)}
+                onChange={(name, value) =>
+                  update({
+                    fieldValues: {
+                      ...useQueryViews.getState().views[tab.id]?.fieldValues,
+                      [name]: value,
+                    },
+                  })
+                }
+                onRun={(name) => void runField(name)}
+              />
+            )}
             {view.transactionLost && (
               <div
                 role="alert"
@@ -505,7 +651,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
                       : { resultTab: pickTab(view.lastRun?.result.statements ?? []) }),
                   });
                 }}
-                onExport={setExportSql}
+                onExport={(sql) => setExporting({ sql, fields: view.lastRun?.fields ?? [] })}
                 onClosePlan={() =>
                   update({
                     plan: null,

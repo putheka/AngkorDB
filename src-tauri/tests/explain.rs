@@ -49,6 +49,7 @@ async fn a_plain_explain_gives_the_plan_without_running_anything() {
         "e1",
         "SELECT * FROM public.users WHERE id = 1",
         false,
+        &[],
     )
     .await
     .unwrap();
@@ -78,6 +79,7 @@ async fn explain_analyze_runs_it_and_reports_actual_rows_time_and_buffers() {
         "e2",
         "SELECT * FROM public.users WHERE id < 50",
         true,
+        &[],
     )
     .await
     .unwrap();
@@ -111,6 +113,7 @@ async fn analyzing_a_write_changes_nothing_and_leaves_no_transaction_open() {
         "e3",
         "UPDATE public.short_codes SET label = '__explain__'",
         true,
+        &[],
     )
     .await
     .unwrap();
@@ -150,9 +153,15 @@ async fn analyzing_inside_the_persons_own_transaction_keeps_that_transaction() {
     )
     .await;
 
-    let result = explain(&session, "e4", "INSERT INTO explain_t VALUES (2)", true)
-        .await
-        .unwrap();
+    let result = explain(
+        &session,
+        "e4",
+        "INSERT INTO explain_t VALUES (2)",
+        true,
+        &[],
+    )
+    .await
+    .unwrap();
     assert!(result.rolled_back);
     assert!(matches!(result.outcome, ExplainOutcome::Plan { .. }));
 
@@ -173,7 +182,9 @@ async fn a_failing_analyzed_statement_is_an_error_result_and_the_tab_keeps_worki
     let Some(session) = open_or_skip().await else {
         return;
     };
-    let result = explain(&session, "e5", "SELECT 1/0", true).await.unwrap();
+    let result = explain(&session, "e5", "SELECT 1/0", true, &[])
+        .await
+        .unwrap();
     let ExplainOutcome::Error { error, .. } = &result.outcome else {
         panic!("{:?}", result.outcome);
     };
@@ -195,7 +206,7 @@ async fn an_error_points_into_the_text_even_after_emoji() {
     };
     // Not 1-based characters of "EXPLAIN (FORMAT JSON) …": an offset into the text given.
     let sql = "  \nSELECT 'é😀' AS x FROM no_such_table";
-    let result = explain(&session, "e6", sql, false).await.unwrap();
+    let result = explain(&session, "e6", sql, false, &[]).await.unwrap();
     let ExplainOutcome::Error { error, offset } = &result.outcome else {
         panic!("{:?}", result.outcome);
     };
@@ -223,7 +234,7 @@ async fn it_needs_exactly_one_statement_that_is_not_already_an_explain() {
         ("EXPLAIN SELECT 1", "already starts with EXPLAIN"),
         ("explain (analyze) select 1", "already starts with EXPLAIN"),
     ] {
-        let err = explain(&session, "e7", sql, false).await.unwrap_err();
+        let err = explain(&session, "e7", sql, false, &[]).await.unwrap_err();
         assert!(matches!(err, AppError::Validation(_)), "{sql}: {err:?}");
         assert!(err.message().contains(expect), "{sql}: {}", err.message());
     }
@@ -244,6 +255,7 @@ async fn a_read_only_connection_cannot_analyze_a_write_or_unlock_itself() {
         "ro",
         "UPDATE public.short_codes SET label = label",
         true,
+        &[],
     )
     .await
     .unwrap();
@@ -253,7 +265,7 @@ async fn a_read_only_connection_cannot_analyze_a_write_or_unlock_itself() {
     assert_eq!(error.pg_code.as_deref(), Some("25006"));
 
     // A DO block could switch read-only off for the session: it is not sent at all.
-    let err = explain(&session, "ro", "DO $$ BEGIN NULL; END $$", true)
+    let err = explain(&session, "ro", "DO $$ BEGIN NULL; END $$", true, &[])
         .await
         .unwrap_err();
     assert!(matches!(err, AppError::Validation(_)), "{err:?}");
@@ -263,6 +275,7 @@ async fn a_read_only_connection_cannot_analyze_a_write_or_unlock_itself() {
         "ro",
         "UPDATE public.short_codes SET label = label",
         false,
+        &[],
     )
     .await
     .unwrap();
@@ -279,6 +292,7 @@ async fn analyze_on_a_million_row_table_shows_the_scan_that_cost_the_time() {
         "e9",
         "SELECT count(*) FROM public.metrics_big WHERE value > 99.99",
         true,
+        &[],
     )
     .await
     .unwrap();
@@ -297,7 +311,9 @@ async fn cancelling_an_analyzed_statement_is_quick_and_leaves_the_tab_usable() {
     let session = Arc::new(session);
     let runner = {
         let session = Arc::clone(&session);
-        tokio::spawn(async move { explain(&session, "slow", "SELECT pg_sleep(60)", true).await })
+        tokio::spawn(
+            async move { explain(&session, "slow", "SELECT pg_sleep(60)", true, &[]).await },
+        )
     };
     tokio::time::sleep(Duration::from_millis(500)).await;
 

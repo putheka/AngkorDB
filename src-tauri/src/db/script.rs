@@ -74,43 +74,7 @@ pub fn split(sql: &str) -> Vec<Statement> {
             continue;
         }
 
-        // Where the thing that starts here ends, and whether it counts as code.
-        let (end, is_code) = if c == '-' && ch(i + 1) == Some('-') {
-            let mut j = i + 2;
-            while j < n && ch(j) != Some('\n') {
-                j += 1;
-            }
-            (j, false)
-        } else if c == '/' && ch(i + 1) == Some('*') {
-            let (mut j, mut depth) = (i + 2, 1);
-            while j < n && depth > 0 {
-                match (ch(j), ch(j + 1)) {
-                    (Some('/'), Some('*')) => {
-                        depth += 1;
-                        j += 2;
-                    }
-                    (Some('*'), Some('/')) => {
-                        depth -= 1;
-                        j += 2;
-                    }
-                    _ => j += 1,
-                }
-            }
-            (j.min(n), false)
-        } else if c == '\'' {
-            // E'…' allows backslash escapes; a plain string doesn't.
-            let escapes = i > 0
-                && matches!(ch(i - 1), Some('E' | 'e'))
-                && (i < 2 || !ch(i - 2).is_some_and(is_ident));
-            (end_of_quoted(&chars, i, '\'', escapes), true)
-        } else if c == '"' {
-            (end_of_quoted(&chars, i, '"', false), true)
-        } else if c == '$' && (i == 0 || !ch(i - 1).is_some_and(is_ident)) {
-            (end_of_dollar_quote(&chars, i).unwrap_or(i + 1), true)
-        } else {
-            (i + 1, true)
-        };
-
+        let (end, is_code) = piece_at(&chars, i);
         start.get_or_insert(i);
         last_end = end;
         if is_code {
@@ -120,6 +84,49 @@ pub fn split(sql: &str) -> Vec<Statement> {
     }
     finish(&mut start, last_end, &mut code, last_end);
     out
+}
+
+/// Where the thing that starts at `i` ends (a comment, a string, a quoted name, a dollar-quoted
+/// body, or else one character), and whether it counts as code.
+pub(super) fn piece_at(chars: &[(usize, char)], i: usize) -> (usize, bool) {
+    let n = chars.len();
+    let ch = |i: usize| chars.get(i).map(|&(_, c)| c);
+    let Some(c) = ch(i) else { return (n, true) };
+    if c == '-' && ch(i + 1) == Some('-') {
+        let mut j = i + 2;
+        while j < n && ch(j) != Some('\n') {
+            j += 1;
+        }
+        (j, false)
+    } else if c == '/' && ch(i + 1) == Some('*') {
+        let (mut j, mut depth) = (i + 2, 1);
+        while j < n && depth > 0 {
+            match (ch(j), ch(j + 1)) {
+                (Some('/'), Some('*')) => {
+                    depth += 1;
+                    j += 2;
+                }
+                (Some('*'), Some('/')) => {
+                    depth -= 1;
+                    j += 2;
+                }
+                _ => j += 1,
+            }
+        }
+        (j.min(n), false)
+    } else if c == '\'' {
+        // E'…' allows backslash escapes; a plain string doesn't.
+        let escapes = i > 0
+            && matches!(ch(i - 1), Some('E' | 'e'))
+            && (i < 2 || !ch(i - 2).is_some_and(is_ident));
+        (end_of_quoted(chars, i, '\'', escapes), true)
+    } else if c == '"' {
+        (end_of_quoted(chars, i, '"', false), true)
+    } else if c == '$' && (i == 0 || !ch(i - 1).is_some_and(is_ident)) {
+        (end_of_dollar_quote(chars, i).unwrap_or(i + 1), true)
+    } else {
+        (i + 1, true)
+    }
 }
 
 /// One past the closing quote of the quoted thing that opens at `open`. A doubled quote is a

@@ -1,4 +1,5 @@
-import type { SafeMode } from "@/bindings";
+import type { FieldValue, SafeMode } from "@/bindings";
+import { inWords } from "@/features/query/fields/fields";
 import type { ApprovalLine, ApprovalRequest } from "@/features/safety/approval";
 import {
   changingStatements,
@@ -29,10 +30,12 @@ export async function approveChangingSql(
     tabId: string;
     safeMode: SafeMode;
     connectionName: string;
+    /** The values of the `:name` fields in it. */
+    fields?: FieldValue[];
     approve: (request: ApprovalRequest) => Promise<boolean>;
   },
 ): Promise<boolean> {
-  const { connectionId, tabId, safeMode, connectionName, approve } = options;
+  const { connectionId, tabId, safeMode, connectionName, fields = [], approve } = options;
   if (safeMode !== "confirm" && safeMode !== "touch-id") return true;
   const texts = typeof scripts === "string" ? [scripts] : [...scripts];
   const changing: ChangingStatement[] = [];
@@ -44,7 +47,7 @@ export async function approveChangingSql(
   // The Touch ID sheet has room for one sentence, so only the dialog gets the numbers.
   const estimates =
     safeMode === "confirm" && changing.some((s) => s.countable)
-      ? commands.estimateWrites(connectionId, tabId, texts)
+      ? commands.estimateWrites(connectionId, tabId, texts, fields)
       : null;
   // Handled where it is shown; this one keeps a failure from being reported as unhandled.
   estimates?.catch(() => undefined);
@@ -69,7 +72,11 @@ export async function approveChangingSql(
   return approve({
     title: `Run ${changing.length === 1 ? "a statement" : `${changing.length} statements`} that change${changing.length === 1 ? "s" : ""} ${connectionName}?`,
     ruinous: changing.some((s) => s.ruinous),
-    lines: more > 0 ? [...shown, `and ${more} more`] : shown,
+    lines: [
+      ...shown,
+      ...(more > 0 ? [`and ${more} more`] : []),
+      ...(fields.length > 0 ? [`With ${inWords(fields)}`] : []),
+    ],
     reason: `run SQL that changes ${connectionName}${everyRow ? ", with no WHERE: it can touch every row" : ""}`,
   });
 }

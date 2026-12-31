@@ -361,14 +361,17 @@ export const commands = {
 	saveSyncScript: (path: string, script: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_sync_script", { path, script }, options),
 	/**
 	 *  Run the statements of `sql` one after another on the query tab's own connection. A
-	 *  statement that fails ends the run and is reported as the last result.
+	 *  statement that fails ends the run and is reported as the last result. `fields` has the values
+	 *  of the `:name` fields in it.
 	 */
-	runQuery: (connectionId: string, tabId: string, sql: string, options?: InvokeOptions) => __TAURI_INVOKE<QueryRun>("run_query", { connectionId, tabId, sql }, options),
+	runQuery: (connectionId: string, tabId: string, sql: string, fields: FieldValue[] | null, options?: InvokeOptions) => __TAURI_INVOKE<QueryRun>("run_query", { connectionId, tabId, sql, fields }, options),
 	/**
 	 *  `EXPLAIN` the one statement in `sql` on the tab's connection. With `analyze` the statement
 	 *  is run (`EXPLAIN (ANALYZE, BUFFERS)`) inside a transaction that is rolled back.
 	 */
-	explainQuery: (connectionId: string, tabId: string, sql: string, analyze: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ExplainRun>("explain_query", { connectionId, tabId, sql, analyze }, options),
+	explainQuery: (connectionId: string, tabId: string, sql: string, analyze: boolean, fields: FieldValue[] | null, options?: InvokeOptions) => __TAURI_INVOKE<ExplainRun>("explain_query", { connectionId, tabId, sql, analyze, fields }, options),
+	/**  The `:name` fields in `sql`, with the types Postgres gives them. Nothing is run. */
+	queryFields: (connectionId: string, sql: string, options?: InvokeOptions) => __TAURI_INVOKE<QueryField[]>("query_fields", { connectionId, sql }, options),
 	/**  Ask the server to stop what the tab is running. `false` if the tab has no connection yet. */
 	cancelQuery: (connectionId: string, tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_query", { connectionId, tabId }, options),
 	/**  `COMMIT` the transaction the tab has open, and say where it stands after. */
@@ -417,7 +420,7 @@ export const commands = {
 	 *  another on the tab's connection. Nothing is run. Answers within about a second, with "can't
 	 *  tell" for what it had no time for.
 	 */
-	estimateWrites: (connectionId: string, tabId: string, scripts: string[], options?: InvokeOptions) => __TAURI_INVOKE<WriteEstimate[]>("estimate_writes", { connectionId, tabId, scripts }, options),
+	estimateWrites: (connectionId: string, tabId: string, scripts: string[], fields: FieldValue[] | null, options?: InvokeOptions) => __TAURI_INVOKE<WriteEstimate[]>("estimate_writes", { connectionId, tabId, scripts, fields }, options),
 	/**
 	 *  Show the macOS Touch ID / password prompt with `reason` and wait. Succeeds only when the
 	 *  person passed it; cancelling fails with code `CANCELLED`.
@@ -1257,6 +1260,21 @@ export type ExportStatus = {
 	error: AppError | null,
 };
 
+export type FieldType = {
+	/**  Of a domain: the type under it. */
+	typeOid: number,
+	/**  As Postgres prints it: `integer`, `timestamp with time zone`. */
+	typeName: string,
+	/**  The values of an enum, in their order. */
+	choices: string[],
+};
+
+/**  What the person filled in. `None` is NULL. */
+export type FieldValue = {
+	name: string,
+	value: string | null,
+};
+
 /**
  *  One condition of the filter bar. `values` holds what the operator needs: none for
  *  `isNull` / `isNotNull`, two for `between`, one or more for `in`, exactly one otherwise.
@@ -1775,6 +1793,17 @@ export type QueryExport = {
 	sql: string,
 	/**  The table name in `INSERT` statements. `query_result` when blank. */
 	name: string | null,
+	/**  The values of the `:name` fields in it. */
+	fields: FieldValue[] | null,
+};
+
+/**  A field that a text asks for. */
+export type QueryField = {
+	name: string,
+	/**  Where each `:name` starts in the text, in UTF-16 units. */
+	uses: number[],
+	/**  `None`: Postgres can't say (the SQL is not finished, or a table is not there). */
+	fieldType: FieldType | null,
 };
 
 /**

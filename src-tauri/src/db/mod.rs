@@ -39,6 +39,7 @@ pub mod estimate;
 pub mod explain;
 pub mod export;
 pub mod export_format;
+pub mod fields;
 pub mod generator;
 pub mod health;
 pub mod import;
