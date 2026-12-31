@@ -100,6 +100,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::notebook_file::write_notebook_file,
             commands::notebook_file::save_notebook_markdown,
             commands::schema::table_structure,
+            commands::schema::table_health,
             commands::rows::fetch_rows,
             commands::rows::count_rows,
             commands::rows::linked_names,

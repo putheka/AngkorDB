@@ -1,14 +1,15 @@
 import { Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
 
-import type { ConstraintInfo, TableStructure, TriggerInfo } from "@/bindings";
+import type { ConstraintInfo, TableHealth, TableStructure, TriggerInfo } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import type {
   NewConstraint,
   NewIndex,
   StructureEdits,
 } from "@/features/structure/edit/structureEdits";
+import { countedSince } from "@/features/structure/health/health";
 import { Badge, Table, Th } from "@/features/structure/table";
-import { formatBytes } from "@/lib/format";
+import { formatBytes, formatCompact } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -48,15 +49,25 @@ function describeConstraint(c: NewConstraint): string {
   }
 }
 
+const timesUsed = (scans: number | null | undefined) =>
+  scans === undefined || scans === null
+    ? ""
+    : scans === 1
+      ? "1 use"
+      : `${formatCompact(scans)} uses`;
+
 export function IndexesTable({
   structure,
+  health,
   editing,
 }: {
   structure: TableStructure;
+  health?: TableHealth | undefined;
   editing?: ObjectsEditing;
 }) {
   const added = editing?.edits.newIndexes ?? [];
   if (structure.indexes.length === 0 && added.length === 0) return null;
+  const uses = new Map(health?.indexes.map((i) => [i.name, i.scans]));
   return (
     <Table label="Indexes">
       <thead className="sr-only">
@@ -65,6 +76,7 @@ export function IndexesTable({
           <Th>Method</Th>
           <Th>Columns</Th>
           <Th>Definition</Th>
+          {health && <Th className="text-right">Uses</Th>}
           <Th className="text-right">Size</Th>
           {editing && <Th className="w-10" />}
         </tr>
@@ -98,6 +110,14 @@ export function IndexesTable({
                 {index.definition}
                 {index.comment && <div className="font-sans">{index.comment}</div>}
               </td>
+              {health && (
+                <td
+                  className="px-2 py-1 text-right whitespace-nowrap text-muted-foreground tabular-nums"
+                  title={`Used by queries ${countedSince(health)}`}
+                >
+                  {timesUsed(uses.get(index.name))}
+                </td>
+              )}
               <td className="px-2 py-1 text-right whitespace-nowrap tabular-nums">
                 {formatBytes(index.sizeBytes)}
               </td>
@@ -140,6 +160,7 @@ export function IndexesTable({
             >
               {describeIndex(index)}
             </td>
+            {health && <td className="px-2 py-1" />}
             <td className="px-2 py-1" />
             {editing && (
               <td className="px-2 py-1">

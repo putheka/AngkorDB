@@ -738,6 +738,10 @@ fn schema_commands_need_an_open_connection() {
             json!({ "connectionId": "nope", "schema": "public", "table": "users" }),
         ),
         (
+            "table_health",
+            json!({ "connectionId": "nope", "schema": "public", "table": "users" }),
+        ),
+        (
             "explain_query",
             json!({ "connectionId": "nope", "tabId": "query:1", "sql": "SELECT 1", "analyze": false }),
         ),
@@ -1993,6 +1997,20 @@ fn table_structure_through_ipc() {
             json!({ "connectionId": id, "schema": "public", "table": "orders" }),
         )
         .unwrap();
+    let health = ipc
+        .call(
+            "table_health",
+            json!({ "connectionId": id, "schema": "public", "table": "orders" }),
+        )
+        .unwrap();
+    assert!(health["deadRows"].is_number());
+    assert_eq!(health["canAnalyze"], true);
+    let needed = |name: &str| {
+        let indexes = health["indexes"].as_array().unwrap();
+        indexes.iter().find(|i| i["name"] == name).unwrap()["needed"].clone()
+    };
+    assert_eq!(needed("orders_pkey"), true);
+    assert_eq!(needed("orders_open_idx"), false);
     assert_eq!(s["schema"], "public");
     assert_eq!(s["kind"], "table");
     assert_eq!(s["info"]["owner"], "angkor");

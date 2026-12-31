@@ -48,6 +48,9 @@ import {
   TriggersTable,
   type ObjectsEditing,
 } from "@/features/structure/ObjectTables";
+import { findHealthProblems, type HealthProblem } from "@/features/structure/health/health";
+import { HealthProblems } from "@/features/structure/health/HealthSummary";
+import { useTableHealth } from "@/features/structure/health/useTableHealth";
 import { PageSection } from "@/features/structure/PageSection";
 import { SectionList } from "@/features/structure/SectionList";
 import type { Section } from "@/features/structure/sections";
@@ -107,6 +110,7 @@ export function StructureView({ connectionId, tab, section, onSection }: Props) 
   const [error, setError] = useState<unknown>(null);
 
   const data = structure.data;
+  const care = useTableHealth(connectionId, schema, table, data);
   const editable =
     data !== undefined &&
     (data.kind === "table" || data.kind === "partitionedTable" || data.kind === "foreignTable") &&
@@ -239,6 +243,7 @@ export function StructureView({ connectionId, tab, section, onSection }: Props) 
           onSection={onSection}
           columnsEditing={columnsEditing}
           objectsEditing={objectsEditing}
+          care={care}
         />
         <StructureTrouble problems={staged > 0 ? found : []} error={staged > 0 ? error : null} />
         {(editable || safeMode === "read-only") && (
@@ -307,7 +312,7 @@ export function StructureView({ connectionId, tab, section, onSection }: Props) 
       </div>
       {detailOpen && (
         <InspectorFrame label="Table info" title="Table info" onClose={toggleDetail}>
-          <InfoPanel structure={data} compact />
+          <InfoPanel structure={data} health={care.health} compact />
         </InspectorFrame>
       )}
     </div>
@@ -322,6 +327,7 @@ function StructurePage({
   onSection,
   columnsEditing,
   objectsEditing,
+  care,
 }: {
   structure: TableStructure;
   edits: StructureEdits;
@@ -329,6 +335,7 @@ function StructurePage({
   onSection: (section: Section) => void;
   columnsEditing: ColumnsEditing | undefined;
   objectsEditing: ObjectsEditing | undefined;
+  care: ReturnType<typeof useTableHealth>;
 }) {
   const [ddlOpen, setDdlOpen] = useState(section === "ddl");
   const { page, jump, onScroll } = useSectionScroll(section, onSection);
@@ -337,6 +344,23 @@ function StructurePage({
     // It has to be there to go to.
     if (id === "ddl") flushSync(() => setDdlOpen(true));
     jump(id);
+  };
+  const { health } = care;
+  const problems = useMemo(
+    () => (health ? findHealthProblems(health, structure.indexes, health.readAt) : []),
+    [health, structure.indexes],
+  );
+  const canFix = (fix: NonNullable<HealthProblem["fix"]>) => {
+    if (fix.kind !== "dropIndex") return care.writable;
+    return objectsEditing !== undefined && !edits.droppedIndexes.includes(fix.index);
+  };
+  const onFix = (fix: NonNullable<HealthProblem["fix"]>) => {
+    if (fix.kind === "analyze") void care.analyze();
+    else if (fix.kind === "vacuum") care.openVacuum();
+    else {
+      objectsEditing?.onToggleDropIndex(fix.index);
+      jumpTo("indexes");
+    }
   };
   const add = (label: string, onAdd: () => void): ReactNode => (
     <Button size="xs" variant="outline" aria-label={`Add ${label}`} onClick={onAdd}>
@@ -350,7 +374,15 @@ function StructurePage({
         <SectionList current={section} counts={counts} onJump={jumpTo} />
         <div ref={page} onScroll={onScroll} className="min-h-0 min-w-0 flex-1 overflow-auto">
           <div data-section="info">
-            <TableHeader structure={structure} />
+            <TableHeader structure={structure} health={health}>
+              <HealthProblems
+                problems={problems}
+                busy={care.busy}
+                error={care.error}
+                canFix={canFix}
+                onFix={onFix}
+              />
+            </TableHeader>
           </div>
           <PageSection
             id="columns"
@@ -364,7 +396,7 @@ function StructurePage({
             count={counts.indexes ?? 0}
             action={objectsEditing && add("an index", objectsEditing.onAddIndex)}
           >
-            <IndexesTable structure={structure} editing={objectsEditing} />
+            <IndexesTable structure={structure} health={health} editing={objectsEditing} />
           </PageSection>
           <PageSection
             id="constraints"

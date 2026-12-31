@@ -1,4 +1,5 @@
 /** Preview and apply for create / rename / truncate / drop in the in-browser mock. */
+import { mockAnalyze } from "@/dev/mockHealth";
 import type {
   ObjectDefinition,
   ObjectOperation,
@@ -85,6 +86,8 @@ function statements(op: ObjectOperation): PlannedStatement[] {
         `refresh materialized view ${op.name}`,
         `REFRESH MATERIALIZED VIEW ${op.concurrently ? "CONCURRENTLY " : ""}${q(op.schema)}.${q(op.name)}${op.withNoData ? " WITH NO DATA" : ""};`,
       );
+    case "analyze":
+      return one(`analyze ${op.name}`, `ANALYZE ${q(op.schema)}.${q(op.name)};`);
     case "setSequence":
       if (!/^-?\d+$/.test(op.value.trim())) {
         throw appError("VALIDATION", "The value has to be a whole number.");
@@ -167,6 +170,9 @@ export function mockObjectApply(op: ObjectOperation): number {
       mockDropObject(op.schema, op.name);
       break;
     case "refreshMaterializedView":
+      break;
+    case "analyze":
+      mockAnalyze(op.schema, op.name);
       break;
     case "setSequence":
       mockSetSequence(op.schema, op.name, op.value.trim(), op.isCalled);

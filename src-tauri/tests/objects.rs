@@ -4,13 +4,15 @@ mod common;
 
 use std::time::{Duration, Instant};
 
+use angkordb_lib::db::health::table_health;
 use angkordb_lib::db::objects::{apply, plan};
 use angkordb_lib::db::query::run_script;
 use angkordb_lib::db::session::Session;
 use angkordb_lib::db::structure::table_structure;
 use angkordb_lib::error::AppError;
 use angkordb_lib::models::objects::{
-    CreateTable, DropObject, NewTableColumn, ObjectOperation, RenameObject, TruncateTable,
+    AnalyzeTable, CreateTable, DropObject, NewTableColumn, ObjectOperation, RenameObject,
+    TruncateTable,
 };
 use angkordb_lib::models::query::StatementOutcome;
 use angkordb_lib::models::schema::{ColumnIdentity, ObjectKind};
@@ -380,6 +382,96 @@ async fn a_held_lock_makes_the_operation_fail_quickly() {
         values(&session, "SELECT count(*)::text FROM users").await[0][0],
         Some("3".into())
     );
+    drop(session);
+    db.drop_it(&dev).await;
+}
+
+#[tokio::test]
+async fn table_health_knows_what_was_analyzed_and_which_indexes_are_needed() {
+    let setup = r#"
+CREATE TABLE "Odd t" (id serial PRIMARY KEY, code text, note text, span int4range,
+    EXCLUDE USING gist (span WITH &&));
+CREATE UNIQUE INDEX odd_code ON "Odd t" (code);
+CREATE INDEX odd_note ON "Odd t" (note);
+INSERT INTO "Odd t" (code) SELECT g::text FROM generate_series(1, 50) g;
+CREATE TABLE parted (id int, at date) PARTITION BY RANGE (at);
+CREATE TABLE parted_1 PARTITION OF parted FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+CREATE INDEX ON parted (id);
+CREATE VIEW v AS SELECT 1 AS a;
+"#;
+    let Some((session, db, dev)) = scratch("health", setup).await else {
+        return;
+    };
+    let client = session.meta().await.unwrap();
+    // CREATE INDEX counts the rows, but that is not an ANALYZE.
+    let before = table_health(&client, "public", "Odd t").await.unwrap();
+    assert!(before.never_analyzed, "{before:?}");
+    assert_eq!(before.analyzed_at, None);
+    assert!(before.can_analyze);
+    let needed: Vec<_> = before
+        .indexes
+        .iter()
+        .map(|i| (i.name.as_str(), i.needed))
+        .collect();
+    assert_eq!(
+        needed,
+        [
+            ("Odd t_pkey", true),
+            ("Odd t_span_excl", true),
+            ("odd_code", true),
+            ("odd_note", false),
+        ]
+    );
+
+    let analyze = AnalyzeTable {
+        schema: "public".into(),
+        name: "Odd t".into(),
+    };
+    run(&session, ObjectOperation::Analyze(analyze))
+        .await
+        .unwrap();
+    let after = table_health(&client, "public", "Odd t").await.unwrap();
+    assert!(!after.never_analyzed);
+    assert!(after.analyzed_at.unwrap() > 1.7e12, "{after:?}");
+
+    // What "Open VACUUM" puts in a query tab: it can't run in a transaction, so the tab must not
+    // start one.
+    let vacuum = r#"VACUUM (ANALYZE, VERBOSE) "public"."Odd t";"#;
+    let ran = run_script(&session, "t", vacuum).await.unwrap();
+    assert!(
+        !matches!(ran.statements[0].outcome, StatementOutcome::Error { .. }),
+        "{:?}",
+        ran.statements[0].outcome
+    );
+    let vacuumed = table_health(&client, "public", "Odd t").await.unwrap();
+    assert!(vacuumed.vacuumed_at.is_some(), "{vacuumed:?}");
+
+    // The index of a partition goes with the one of its parent.
+    let part = table_health(&client, "public", "parted_1").await.unwrap();
+    assert!(part.indexes.iter().all(|i| i.needed), "{part:?}");
+
+    let view = table_health(&client, "public", "v").await.unwrap_err();
+    assert_eq!(view.code(), "NOT_FOUND");
+
+    // Someone who may neither read nor analyze it is told neither thing.
+    let role = format!("angkordb_test_health_{}", std::process::id());
+    let other = async {
+        client
+            .batch_execute(&format!("CREATE ROLE {role}; SET ROLE {role}"))
+            .await?;
+        let seen = table_health(&client, "public", "parted_1").await;
+        client.batch_execute("RESET ROLE").await?;
+        seen
+    }
+    .await;
+    let _ = client
+        .batch_execute(&format!("RESET ROLE; DROP ROLE IF EXISTS {role}"))
+        .await;
+    let other = other.unwrap();
+    assert!(!other.can_analyze);
+    assert!(!other.never_analyzed);
+
+    drop(client);
     drop(session);
     db.drop_it(&dev).await;
 }

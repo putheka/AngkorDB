@@ -2,7 +2,7 @@
 
 use tauri::State;
 
-use crate::db::{diagram, generator, introspect, overview, structure};
+use crate::db::{diagram, generator, health, introspect, overview, structure};
 use crate::error::{AppError, AppResult};
 use crate::models::connection::{ConnectionInfo, SafeMode};
 use crate::models::diagram::{DiagramApplyResult, SchemaDiagram};
@@ -11,7 +11,7 @@ use crate::models::schema::{
     CompletionSchema, DatabaseHealth, DatabaseInfo, DatabaseTables, DbObject, IncomingForeignKey,
     SchemaInfo, TableDescription,
 };
-use crate::models::structure::TableStructure;
+use crate::models::structure::{TableHealth, TableStructure};
 use crate::state::AppState;
 
 #[tauri::command]
@@ -111,6 +111,19 @@ pub async fn table_structure(
 ) -> AppResult<TableStructure> {
     let session = state.session(&connection_id).await?;
     structure::table_structure(&*session.meta().await?, &schema, &table).await
+}
+
+/// What Postgres counted about a table: index use, dead rows, last vacuum and ANALYZE (ANG-212).
+#[tauri::command]
+#[specta::specta]
+pub async fn table_health(
+    state: State<'_, AppState>,
+    connection_id: String,
+    schema: String,
+    table: String,
+) -> AppResult<TableHealth> {
+    let session = state.session(&connection_id).await?;
+    health::table_health(&*session.meta().await?, &schema, &table).await
 }
 
 /// What the test data generator needs to know about a table: columns, unique sets, checks, enum

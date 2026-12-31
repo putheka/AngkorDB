@@ -190,6 +190,8 @@ export const commands = {
 	saveNotebookMarkdown: (path: string, contents: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_notebook_markdown", { path, contents }, options),
 	/**  Columns, indexes, constraints, triggers, size and DDL of a table or view (ANG-36). */
 	tableStructure: (connectionId: string, schema: string, table: string, options?: InvokeOptions) => __TAURI_INVOKE<TableStructure>("table_structure", { connectionId, schema, table }, options),
+	/**  What Postgres counted about a table: index use, dead rows, last vacuum and ANALYZE (ANG-212). */
+	tableHealth: (connectionId: string, schema: string, table: string, options?: InvokeOptions) => __TAURI_INVOKE<TableHealth>("table_health", { connectionId, schema, table }, options),
 	/**  One page of a table: paging, sorting and filtering happen on the server. */
 	fetchRows: (connectionId: string, query: RowQuery, options?: InvokeOptions) => __TAURI_INVOKE<RowPage>("fetch_rows", { connectionId, query }, options),
 	/**
@@ -469,6 +471,12 @@ export type AlterRole = {
 	 */
 	memberOf: string[],
 	previousMemberOf: string[],
+};
+
+/**  Collect the planner's statistics about a table again. */
+export type AnalyzeTable = {
+	schema: string,
+	name: string,
 };
 
 /**  What the UI receives when a command fails (ANG-8 D9). Absent details are `null`. */
@@ -1418,6 +1426,17 @@ export type IndexInfo = {
 
 export type IndexMethod = "btree" | "hash" | "gin" | "gist" | "spgist" | "brin";
 
+/**  How often Postgres used an index. */
+export type IndexUse = {
+	name: string,
+	scans: number | null,
+	/**
+	 *  It keeps a rule (primary key, unique, exclusion) or belongs to something larger: it is
+	 *  needed even if no query ever used it.
+	 */
+	needed: boolean,
+};
+
 export type KeySpec = {
 	name: string | null,
 	columns: string[],
@@ -1512,7 +1531,9 @@ export type ObjectOperation = {
 	kind: "renameSchema",
 } & RenameSchema | {
 	kind: "dropSchema",
-} & DropSchema;
+} & DropSchema | {
+	kind: "analyze",
+} & AnalyzeTable;
 
 export type OnError = 
 /**  The first row that can't be written stops the import and nothing is kept. */
@@ -2234,6 +2255,29 @@ export type TableExport = {
 	rawWhere: string | null,
 	/**  The order of the grid. Without one the rows come as the table has them. */
 	sort: SortSpec[],
+};
+
+/**  What Postgres has counted about a table. Times are in milliseconds since 1970. */
+export type TableHealth = {
+	liveRows: number | null,
+	/**  Old versions of rows that vacuum has not cleaned up yet. */
+	deadRows: number | null,
+	changedSinceAnalyze: number | null,
+	/**  By hand or by autovacuum, whichever was later. `None`: not since the counting started. */
+	vacuumedAt: number | null,
+	analyzedAt: number | null,
+	/**  The planner knows nothing about its columns. */
+	neverAnalyzed: boolean,
+	/**  Scans of the table and of its indexes. */
+	reads: number | null,
+	/**
+	 *  `None`: the counters were never reset on purpose. They also start over after a crash,
+	 *  which Postgres doesn't tell.
+	 */
+	countingSince: number | null,
+	/**  The role may run ANALYZE; for anyone else Postgres skips the table with a mere warning. */
+	canAnalyze: boolean,
+	indexes: IndexUse[],
 };
 
 export type TableInfo = {

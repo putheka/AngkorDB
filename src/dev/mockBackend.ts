@@ -3,6 +3,7 @@
  * Installed only in dev builds when `window.__TAURI_INTERNALS__` is missing, so the UI can be
  * built and checked without the native app. State lives in memory and resets on reload.
  */
+import { mockTableHealth } from "@/dev/mockHealth";
 import type {
   SharedConnection,
   BackupRequest,
@@ -727,6 +728,10 @@ const handlers: Record<string, Handler> = {
   table_structure: (args) => {
     requireOpen(String(args["connectionId"]));
     return mockTableStructure(String(args["schema"]), String(args["table"]));
+  },
+  table_health: (args) => {
+    requireOpen(String(args["connectionId"]));
+    return mockTableHealth(String(args["schema"]), String(args["table"]));
   },
   list_activity: (args) => {
     requireOpen(String(args["connectionId"]));

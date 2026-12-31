@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 
-import type { ObjectKind, TableStructure } from "@/bindings";
+import type { ObjectKind, TableHealth, TableStructure } from "@/bindings";
 import { Button } from "@/components/ui/button";
+import { SizeBar } from "@/features/structure/health/HealthSummary";
 import { InfoPanel } from "@/features/structure/InfoPanel";
 import { formatBytes, formatRowCount } from "@/lib/format";
 
@@ -23,7 +24,16 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** What the table is, in two lines: its name and comment, then its numbers. The rest on request. */
-export function TableHeader({ structure }: { structure: TableStructure }) {
+export function TableHeader({
+  structure,
+  health,
+  children,
+}: {
+  structure: TableStructure;
+  health?: TableHealth | undefined;
+  /** What is wrong with it. */
+  children?: ReactNode;
+}) {
   const [all, setAll] = useState(false);
   const { info, kind } = structure;
   const stored = kind !== "view" && kind !== "partitionedTable";
@@ -62,9 +72,11 @@ export function TableHeader({ structure }: { structure: TableStructure }) {
           {all ? "Less" : "All details"}
         </Button>
       </div>
+      {stored && <SizeBar info={info} />}
+      {children}
       {all && (
         <div className="rounded-lg border bg-muted/30">
-          <InfoPanel structure={structure} />
+          <InfoPanel structure={structure} health={health} />
         </div>
       )}
     </div>

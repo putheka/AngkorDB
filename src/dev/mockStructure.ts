@@ -75,7 +75,7 @@ function buildStructure(schema: string, table: string): TableStructure {
       primary: false,
       valid: true,
       partial: false,
-      sizeBytes: 40960,
+      sizeBytes: table === "orders" ? 6_815_744 : 40_960,
       constraint: null,
       comment: null,
     });

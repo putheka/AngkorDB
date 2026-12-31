@@ -169,3 +169,37 @@ pub struct TableStructure {
     /// functions that triggers, defaults and checks call. Empty when there is nothing.
     pub prerequisites: String,
 }
+
+/// How often Postgres used an index.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexUse {
+    pub name: String,
+    pub scans: f64,
+    /// It keeps a rule (primary key, unique, exclusion) or belongs to something larger: it is
+    /// needed even if no query ever used it.
+    pub needed: bool,
+}
+
+/// What Postgres has counted about a table. Times are in milliseconds since 1970.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TableHealth {
+    pub live_rows: f64,
+    /// Old versions of rows that vacuum has not cleaned up yet.
+    pub dead_rows: f64,
+    pub changed_since_analyze: f64,
+    /// By hand or by autovacuum, whichever was later. `None`: not since the counting started.
+    pub vacuumed_at: Option<f64>,
+    pub analyzed_at: Option<f64>,
+    /// The planner knows nothing about its columns.
+    pub never_analyzed: bool,
+    /// Scans of the table and of its indexes.
+    pub reads: f64,
+    /// `None`: the counters were never reset on purpose. They also start over after a crash,
+    /// which Postgres doesn't tell.
+    pub counting_since: Option<f64>,
+    /// The role may run ANALYZE; for anyone else Postgres skips the table with a mere warning.
+    pub can_analyze: bool,
+    pub indexes: Vec<IndexUse>,
+}

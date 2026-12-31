@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
-import type { ObjectKind, TableStructure } from "@/bindings";
-import { formatBytes, formatRowCount } from "@/lib/format";
+import type { ObjectKind, TableHealth, TableStructure } from "@/bindings";
+import { countedSince, dayOf } from "@/features/structure/health/health";
+import { formatBytes, formatCompact, formatRowCount } from "@/lib/format";
 
 const KIND_LABELS: Partial<Record<ObjectKind, string>> = {
   table: "Table",
@@ -26,12 +27,17 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+const whenOf = (at: number | null, health: TableHealth) =>
+  at === null ? `none ${countedSince(health)}` : dayOf(at);
+
 /** Owner, size, estimated rows, partitioning and the rest of what the catalog says about the table. */
 export function InfoPanel({
   structure,
+  health,
   compact = false,
 }: {
   structure: TableStructure;
+  health?: TableHealth | undefined;
   /** For the narrow panel beside the table: smaller labels, no maximum width. */
   compact?: boolean;
 }) {
@@ -68,6 +74,15 @@ export function InfoPanel({
           <Row label="Table">{formatBytes(info.tableBytes)} (with TOAST)</Row>
           <Row label="Indexes">{formatBytes(info.indexBytes)}</Row>
           <Row label="TOAST">{formatBytes(info.toastBytes)}</Row>
+        </>
+      )}
+      {health && (
+        <>
+          <Row label="Dead rows">{formatCompact(health.deadRows ?? 0)}</Row>
+          <Row label="Last vacuum">{whenOf(health.vacuumedAt, health)}</Row>
+          <Row label="Last ANALYZE">
+            {health.neverAnalyzed ? "never" : whenOf(health.analyzedAt, health)}
+          </Row>
         </>
       )}
       <Row label="Persistence">{PERSISTENCE_LABELS[info.persistence]}</Row>

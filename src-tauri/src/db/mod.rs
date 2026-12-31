@@ -17,6 +17,7 @@
 //! - `overview` — the largest tables, the size and the connections, for the home screen
 //! - `probe` — try a connection stage by stage, and explain what stopped it
 //! - `query`  — run a script on a tab's own connection
+//! - `health` — what Postgres counted about one table: index use, dead rows, last ANALYZE
 //! - `structure` — columns, indexes, constraints, triggers and the DDL of one table
 //! - `session` — one open connection: metadata pool + dedicated client per query tab
 
@@ -37,6 +38,7 @@ pub mod explain;
 pub mod export;
 pub mod export_format;
 pub mod generator;
+pub mod health;
 pub mod import;
 pub mod import_sniff;
 pub mod introspect;

@@ -15,9 +15,9 @@ use crate::db::structure::literal;
 use crate::error::{AppError, AppResult};
 use crate::models::alter::{PlannedStatement, StructurePreview};
 use crate::models::objects::{
-    AddEnumValue, CreateDatabase, CreateSchema, CreateTable, DatabaseOptions, DropDatabase,
-    DropObject, DropSchema, NewTableColumn, ObjectOperation, RefreshMaterializedView, RenameObject,
-    RenameSchema, SetSequence, TruncateTable,
+    AddEnumValue, AnalyzeTable, CreateDatabase, CreateSchema, CreateTable, DatabaseOptions,
+    DropDatabase, DropObject, DropSchema, NewTableColumn, ObjectOperation, RefreshMaterializedView,
+    RenameObject, RenameSchema, SetSequence, TruncateTable,
 };
 use crate::models::schema::{ColumnIdentity, ObjectKind};
 
@@ -365,6 +365,15 @@ fn drop_schema(d: &DropSchema, out: &mut Vec<PlannedStatement>) -> AppResult<()>
     Ok(())
 }
 
+fn analyze(a: &AnalyzeTable, out: &mut Vec<PlannedStatement>) -> AppResult<()> {
+    out.push(statement(
+        format!("analyze {}", a.name),
+        format!("ANALYZE {};", relation(&a.schema, &a.name)?),
+        false,
+    ));
+    Ok(())
+}
+
 /// The statements for an operation.
 pub fn plan(operation: &ObjectOperation) -> AppResult<Vec<PlannedStatement>> {
     let mut out = Vec::new();
@@ -381,6 +390,7 @@ pub fn plan(operation: &ObjectOperation) -> AppResult<Vec<PlannedStatement>> {
         ObjectOperation::CreateSchema(c) => create_schema(c, &mut out)?,
         ObjectOperation::RenameSchema(r) => rename_schema(r, &mut out)?,
         ObjectOperation::DropSchema(d) => drop_schema(d, &mut out)?,
+        ObjectOperation::Analyze(a) => analyze(a, &mut out)?,
     }
     for statement in &out {
         if script::split(&statement.sql).len() != 1 {

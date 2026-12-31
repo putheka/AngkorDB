@@ -19,6 +19,7 @@ pub enum ObjectOperation {
     CreateSchema(CreateSchema),
     RenameSchema(RenameSchema),
     DropSchema(DropSchema),
+    Analyze(AnalyzeTable),
 }
 
 #[derive(Debug, Clone, Deserialize, specta::Type)]
@@ -158,6 +159,14 @@ pub struct DropSchema {
     pub name: String,
     /// Also drop everything in it.
     pub cascade: bool,
+}
+
+/// Collect the planner's statistics about a table again.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalyzeTable {
+    pub schema: String,
+    pub name: String,
 }
 
 /// What the "new database" form offers.
