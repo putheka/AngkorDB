@@ -8,6 +8,13 @@
 export const PAGE_SIZES = [100, 500, 1000] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
 
+/** How one gets to the rows that are not on screen. */
+export type TablePaging = "scroll" | "pages";
+export const TABLE_PAGING: Record<TablePaging, string> = {
+  scroll: "Scroll through the whole table",
+  pages: "Page by page",
+};
+
 /** How a NULL is drawn in the grid (never confusable with the same text: it stays grey italic). */
 export type NullDisplay = "—" | "NULL" | "null" | "∅" | "(null)" | "blank";
 export const NULL_DISPLAYS: Record<NullDisplay, string> = {
@@ -44,6 +51,7 @@ export const SAFE_MODE_CHOICES: Record<DefaultSafeMode, string> = {
 };
 
 export interface GeneralPrefs {
+  tablePaging: TablePaging;
   /** Rows per page of a table that is opened. */
   pageSize: PageSize;
   /** Ask before quitting, even with nothing unsaved. */
@@ -64,6 +72,7 @@ export interface GeneralPrefs {
 }
 
 export const DEFAULT_GENERAL: GeneralPrefs = {
+  tablePaging: "scroll",
   pageSize: 500,
   confirmOnQuit: false,
   checkForUpdates: true,
@@ -114,6 +123,8 @@ export function sanitizeGeneral(value: unknown): GeneralPrefs {
     prefs.findLocalServers = saved["findLocalServers"];
   }
   if (typeof saved["rawValues"] === "boolean") prefs.rawValues = saved["rawValues"];
+  if (has(TABLE_PAGING, saved["tablePaging"]))
+    prefs.tablePaging = saved["tablePaging"] as TablePaging;
   if (has(NULL_DISPLAYS, saved["nullDisplay"]))
     prefs.nullDisplay = saved["nullDisplay"] as NullDisplay;
   if (has(DATE_FORMATS, saved["dateFormat"])) prefs.dateFormat = saved["dateFormat"] as DateFormat;

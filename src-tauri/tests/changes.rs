@@ -51,6 +51,7 @@ async fn page(session: &Session, schema: &str, table: &str) -> RowPage {
             sort: vec![],
             filters: vec![],
             raw_where: None,
+            anchor: None,
         },
     )
     .await
@@ -878,6 +879,7 @@ async fn fixed_width_types_are_never_cut_short_by_a_cast() {
                 values: vec!["KH".into()],
             }],
             raw_where: None,
+            anchor: None,
         },
     )
     .await

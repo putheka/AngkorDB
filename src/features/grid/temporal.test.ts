@@ -117,6 +117,7 @@ test("the settings are checked, and the defaults hold when they are odd", () => 
   assert.deepEqual(sanitizeGeneral(42), DEFAULT_GENERAL);
   assert.deepEqual(
     sanitizeGeneral({
+      tablePaging: "pages",
       pageSize: 1000,
       confirmOnQuit: true,
       checkForUpdates: false,
@@ -129,6 +130,7 @@ test("the settings are checked, and the defaults hold when they are odd", () => 
       defaultSafeMode: "read-only",
     }),
     {
+      tablePaging: "pages",
       pageSize: 1000,
       confirmOnQuit: true,
       checkForUpdates: false,
@@ -143,6 +145,7 @@ test("the settings are checked, and the defaults hold when they are odd", () => 
   );
   assert.deepEqual(
     sanitizeGeneral({
+      tablePaging: "endless",
       pageSize: 7,
       confirmOnQuit: "yes",
       checkForUpdates: 0,

@@ -211,6 +211,34 @@ export function mockTableData(schema: string, table: string, limit: number) {
   };
 }
 
+type Rows = Row[] | { length: number; slice: (from: number, to: number) => Row[] };
+
+/** Its rows are made when they are read. The estimate is a little off, as they are. */
+const BIG_ROWS = 998_760;
+const isBig = (desc: TableDescription) => desc.schema === "public" && desc.name === "metrics_big";
+const bigTable = (desc: TableDescription): Rows => ({
+  length: BIG_ROWS,
+  slice: (from: number, to: number) =>
+    Array.from({ length: Math.max(0, Math.min(to, BIG_ROWS) - from) }, (_, n) =>
+      desc.columns.map((c) => cell(c, from + n + 1)),
+    ),
+});
+
+/** As the server says it: the columns that place a row, when none of them can be NULL. */
+function mockOrderKey(desc: TableDescription, sort: SortSpec[]): number[] | null {
+  if (desc.identity.kind !== "primaryKey" && desc.identity.kind !== "uniqueIndex") return null;
+  const names = [...new Set([...sort.map((s) => s.column), ...desc.identity.columns])];
+  const at = names.map((name) => desc.columns.findIndex((c) => c.name === name));
+  return at.some((i) => desc.columns[i]?.nullable !== false) ? null : at;
+}
+
+/** Where the row with these values is; -1 without values. */
+function placeOf(rows: Rows, key: number[], values: string[]): number {
+  if (values.length === 0) return -1;
+  if (!Array.isArray(rows)) return Number(values[0]) - 1;
+  return rows.findIndex((row) => key.every((i, n) => row[i] === values[n]));
+}
+
 export function createRowHandlers(requireOpen: (id: string) => void): Record<string, Handler> {
   return {
     fetch_rows: (args): RowPage => {
@@ -218,8 +246,19 @@ export function createRowHandlers(requireOpen: (id: string) => void): Record<str
       const query = args["query"] as RowQuery;
       const desc = mockDescribeTable(query.schema, query.table);
       const limit = Math.min(Math.max(query.limit, 1), MAX_LIMIT);
-      const all = sorted(desc, filtered(desc, query.filters, query.rawWhere), query.sort);
-      const rows = all.slice(query.offset, query.offset + limit);
+      const all =
+        isBig(desc) && query.filters.length === 0 && !query.rawWhere && query.sort.length === 0
+          ? bigTable(desc)
+          : sorted(desc, filtered(desc, query.filters, query.rawWhere), query.sort);
+      const key = mockOrderKey(desc, query.sort);
+      const at = query.anchor && key ? placeOf(all, key, query.anchor.values) : -1;
+      const side = query.anchor?.side;
+      const end = side === "before" ? (at === -1 ? all.length : at) - query.offset : 0;
+      const start =
+        side === "before"
+          ? Math.max(0, end - limit)
+          : at + (side === "after" ? 1 : side === "from" ? 0 : 1) + query.offset;
+      const rows = all.slice(start, side === "before" ? Math.max(0, end) : start + limit);
       return {
         columns: desc.columns.map((c) => ({
           name: c.name,
@@ -228,9 +267,9 @@ export function createRowHandlers(requireOpen: (id: string) => void): Record<str
         })),
         rows,
         identity: desc.identity,
-        ctids:
-          desc.identity.kind === "ctid" ? rows.map((_, i) => `(0,${query.offset + i + 1})`) : [],
-        hasMore: all.length > query.offset + limit,
+        ctids: desc.identity.kind === "ctid" ? rows.map((_, i) => `(0,${start + i + 1})`) : [],
+        hasMore: side === "before" ? start > 0 : all.length > start + limit,
+        orderKey: key,
       };
     },
 
@@ -295,6 +334,7 @@ export function createRowHandlers(requireOpen: (id: string) => void): Record<str
       ) {
         return { count: estimate, exact: false };
       }
+      if (isBig(desc) && filters.length === 0 && !rawWhere) return { count: BIG_ROWS, exact: true };
       return { count: filtered(desc, filters, rawWhere).length, exact: true };
     },
   };

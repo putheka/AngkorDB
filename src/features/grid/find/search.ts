@@ -8,6 +8,8 @@ export interface FindSource {
   /** `shownAs`: how a value is written in the grid, where that is not the value itself. */
   columns: readonly { name: string; shownAs?: (value: string) => string }[];
   rows: readonly (readonly (string | null)[])[];
+  /** The number of the first of these rows, when those above it are not loaded. */
+  start?: number;
   /** Rows to be inserted; the grid shows them above the others. */
   newRows: readonly { values: Readonly<Record<string, CellValue>> }[];
   /** Staged values, as `"row:column"`. */
@@ -42,7 +44,7 @@ export const needleOf = (query: string): string => query.toLowerCase();
  * window breathe in between.
  */
 export function* search(source: FindSource, needle: string): Generator<undefined, Found> {
-  const { columns, rows, newRows, overrides, shown } = source;
+  const { columns, rows, newRows, overrides, shown, start = 0 } = source;
   const matches: Match[] = [];
   const counts = new Map<number, number>();
   if (needle === "") return { matches, hidden: [] };
@@ -69,13 +71,19 @@ export function* search(source: FindSource, needle: string): Generator<undefined
       const staged = created
         ? created.values[columns[column]?.name ?? ""]
         : overrides.size > 0
-          ? overrides.get(`${at}:${column}`)
+          ? overrides.get(`${start + at}:${column}`)
           : undefined;
       const text = staged || created ? textOf(staged) : (rows[at]?.[column] ?? null);
       const found = where(column, text);
       if (found === null) continue;
       if (col === -1) counts.set(column, (counts.get(column) ?? 0) + 1);
-      else matches.push({ row, col, column, ...(found === "written" && { written: true }) });
+      else
+        matches.push({
+          row: created ? row : start + row,
+          col,
+          column,
+          ...(found === "written" && { written: true }),
+        });
     }
     yield;
   }

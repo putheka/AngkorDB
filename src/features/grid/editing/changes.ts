@@ -268,6 +268,8 @@ export function overridesFor(
   page: PageLike,
   refs: readonly (RowRef | null)[],
   changes: ChangeSet,
+  /** The number of the first of these rows. */
+  start = 0,
 ): Map<string, CellValue> {
   const overrides = new Map<string, CellValue>();
   if (Object.keys(changes.updates).length === 0) return overrides;
@@ -279,7 +281,7 @@ export function overridesFor(
     if (!change) return;
     for (const [name, value] of Object.entries(change.values)) {
       const column = page.columns.findIndex((c) => c.name === name);
-      if (column !== -1) overrides.set(`${row}:${column}`, value);
+      if (column !== -1) overrides.set(`${start + row}:${column}`, value);
     }
   });
   return overrides;

@@ -300,6 +300,13 @@ export const COMMANDS: readonly CommandDef[] = [
     scope: "table",
     keys: ["Shift+Cmd+KeyF"],
   },
+  {
+    id: "table.goToRow",
+    title: "Go to a row by its number",
+    group: "Tables",
+    scope: "table",
+    keys: ["Cmd+KeyL"],
+  },
   // Not ⌘D: in the grid that copies the selected rows as new ones.
   {
     id: "table.bookmark",

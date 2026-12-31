@@ -66,6 +66,10 @@ import {
   type FilterState,
 } from "@/features/grid/filters";
 import { GridFooter } from "@/features/grid/GridFooter";
+import { RowPosition } from "@/features/grid/RowPosition";
+import { rowsToShow } from "@/features/grid/rowWindow";
+import { useWholeTable } from "@/features/grid/useWholeTable";
+import { useRowWindow } from "@/features/grid/useRowWindow";
 import { useRowFocus } from "@/features/grid/rowFocus";
 import { useTableLayout } from "@/features/grid/useTableLayout";
 import { useTableView } from "@/features/grid/tableViews";
@@ -77,6 +81,7 @@ import { blockingError, errorDetails, errorMessage } from "@/lib/errors";
 import { useShortcut } from "@/features/shortcuts/registry";
 import { commands, isAppError } from "@/lib/ipc";
 import { lazyNamed } from "@/lib/lazyNamed";
+import { useGeneral } from "@/stores/general";
 import { useLayoutStore } from "@/stores/layout";
 import type { TableTab } from "@/stores/tabs";
 
@@ -90,7 +95,12 @@ function estimateOf(count: RowCount | undefined) {
 /** The contents of a table tab: filter bar, rows page by page with sorting, and the footer. */
 export function TableView({ connectionId, tab }: { connectionId: string; tab: TableTab }) {
   const { view, update } = useTableView(tab.id);
-  const rows = useTableRows(connectionId, tab, view);
+  const paged = useGeneral((s) => s.tablePaging === "pages");
+  const placeKey = `${connectionId}:${tab.id}:${JSON.stringify([view.sort, paged ? view.page : "scroll", view.filter.applied])}`;
+  const pages = useTableRows(connectionId, tab, view, paged);
+  const { query: scrolled, loader } = useRowWindow(connectionId, tab, view, placeKey, !paged);
+  const rows = paged ? pages : scrolled;
+  const held = paged ? undefined : scrolled.data;
   const described = useTableColumns(connectionId, tab);
   // The editor for a new condition is open, for this column if one was named.
   const [adding, setAdding] = useState<{ column: string | null } | null>(null);
@@ -102,10 +112,13 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   const appliedKey = JSON.stringify(filter.applied);
   const exact = exactFor === appliedKey;
 
-  const page = rows.data?.page;
-  const offset = view.page * view.pageSize;
+  const page = paged ? pages.data?.page : held;
+  const pageNumber = paged ? view.page : 0;
+  const offset = pageNumber * view.pageSize;
+  /** The number of the first row that is held: rows of the grid count from the top of the table. */
+  const start = held?.start ?? 0;
   // The first page already holds every row: no need to ask for a count.
-  const knowsEverything = page !== undefined && view.page === 0 && !page.hasMore;
+  const knowsEverything = page !== undefined && pageNumber === 0 && !page.hasMore;
   // A filter has no cheap estimate and `count(*)` scans, so with one the count waits to be asked for.
   const count = useRowCount(
     connectionId,
@@ -117,12 +130,14 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
 
   const total = knowsEverything
     ? { count: page.rows.length, exact: true }
-    : page && !page.hasMore
-      ? { count: offset + page.rows.length, exact: true } // last page: now we know
-      : estimateOf(count.data);
+    : held && held.total !== null
+      ? { count: held.total, exact: true }
+      : paged && page && !page.hasMore
+        ? { count: offset + page.rows.length, exact: true } // last page: now we know
+        : estimateOf(count.data);
 
   // How long the rows on this page took; the footer shows it.
-  const queryMs = rows.data?.ms ?? null;
+  const queryMs = (paged ? pages.data?.ms : held?.ms) ?? null;
 
   const { layout, onLayoutChange } = useTableLayout(connectionId, tab, view, update);
 
@@ -149,23 +164,29 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   };
   const refs = useMemo(() => (page ? page.rows.map((_, i) => rowRefOf(page, i)) : []), [page]);
   const overrides = useMemo(
-    () => (page ? overridesFor(page, refs, changes) : new Map()),
-    [page, refs, changes],
+    () => (page ? overridesFor(page, refs, changes, start) : new Map()),
+    [page, refs, changes, start],
   );
   const deleted = useMemo(
-    () => new Set(refs.flatMap((ref, i) => (ref && isDeleted(changes, ref) ? [i] : []))),
-    [refs, changes],
+    () => new Set(refs.flatMap((ref, i) => (ref && isDeleted(changes, ref) ? [start + i] : []))),
+    [refs, changes, start],
   );
   const [previewOpen, setPreviewOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const commit = useCommitChanges(connectionId, tab, () => setPreviewOpen(false));
   // No edits while writing: the staged copy is dropped when the write is done.
   const writing = commit.isPending;
-  const viewKey = JSON.stringify([view.sort, view.page, view.pageSize, filter.applied]);
+  const viewKey = JSON.stringify([
+    view.sort,
+    ...(paged ? [view.page, view.pageSize] : ["scroll"]),
+    filter.applied,
+  ]);
   const changed = useChangedCells(
     `${connectionId}:${tab.id}:${viewKey}`,
     rows.isPlaceholderData ? undefined : page,
     writing,
+    held?.reads,
+    start,
   );
   /** A cell of this page as it is now: the staged edit, else what the server sent. */
   const pageValue = useCallback(
@@ -173,10 +194,10 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
       const at = page?.columns.findIndex((c) => c.name === name) ?? -1;
       const staged = overrides.get(`${row}:${at}`);
       if (staged) return staged;
-      const original = page?.rows[row]?.[at] ?? null;
+      const original = page?.rows[row - start]?.[at] ?? null;
       return original === null ? { kind: "null" } : { kind: "value", text: original };
     },
-    [page, overrides],
+    [page, start, overrides],
   );
   // What will not be saved the way it is: seen beforehand, and said by the server (ANG-192).
   const problems = useMemo(
@@ -196,9 +217,9 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
     ({ row }: Problem): RowTarget | null => {
       if (row.kind === "new") return row;
       const at = refs.findIndex((ref) => ref !== null && keyOf(ref) === row.key);
-      return at === -1 ? null : { kind: "page", row: at };
+      return at === -1 ? null : { kind: "page", row: start + at };
     },
-    [refs],
+    [refs, start],
   );
   const marks = useMemo(() => {
     const all = new Map<string, string>();
@@ -209,7 +230,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
     }
     return all;
   }, [problems, refused, targetOf]);
-  const [goTo, setGoTo] = useState<{ target: RowTarget; column: string } | null>(null);
+  const [goTo, setGoTo] = useState<{ target: RowTarget; column: string | null } | null>(null);
   const showProblem = (problem: Problem | undefined) => {
     const target = problem && targetOf(problem);
     if (target) setGoTo({ target, column: problem.column });
@@ -218,6 +239,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   const editing = useMemo<GridEditing | undefined>(() => {
     if (!page || !described.data || readOnly || writing) return undefined;
     const change = useChangesStore.getState().change;
+    const refOf = (row: number) => refs[row - start];
     const columns = described.data.columns;
     return {
       connectionId,
@@ -231,10 +253,10 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
           change(tab.id, (c) => setNewCell(c, target.id, column, value));
           return;
         }
-        const ref = refs[target.row];
+        const ref = refOf(target.row);
         const at = page.columns.findIndex((c) => c.name === column);
         if (!ref || at === -1) return;
-        const original = page.rows[target.row]?.[at] ?? null;
+        const original = page.rows[target.row - start]?.[at] ?? null;
         change(tab.id, (c) => setCell(c, ref, column, original, value));
       },
       onRevert: (target, column) => {
@@ -242,7 +264,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
           change(tab.id, (c) => setNewCell(c, target.id, column, { kind: "default" }));
           return;
         }
-        const ref = refs[target.row];
+        const ref = refOf(target.row);
         if (ref) change(tab.id, (c) => revertCell(c, keyOf(ref), column));
       },
       onAddRow: () => change(tab.id, (c) => addNewRow(c, { id: crypto.randomUUID(), values: {} })),
@@ -271,12 +293,12 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
       onPasteOver: (pasted) => {
         const at = new Map(page.columns.map((c, i) => [c.name, i]));
         const cells = pasted.flatMap(({ target, values }) => {
-          const ref = target.kind === "page" ? refs[target.row] : undefined;
+          const ref = target.kind === "page" ? refOf(target.row) : undefined;
           if (target.kind !== "page" || !ref) return [];
           return Object.entries(values).map(([column, value]) => ({
             ref,
             column,
-            original: page.rows[target.row]?.[at.get(column) ?? -1] ?? null,
+            original: page.rows[target.row - start]?.[at.get(column) ?? -1] ?? null,
             value,
           }));
         });
@@ -297,12 +319,13 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
       onRedo: () => useChangesStore.getState().redo(tab.id),
       onDelete: (targets) => {
         const gone = new Set(targets.flatMap((t) => (t.kind === "new" ? [t.id] : [])));
-        const marked = targets.flatMap((t) => (t.kind === "page" ? (refs[t.row] ?? []) : []));
+        const marked = targets.flatMap((t) => (t.kind === "page" ? (refOf(t.row) ?? []) : []));
         change(tab.id, (c) => toggleDeleted(removeNewRows(c, gone), marked));
       },
     };
   }, [
     page,
+    start,
     described.data,
     readOnly,
     writing,
@@ -333,7 +356,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
     () => foreignKeyColumns(fkGroups.filter((g) => g.pairs.length === 1)),
     [fkGroups],
   );
-  const names = useLinkedNames(connectionId, fkGroups, layout.named, page);
+  const names = useLinkedNames(connectionId, fkGroups, layout.named, page, start);
   const incoming = useQuery({
     queryKey: ["schema", connectionId, "incoming", tab.schema, tab.name],
     queryFn: () => commands.listIncomingForeignKeys(connectionId, tab.schema, tab.name),
@@ -428,8 +451,8 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
       };
     }
     const row = activeRow - changes.inserts.length;
-    if (row < 0 || !page.rows[row]) return none;
-    const ref = refs[row];
+    if (row < 0 || !page.rows[row - start]) return none;
+    const ref = refs[row - start];
     return {
       key: ref ? keyOf(ref) : `row:${row}`,
       target: { kind: "page", row },
@@ -443,7 +466,18 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
         },
       },
     };
-  }, [detailOpen, activeRow, page, changes.inserts, refs, offset, deleted, pageValue, overrides]);
+  }, [
+    detailOpen,
+    activeRow,
+    page,
+    start,
+    changes.inserts,
+    refs,
+    offset,
+    deleted,
+    pageValue,
+    overrides,
+  ]);
   const pending = summary.total;
 
   // A new edit makes the last failure moot.
@@ -530,6 +564,13 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   // Add a row at the top.
   const addRow = editing?.onAddRow;
   useShortcut("table.addRow", () => addRow?.(), { enabled: Boolean(addRow) });
+
+  const whole = useWholeTable(loader, held, total, rows.isPlaceholderData, (row) =>
+    setGoTo({ target: { kind: "page", row }, column: null }),
+  );
+  useShortcut("table.goToRow", () => whole.setGoing(true), {
+    enabled: !paged && held !== undefined,
+  });
 
   // The columns come from the catalog, so the bar works even when the rows failed to load.
   const filterColumns = (described.data?.columns ?? page?.columns ?? []).map((c) => ({
@@ -625,6 +666,11 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               onSearchEverywhere={(text) => findEverywhere(tab.schema, text, "contains")}
               columns={page.columns}
               rows={page.rows}
+              {...(held && {
+                rowCount: rowsToShow(held, total),
+                firstLoaded: held.start,
+                onNeedRows: whole.needRows,
+              })}
               firstRowNumber={offset + 1}
               layout={layout}
               onLayoutChange={onLayoutChange}
@@ -672,8 +718,9 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
                 />
               )}
               memory={{
-                key: `${connectionId}:${tab.id}:${JSON.stringify([view.sort, view.page, filter.applied])}`,
+                key: placeKey,
                 ready: !rows.isPlaceholderData,
+                fromTop: !paged,
               }}
               copyTarget={{
                 schema: tab.schema,
@@ -686,7 +733,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
             />
           </div>
           {page.rows.length === 0 &&
-            (filterCount > 0 && view.page === 0 && !rows.isPlaceholderData ? (
+            (filterCount > 0 && pageNumber === 0 && !rows.isPlaceholderData ? (
               <NoMatches
                 connectionId={connectionId}
                 schema={tab.schema}
@@ -706,6 +753,18 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
             ))}
         </div>
         <GridFooter
+          {...(held && {
+            position: (
+              <RowPosition
+                onScreen={whole.onScreen}
+                total={total}
+                open={whole.going}
+                onOpenChange={whole.setGoing}
+                onGoTo={whole.goToRow}
+                onEnd={() => void whole.goToEnd()}
+              />
+            ),
+          })}
           page={view.page}
           pageSize={view.pageSize}
           rowCount={page.rows.length}

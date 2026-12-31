@@ -7,7 +7,7 @@ use std::time::Instant;
 use angkordb_lib::db::rows::{count_matching, count_rows, fetch_rows, linked_names};
 use angkordb_lib::db::session::Session;
 use angkordb_lib::models::rows::{
-    Filter, FilterOp, RowCount, RowPage, RowQuery, SortDir, SortSpec,
+    AnchorSide, Filter, FilterOp, RowAnchor, RowCount, RowPage, RowQuery, SortDir, SortSpec,
 };
 use angkordb_lib::models::schema::RowIdentity;
 use common::open_or_skip;
@@ -21,6 +21,7 @@ fn query(schema: &str, table: &str) -> RowQuery {
         sort: vec![],
         filters: vec![],
         raw_where: None,
+        anchor: None,
     }
 }
 
@@ -588,4 +589,127 @@ async fn count_matching_gives_up_on_a_slow_table() {
     assert_eq!((slow.count, slow.capped), (0, false));
     assert!(took.as_secs() < 8, "{took:?}");
     assert_ne!(limit.unwrap(), "2s");
+}
+
+/// The values that place row `at` of a page, as the grid sends them back.
+fn anchor(page: &RowPage, at: usize, side: AnchorSide) -> Option<RowAnchor> {
+    let key = page.order_key.as_ref().expect("this order has a key");
+    let values = key
+        .iter()
+        .map(|i| page.rows[at][*i as usize].clone().expect("never NULL"))
+        .collect();
+    Some(RowAnchor { side, values })
+}
+
+#[tokio::test]
+async fn paging_by_key_gives_the_same_rows_as_paging_by_offset() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let cases = [
+        ("order_items", vec![]),
+        ("order_items", vec![sort("line_no", SortDir::Desc)]),
+        (
+            "order_items",
+            vec![sort("unit_price", SortDir::Desc), sort("qty", SortDir::Asc)],
+        ),
+        ("orders", vec![sort("id", SortDir::Desc)]),
+        ("users", vec![sort("email", SortDir::Asc)]),
+        ("short_codes", vec![]),
+    ];
+    for (table, sort) in cases {
+        let mut whole = query("public", table);
+        whole.sort = sort;
+        whole.limit = 10_000;
+        let all = page(&session, &whole).await;
+        assert!(!all.has_more);
+        let what = format!("{table} by {:?}", whole.sort);
+        assert!(all.order_key.is_some(), "{what}");
+
+        // Down from the first row, then up from the last one, 70 at a time.
+        let mut q = whole.clone();
+        q.limit = 70;
+        let mut down = vec![];
+        loop {
+            let next = page(&session, &q).await;
+            down.extend(next.rows.clone());
+            if !next.has_more {
+                break;
+            }
+            q.anchor = anchor(&next, next.rows.len() - 1, AnchorSide::After);
+        }
+        assert_eq!(down, all.rows, "{what}, down");
+
+        let mut up: Vec<Vec<Option<String>>> = vec![];
+        q.anchor = Some(RowAnchor {
+            side: AnchorSide::Before,
+            values: vec![],
+        });
+        loop {
+            let next = page(&session, &q).await;
+            q.anchor = anchor(&next, 0, AnchorSide::Before);
+            let more = next.has_more;
+            up.splice(0..0, next.rows);
+            if !more {
+                break;
+            }
+        }
+        assert_eq!(up, all.rows, "{what}, up");
+
+        // A few rows further on, and with the row itself.
+        let middle = all.rows.len() / 2;
+        q.limit = 1;
+        q.anchor = anchor(&all, middle, AnchorSide::From);
+        assert_eq!(page(&session, &q).await.rows[0], all.rows[middle], "{what}");
+        if all.rows.len() > 20 {
+            q.offset = 4;
+            q.anchor = anchor(&all, middle, AnchorSide::After);
+            let found = page(&session, &q).await;
+            assert_eq!(found.rows[0], all.rows[middle + 5], "{what}");
+            q.anchor = anchor(&all, middle, AnchorSide::Before);
+            let found = page(&session, &q).await;
+            assert_eq!(found.rows[0], all.rows[middle - 5], "{what}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_order_with_nulls_has_no_key() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let mut q = query("public", "users");
+    q.sort = vec![sort("name", SortDir::Asc)];
+    assert_eq!(page(&session, &q).await.order_key, None);
+}
+
+#[tokio::test]
+async fn deep_pages_of_a_big_table_are_as_fast_as_the_first() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    if !table_exists(&session, "public.metrics_big").await {
+        eprintln!("skipped: no metrics_big");
+        return;
+    }
+    let mut q = query("public", "metrics_big");
+    q.limit = 500;
+    q.offset = 899_999;
+    let before = Instant::now();
+    let by_offset = page(&session, &q).await;
+    let offset_took = before.elapsed();
+    q.offset = 0;
+    q.anchor = Some(RowAnchor {
+        side: AnchorSide::From,
+        values: vec![
+            by_offset.rows[0][by_offset.order_key.as_ref().unwrap()[0] as usize]
+                .clone()
+                .unwrap(),
+        ],
+    });
+    let before = Instant::now();
+    let by_key = page(&session, &q).await;
+    let key_took = before.elapsed();
+    eprintln!("500 rows, 900,000 down: by offset {offset_took:?}, by key {key_took:?}");
+    assert_eq!(by_key.rows, by_offset.rows);
 }

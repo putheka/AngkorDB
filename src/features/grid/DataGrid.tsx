@@ -70,6 +70,7 @@ import { columnFacts, typeKind, usesMono } from "@/features/grid/columnHeader";
 import { arrayPreview, relativeTime, splitDateTime } from "@/features/grid/pretty";
 import { createFader } from "@/features/grid/fader";
 import { temporalKind } from "@/features/grid/temporal";
+import { CHUNK, MOST_ROWS, type Stretch } from "@/features/grid/rowWindow";
 import type { LinkedNames } from "@/features/grid/linked/useLinkedNames";
 import { drawColumnHeader } from "@/features/grid/headerDraw";
 import { HeaderTooltip } from "@/features/grid/HeaderTooltip";
@@ -156,6 +157,18 @@ const LOADING_CELL: GridCell = {
   allowOverlay: false,
 };
 
+/** So many rows can be selected and still all be loaded. */
+const MOST_AT_ONCE = MOST_ROWS - 2 * CHUNK;
+const number = new Intl.NumberFormat("en-US");
+
+/** A cell of a row that is not loaded yet: a grey bar where the text will be. */
+const SCROLLED_AHEAD: GridCell = {
+  kind: GridCellKind.Loading,
+  allowOverlay: false,
+  skeletonWidth: 60,
+  skeletonWidthVariability: 40,
+};
+
 type MenuTarget =
   { kind: "header"; column: number } | { kind: "cell"; column: number; row: number };
 
@@ -214,6 +227,14 @@ export interface DataGridProps {
   columns: ResultColumn[];
   /** Every cell as text, `null` for SQL NULL. One entry per column. */
   rows: (string | null)[][];
+  /**
+   * For a table of which only a part is loaded: how many rows it has, and the number (from 0) of
+   * the first one in `rows`. Page rows are then counted from the start of the table.
+   */
+  rowCount?: number;
+  firstLoaded?: number;
+  /** Which rows are on screen, and which are selected: those are needed. */
+  onNeedRows?: (onScreen: Stretch, selected: Stretch | null) => void;
   /** Number of the first row, for the row numbers: page 2 of 500 starts at 501. */
   firstRowNumber: number;
   layout: ColumnLayout;
@@ -235,8 +256,8 @@ export interface DataGridProps {
   /** The column to select in that row, scrolled to; the first one if there is none. */
   focusColumn?: string | null;
   onFocused?: () => void;
-  /** A cell to select and scroll to; a new object asks again. `keepFocus`: the keys stay where they are. */
-  goTo?: { target: RowTarget; column: string; keepFocus?: boolean } | null;
+  /** A cell to select and scroll to (`column: null`: the one that is selected now); a new object asks again. `keepFocus`: the keys stay where they are. */
+  goTo?: { target: RowTarget; column: string | null; keepFocus?: boolean } | null;
   /** Cells of the page that just changed, as `row * columns.length + column`; a new object marks again. */
   changed?: { cells: ReadonlySet<number> } | null;
   /** What Find found: the text in lower case, and its cells as `row * columns.length + column`. */
@@ -255,7 +276,12 @@ export interface DataGridProps {
    * Where to come back to: the grid keeps its scroll and selection under `key`, which names the
    * tab and how it is sorted, paged and filtered. `ready`: the rows on screen are that page's.
    */
-  memory?: { key: string; ready: boolean };
+  memory?: {
+    key: string;
+    ready: boolean;
+    /** With another key and nothing kept, go to the top instead of staying at that height. */
+    fromTop?: boolean;
+  };
   /** The table the rows come from: lets "Copy as" write `INSERT` and `UPDATE` statements for it. */
   copyTarget?: CopyTarget;
 }
@@ -338,6 +364,9 @@ function LinkedCard({
 export function DataGrid({
   columns,
   rows,
+  rowCount = rows.length,
+  firstLoaded = 0,
+  onNeedRows,
   firstRowNumber,
   layout,
   onLayoutChange,
@@ -377,12 +406,19 @@ export function DataGrid({
     [nullDisplay, dateFormat, timeZone, rawValues],
   );
   const visible = useMemo(() => visibleColumns(columns, layout), [columns, layout]);
+  // What a column looks like is decided by the first rows that are seen of it: it must not change
+  // while others are scrolled to.
+  const partial = onNeedRows !== undefined;
+  const sampleKey = partial ? `${memory?.key}:${memory?.ready}:${rows.length > 0}` : null;
+  const [sample, setSample] = useState({ key: sampleKey, rows });
+  if (sampleKey !== null && sample.key !== sampleKey) setSample({ key: sampleKey, rows });
+  const sampled = sampleKey === null ? rows : sample.rows;
   const chipColumns = useMemo(
     () =>
       new Set(
-        rawValues ? [] : columns.filter((c, i) => isStatusColumn(c, i, rows)).map((c) => c.name),
+        rawValues ? [] : columns.filter((c, i) => isStatusColumn(c, i, sampled)).map((c) => c.name),
       ) as ReadonlySet<string>,
-    [columns, rows, rawValues],
+    [columns, sampled, rawValues],
   );
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -414,11 +450,14 @@ export function DataGrid({
   /** Grid rows above the page: the rows that are to be inserted. */
   const newCount = newRows.length;
 
+  /** The values of a page row, if it is loaded. */
+  const rowAt = (row: number) => rows[row - firstLoaded];
+  const isLoaded = (g: number) => g >= 0 && (g < newCount || rowAt(g - newCount) !== undefined);
   /** What a grid row is: row `g` counts the new rows first. */
   const targetAt = (g: number): RowTarget | null => {
     const created = newRows[g];
     if (created) return { kind: "new", id: created.id };
-    return g >= newCount ? { kind: "page", row: g - newCount } : null;
+    return isLoaded(g) ? { kind: "page", row: g - newCount } : null;
   };
   // The grid only tells us the selection (ours to keep) once it is given one to control.
   const [selection, setSelection] = useState<GridSelection>(NO_SELECTION);
@@ -427,6 +466,17 @@ export function DataGrid({
     if (selection.rows.length > 0) return selection.rows.toArray();
     const range = selection.current?.range;
     return range ? Array.from({ length: range.height }, (_, i) => range.y + i) : [];
+  };
+
+  /** Something is to be done with rows of which some are not loaded: say so, and do nothing. */
+  const refuseUnloaded = (picked: readonly number[]) => {
+    if (picked.every(isLoaded)) return false;
+    setNotice(
+      picked.length > MOST_AT_ONCE
+        ? `${number.format(picked.length)} rows are too many at once: copy or change up to ${number.format(MOST_AT_ONCE)}. Export writes all of them to a file.`
+        : "These rows are still being read. Try again in a moment.",
+    );
+    return true;
   };
 
   // Set while rendering, not in an effect, so the row is selected in the first frame it shows.
@@ -472,7 +522,11 @@ export function DataGrid({
   // that would come on top of it. Once it is at rest (and the bar with the error is there, which
   // makes it lower) it is asked to have the cell in view, clear of the message at the bottom.
   const [wentTo, setWentTo] = useState<typeof goTo>(null);
-  const goCol = goTo ? visible.findIndex((v) => v.column.name === goTo.column) : -1;
+  const goCol = !goTo
+    ? -1
+    : goTo.column === null
+      ? (selection.current?.cell[0] ?? 0)
+      : visible.findIndex((v) => v.column.name === goTo.column);
   const goTarget = goTo?.target;
   const goRow = !goTarget
     ? -1
@@ -587,7 +641,7 @@ export function DataGrid({
       const found = catalog.get(name);
       return { name, facts: columnFacts(typeName, found), comment: found?.comment ?? null };
     }
-    const value = rows[row - newCount]?.[shown.index];
+    const value = rowAt(row - newCount)?.[shown.index];
     if (!value || temporalKind(typeName) === null) return null;
     const ago = relativeTime(value, Date.now());
     return ago ? { name: ago, facts: [value], comment: null } : null;
@@ -695,7 +749,9 @@ export function DataGrid({
           cell = newRowCell(v.column, created.values[v.column.name], editable, display);
         } else {
           const at = row - newCount;
-          cell = cellFor(v.column, rows[at]?.[v.index] ?? null, {
+          const values = rows[at - firstLoaded];
+          if (!values && partial) return SCROLLED_AHEAD;
+          cell = cellFor(v.column, values?.[v.index] ?? null, {
             editable,
             edited: overrides?.get(`${at}:${v.index}`),
             display,
@@ -707,11 +763,11 @@ export function DataGrid({
       }
       return cell;
     },
-    [visible, rows, overrides, info, newRows, newCount, display, names],
+    [visible, rows, firstLoaded, partial, overrides, info, newRows, newCount, display, names],
   );
 
   // New rows are green, rows to delete red with a line through the text.
-  const total = rows.length + newCount;
+  const total = rowCount + newCount;
   const [hovered, setHovered] = useState<number | null>(null);
   const hoverFill = gridTheme.bgCellMedium;
   const getRowTheme = useCallback(
@@ -915,7 +971,7 @@ export function DataGrid({
     const row = g - newCount;
     const staged = overrides?.get(`${row}:${v.index}`);
     if (staged) return staged;
-    const value = rows[row]?.[v.index] ?? null;
+    const value = rowAt(row)?.[v.index] ?? null;
     return value === null ? { kind: "null" } : { kind: "value", text: value };
   };
 
@@ -938,7 +994,7 @@ export function DataGrid({
   /** The editor covers the window: the grid behind it may scroll or be resized. */
   const editorIsLarge = useRef(false);
   const startEdit = (col: number, g: number, typed?: string) => {
-    if (!editing || !editableInfo(col) || refuseDeleted(g)) return;
+    if (!editing || !editableInfo(col) || refuseUnloaded([g]) || refuseDeleted(g)) return;
     const bounds = grid.current?.getBounds(col, g);
     if (!bounds) return;
     setQuick(false);
@@ -956,6 +1012,7 @@ export function DataGrid({
   const targetsFor = (g: number): RowTarget[] => {
     const picked = selectedRows();
     const rowsToUse = picked.includes(g) ? picked : [g];
+    if (refuseUnloaded(rowsToUse)) return [];
     return rowsToUse.flatMap((row) => targetAt(row) ?? []);
   };
 
@@ -1055,6 +1112,7 @@ export function DataGrid({
     }
     // Delete marks the selected rows for deletion (again: takes the mark off); ⌘D duplicates them.
     if (!command && !e.altKey && !e.shiftKey && (e.key === "Delete" || e.key === "Backspace")) {
+      if (refuseUnloaded(selectedRows())) return;
       const targets = selectedRows().flatMap((g) => targetAt(g) ?? []);
       if (targets.length === 0) return;
       e.preventDefault();
@@ -1069,6 +1127,7 @@ export function DataGrid({
       return;
     }
     if (command && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "d") {
+      if (refuseUnloaded(selectedRows())) return;
       const targets = selectedRows().flatMap((g) => targetAt(g) ?? []);
       if (targets.length === 0) return;
       e.preventDefault();
@@ -1134,7 +1193,7 @@ export function DataGrid({
   /** The row's key, from the values the server sent (an edited key still names the old row). */
   const keyOfRow = (g: number): RowKey[] | null => {
     const names = copyTarget?.keyColumns;
-    const original = rows[g - newCount];
+    const original = rowAt(g - newCount);
     if (!names || !original) return null;
     const key: RowKey[] = [];
     for (const name of names) {
@@ -1181,6 +1240,7 @@ export function DataGrid({
   };
 
   const copyShape = (format: CopyFormat, shape: CopyShape) => {
+    if (refuseUnloaded(shape.rows)) return;
     const { text, skipped } = textFor(format, shape);
     if (text === "") {
       setNotice(
@@ -1292,9 +1352,23 @@ export function DataGrid({
   // ⌘C and ⌘V arrive as copy and paste events (the app menu sends them), while the grid has focus.
   // They are caught here, before the grid's own handlers, so what is copied is what is on screen,
   // with edits and new rows, and a pasted table becomes new rows.
-  const latest = useRef({ shapeOf, textFor, copiedNotice, pasteText, hasEditor: false });
+  const latest = useRef({
+    shapeOf,
+    textFor,
+    copiedNotice,
+    pasteText,
+    refuseUnloaded,
+    hasEditor: false,
+  });
   useEffect(() => {
-    latest.current = { shapeOf, textFor, copiedNotice, pasteText, hasEditor: editor !== null };
+    latest.current = {
+      shapeOf,
+      textFor,
+      copiedNotice,
+      pasteText,
+      refuseUnloaded,
+      hasEditor: editor !== null,
+    };
   });
   useEffect(() => {
     const inGrid = () => wrapper.current?.contains(document.activeElement) === true;
@@ -1304,6 +1378,7 @@ export function DataGrid({
       if (!shape) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (latest.current.refuseUnloaded(shape.rows)) return;
       const { text } = latest.current.textFor("tsv", shape);
       e.clipboardData?.setData("text/plain", text);
       latest.current.copiedNotice("tsv", shape, 0);
@@ -1326,10 +1401,12 @@ export function DataGrid({
   const restored = useRef<string>(null);
   const top = useRef(0);
   const memoryKey = memory?.key;
+  const fromTop = memory?.fromTop === true;
   const ready = memory?.ready === true && rows.length > 0;
   useEffect(() => {
     if (!memoryKey || !ready || restored.current === memoryKey) return;
-    const position = positionOf(memoryKey);
+    const kept = positionOf(memoryKey);
+    const position = kept ?? (fromTop ? { top: 0, cell: null } : undefined);
     // A grid that has only just appeared ignores a scroll, so ask again until it says it is
     // there. Marked as done only then: until that, what it shows must not replace what was kept.
     let frame = 0;
@@ -1356,7 +1433,7 @@ export function DataGrid({
     };
     frame = requestAnimationFrame(() => attempt(0));
     return () => cancelAnimationFrame(frame);
-  }, [memoryKey, ready, onActiveRowChange]);
+  }, [memoryKey, ready, fromTop, onActiveRowChange]);
   const cell = selection.current?.cell;
   const keep = useCallback(() => {
     // Not while the rows of another page are still on screen.
@@ -1364,6 +1441,45 @@ export function DataGrid({
     rememberPosition(memoryKey, { top: top.current, cell: cell ? [cell[0], cell[1]] : null });
   }, [memoryKey, cell]);
   useEffect(keep, [keep]);
+
+  // The rows on screen and the selected ones are asked for, as far as the page has them.
+  const onScreen = useRef<Stretch>({ from: 0, to: 0 });
+  const askForRows = () => {
+    if (!onNeedRows) return;
+    const pageRows = ({ from, to }: Stretch): Stretch => ({
+      from: Math.max(0, Math.min(from - newCount, rowCount)),
+      to: Math.max(0, Math.min(to - newCount, rowCount)),
+    });
+    const range = selection.current?.range;
+    const first = selection.rows.first();
+    const last = selection.rows.last();
+    const selected =
+      first !== undefined && last !== undefined
+        ? { from: first, to: last + 1 }
+        : range
+          ? { from: range.y, to: range.y + range.height }
+          : null;
+    onNeedRows(pageRows(onScreen.current), selected && pageRows(selected));
+  };
+  useEffect(() => {
+    if (onScreen.current.to > 0) askForRows();
+    // Scrolling asks by itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selection]);
+
+  // There were fewer rows than was thought: the selection goes to the last one.
+  const selectedRow = selection.current?.cell[1];
+  if (partial && selectedRow !== undefined && selectedRow >= total && total > 0) {
+    const [col] = selection.current?.cell ?? [0];
+    setSelection({
+      ...NO_SELECTION,
+      current: {
+        cell: [col, total - 1],
+        range: { x: col, y: total - 1, width: 1, height: 1 },
+        rangeStack: [],
+      },
+    });
+  }
 
   const onHeaderClicked = (col: number, event: HeaderClickedEventArgs) => {
     const name = visible[col]?.column.name;
@@ -1393,7 +1509,7 @@ export function DataGrid({
             const set = newRows[menu.row]?.values[c.name];
             return set?.kind === "value" ? set.text : null;
           })
-        : rows[menu.row - newCount]
+        : rowAt(menu.row - newCount)
       : undefined;
   const menuIsNew = menu?.kind === "cell" && menu.row < newCount;
   const menuPageRow = menu?.kind === "cell" ? menu.row - newCount : -1;
@@ -1459,7 +1575,7 @@ export function DataGrid({
             height="100%"
             columns={gridColumns}
             freezeColumns={frozen}
-            rows={rows.length + newCount}
+            rows={total}
             getCellContent={getCellContent}
             getRowThemeOverride={getRowTheme}
             {...(drawCell ? { drawCell } : {})}
@@ -1495,6 +1611,11 @@ export function DataGrid({
             onVisibleRegionChanged={(range) => {
               if (top.current !== range.y) fader.stop();
               top.current = range.y;
+              // The grid counts a row or two that are only just out of sight.
+              const height = (wrapper.current?.clientHeight ?? 0) - headerHeight;
+              const seen = Math.min(range.height, Math.ceil(height / rowHeight));
+              onScreen.current = { from: range.y, to: range.y + seen };
+              askForRows();
               keep();
               hideTip();
               closeCard();
@@ -1554,7 +1675,7 @@ export function DataGrid({
                       ? `new row ${pasting.at.row + 1}`
                       : `row ${firstRowNumber + pasting.at.row - newCount}`
                   }`,
-                  room: newCount + rows.length - pasting.at.row,
+                  room: newCount + firstLoaded + rows.length - pasting.at.row,
                 }
               }
               onPaste={(mode, pasted) => stagePaste(mode, pasted, pasting.at?.row ?? 0)}

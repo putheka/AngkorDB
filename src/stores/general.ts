@@ -23,6 +23,7 @@ export const useGeneral = create<GeneralState>()(
       version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (s): GeneralPrefs => ({
+        tablePaging: s.tablePaging,
         pageSize: s.pageSize,
         confirmOnQuit: s.confirmOnQuit,
         checkForUpdates: s.checkForUpdates,

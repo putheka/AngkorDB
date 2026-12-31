@@ -32,6 +32,8 @@ import { cn } from "@/lib/utils";
 const number = new Intl.NumberFormat("en-US");
 
 export interface GridFooterProps {
+  /** Where one is in a table that is scrolled as a whole: then there are no pages. */
+  position?: ReactNode;
   page: number;
   pageSize: number;
   /** Rows on this page. */
@@ -79,28 +81,32 @@ export function GridFooter(props: GridFooterProps) {
           props.pending && "@max-[28rem]/footer:hidden",
         )}
       >
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Previous page"
-          disabled={page === 0}
-          onClick={() => props.onPage(page - 1)}
-        >
-          <ChevronLeftIcon />
-        </Button>
-        <span className="min-w-28 text-center tabular-nums @max-[28rem]/footer:min-w-0">
-          {range}
-          {rowCount > 0 && totalText !== "" && <> of {totalText}</>}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Next page"
-          disabled={!hasMore}
-          onClick={() => props.onPage(page + 1)}
-        >
-          <ChevronRightIcon />
-        </Button>
+        {props.position ?? (
+          <>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Previous page"
+              disabled={page === 0}
+              onClick={() => props.onPage(page - 1)}
+            >
+              <ChevronLeftIcon />
+            </Button>
+            <span className="min-w-28 text-center tabular-nums @max-[28rem]/footer:min-w-0">
+              {range}
+              {rowCount > 0 && totalText !== "" && <> of {totalText}</>}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Next page"
+              disabled={!hasMore}
+              onClick={() => props.onPage(page + 1)}
+            >
+              <ChevronRightIcon />
+            </Button>
+          </>
+        )}
         {props.queryMs !== null && (
           <span className="text-muted-foreground tabular-nums @max-[28rem]/footer:hidden">
             {formatDuration(props.queryMs)}
@@ -161,18 +167,20 @@ export function GridFooter(props: GridFooterProps) {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        <Select value={String(pageSize)} onValueChange={(v) => props.onPageSize(Number(v))}>
-          <SelectTrigger size="sm" className="h-6 gap-1 px-2 text-xs" aria-label="Rows per page">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PAGE_SIZES.map((size) => (
-              <SelectItem key={size} value={String(size)}>
-                {size} rows
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {!props.position && (
+          <Select value={String(pageSize)} onValueChange={(v) => props.onPageSize(Number(v))}>
+            <SelectTrigger size="sm" className="h-6 gap-1 px-2 text-xs" aria-label="Rows per page">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PAGE_SIZES.map((size) => (
+                <SelectItem key={size} value={String(size)}>
+                  {size} rows
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
 
         <ColumnsMenu columns={columns} layout={layout} onLayoutChange={props.onLayoutChange} />
       </div>

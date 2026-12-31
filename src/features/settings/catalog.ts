@@ -109,10 +109,17 @@ export const SETTINGS = [
     words: "text bigger smaller px table",
   },
   {
+    id: "general.tablePaging",
+    section: "grid",
+    label: "Rows of a table",
+    hint: "Scrolling reads the next rows as you get to them.",
+    words: "pages infinite scroll paging table",
+  },
+  {
     id: "general.pageSize",
     section: "grid",
     label: "Rows per page",
-    hint: "For a table that is opened. Each table can change it.",
+    hint: "When tables are shown page by page. Each table can change it.",
     words: "limit page size 100 500 1000 table",
   },
   {

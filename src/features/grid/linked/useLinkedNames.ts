@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import type { RowPage } from "@/bindings";
 import { groupOf, type ForeignKeyGroup } from "@/features/grid/foreignKeys";
 import { keysOf, nameColumnOf } from "@/features/grid/linked/linkedRow";
+import { CHUNK } from "@/features/grid/rowWindow";
 import { dataKey } from "@/features/grid/useTableData";
 import { commands } from "@/lib/ipc";
 import { queryClient } from "@/lib/queryClient";
@@ -17,6 +18,8 @@ export function useLinkedNames(
   groups: readonly ForeignKeyGroup[],
   named: readonly string[],
   page: RowPage | undefined,
+  /** The number of its first row: rows are asked about in the same groups while one scrolls. */
+  start = 0,
 ): LinkedNames {
   const asks = useMemo(
     () =>
@@ -26,13 +29,23 @@ export function useLinkedNames(
         const target = group?.pairs[0]?.target;
         // A key of several columns has no single value to look up.
         if (!group || !page || at === -1 || !target || group.pairs.length > 1) return [];
-        return { column, group, target, keys: keysOf(page.rows, at) };
+        const parts = [];
+        for (let i = 0; i < page.rows.length;) {
+          const next = i + CHUNK - ((start + i) % CHUNK);
+          parts.push({ column, group, target, keys: keysOf(page.rows.slice(i, next), at) });
+          i = next;
+        }
+        return parts;
       }),
-    [groups, named, page],
+    [groups, named, page, start],
   );
   const combine = useCallback(
     (results: UseQueryResult<ReadonlyMap<string, string>>[]): LinkedNames =>
-      new Map(asks.map(({ column }, i) => [column, results[i]?.data ?? new Map<string, string>()])),
+      asks.reduce((all, { column }, i) => {
+        const names = all.get(column) ?? new Map<string, string>();
+        results[i]?.data?.forEach((name, key) => names.set(key, name));
+        return all.set(column, names);
+      }, new Map<string, Map<string, string>>()),
     [asks],
   );
   return useQueries({

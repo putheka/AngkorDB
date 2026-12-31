@@ -43,6 +43,7 @@ export function FkPicker({ connectionId, group, onPick, onClose }: FkPickerProps
             ? [{ column: first.target, op: "iLike", values: [`%${query}%`] }]
             : [],
         rawWhere: null,
+        anchor: null,
       }),
     placeholderData: keepPreviousData,
     enabled: first !== undefined,

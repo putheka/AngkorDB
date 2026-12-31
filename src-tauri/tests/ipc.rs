@@ -956,8 +956,22 @@ fn fetch_and_count_rows_through_ipc() {
             "identity": { "kind": "primaryKey", "columns": ["code"] },
             "ctids": [],
             "hasMore": true,
+            "orderKey": [0],
         })
     );
+    // The next rows, from the last one that is known.
+    let next = ipc
+        .call(
+            "fetch_rows",
+            json!({ "connectionId": id, "query": {
+                "schema": "public", "table": "short_codes", "limit": 2, "offset": 0,
+                "sort": [{ "column": "code", "dir": "desc" }],
+                "filters": [{ "column": "label", "op": "iLike", "values": ["%a%"] }],
+                "rawWhere": null,
+                "anchor": { "side": "after", "values": ["USA"] } } }),
+        )
+        .unwrap();
+    assert_eq!(next["rows"][0], json!(["TH", "Thailand"]));
 
     let diagram = ipc
         .call(

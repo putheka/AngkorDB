@@ -51,6 +51,7 @@ export function NoMatches({
         sort: [],
         filters: applied.filters,
         rawWhere: applied.rawWhere,
+        anchor: null,
       };
       return {
         queryKey: [...dataKey(connectionId), "loosen", query],

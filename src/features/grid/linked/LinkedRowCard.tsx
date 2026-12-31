@@ -46,6 +46,7 @@ export function LinkedRowCard({
         sort: [],
         filters: targets.map((column, i) => ({ column, op: "eq", values: [values[i] ?? ""] })),
         rawWhere: null,
+        anchor: null,
       });
       const row = page.rows[0];
       return row ? linkedRow(page.columns, row, targets) : null;

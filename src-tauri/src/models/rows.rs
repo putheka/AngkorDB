@@ -61,6 +61,29 @@ pub struct RowQuery {
     /// A `WHERE` fragment typed by the user, combined with the filters by `AND`. It is SQL, not
     /// a value: it runs inside a read-only transaction so it can't change anything.
     pub raw_where: Option<String>,
+    /// Start at a row that is known instead of at the first one: then `offset` counts from there.
+    /// Only for a table that gave an `order_key`.
+    pub anchor: Option<RowAnchor>,
+}
+
+/// A row that is known, by its values in the columns of `RowPage::order_key`.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RowAnchor {
+    pub side: AnchorSide,
+    /// Empty with `before`: the end of the table.
+    pub values: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AnchorSide {
+    /// The rows after it.
+    After,
+    /// It and the rows after it.
+    From,
+    /// The rows before it: `has_more` then says whether there are more in front of those.
+    Before,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -82,8 +105,11 @@ pub struct RowPage {
     pub identity: RowIdentity,
     /// When `identity` is `ctid`: each row's `ctid`, in the same order as `rows`. Empty otherwise.
     pub ctids: Vec<String>,
-    /// There are more rows after this page.
+    /// There are more rows after this page (before it, when it was read backwards).
     pub has_more: bool,
+    /// The columns (as indexes) whose values say where a row stands in this order, so that a
+    /// page can start at a row. `None`: only an offset can.
+    pub order_key: Option<Vec<u32>>,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]

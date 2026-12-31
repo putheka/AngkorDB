@@ -31,6 +31,7 @@ import {
   DEFAULT_GENERAL,
   NULL_DISPLAYS,
   PAGE_SIZES,
+  TABLE_PAGING,
   SAFE_MODE_CHOICES,
   TIME_ZONES,
   type GeneralPrefs,
@@ -355,6 +356,7 @@ const CONTROLS: Record<SettingId, ComponentType> = {
   "general.checkForUpdates": toggle(GENERAL, "checkForUpdates"),
   "general.findLocalServers": toggle(GENERAL, "findLocalServers"),
   "general.shortcutHints": toggle(GENERAL, "shortcutHints"),
+  "general.tablePaging": choice(GENERAL, "tablePaging", optionsOf(TABLE_PAGING)),
   "general.pageSize": choice(
     GENERAL,
     "pageSize",

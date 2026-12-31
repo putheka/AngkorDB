@@ -67,6 +67,7 @@ export function useLinkedRows(
           sort: [{ column: target, dir: "asc" }],
           filters,
           rawWhere: null,
+          anchor: null,
         });
       const like = (inColumn: string, pattern: string) =>
         find([{ column: inColumn, op: "iLike", values: [pattern] }]);

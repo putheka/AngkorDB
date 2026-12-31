@@ -500,6 +500,14 @@ export type AnalyzeTable = {
 	name: string,
 };
 
+export type AnchorSide = 
+/**  The rows after it. */
+"after" | 
+/**  It and the rows after it. */
+"from" | 
+/**  The rows before it: `has_more` then says whether there are more in front of those. */
+"before";
+
 /**  What the UI receives when a command fails (ANG-8 D9). Absent details are `null`. */
 export type AppError = {
 	code: string,
@@ -2003,6 +2011,13 @@ export type RolePasswordChange = { kind: "keep" } | { kind: "set"; value: string
 /**  `PASSWORD NULL` */
 { kind: "clear" };
 
+/**  A row that is known, by its values in the columns of `RowPage::order_key`. */
+export type RowAnchor = {
+	side: AnchorSide,
+	/**  Empty with `before`: the end of the table. */
+	values: string[],
+};
+
 export type RowCount = {
 	count: number | null,
 	/**  `false`: the planner's estimate (`pg_class.reltuples`). Prefix it with `~`. */
@@ -2050,8 +2065,13 @@ export type RowPage = {
 	identity: RowIdentity,
 	/**  When `identity` is `ctid`: each row's `ctid`, in the same order as `rows`. Empty otherwise. */
 	ctids: string[],
-	/**  There are more rows after this page. */
+	/**  There are more rows after this page (before it, when it was read backwards). */
 	hasMore: boolean,
+	/**
+	 *  The columns (as indexes) whose values say where a row stands in this order, so that a
+	 *  page can start at a row. `None`: only an offset can.
+	 */
+	orderKey: number[] | null,
 };
 
 /**  What to read from one table. */
@@ -2069,6 +2089,11 @@ export type RowQuery = {
 	 *  a value: it runs inside a read-only transaction so it can't change anything.
 	 */
 	rawWhere: string | null,
+	/**
+	 *  Start at a row that is known instead of at the first one: then `offset` counts from there.
+	 *  Only for a table that gave an `order_key`.
+	 */
+	anchor: RowAnchor | null,
 };
 
 /**  How a row is found again (ANG-8 D2). Must match what the server reports for the table. */

@@ -31,7 +31,16 @@ export function FindableGrid({
   /** Look for a text in the whole schema instead. Left out: not offered. */
   onSearchEverywhere?: (text: string) => void;
 }) {
-  const { columns, rows, layout, editing, goTo = null, onFilterBy, onLayoutChange } = props;
+  const {
+    columns,
+    rows,
+    firstLoaded = 0,
+    layout,
+    editing,
+    goTo = null,
+    onFilterBy,
+    onLayoutChange,
+  } = props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<{ needle: string; found: Found } | null>(null);
@@ -67,11 +76,12 @@ export function FindableGrid({
           : { name, shownAs: (text) => formatTemporal(text, typeName, { dateFormat, timeZone }) };
       }),
       rows,
+      start: firstLoaded,
       newRows,
       overrides,
       shown: shownKey === "" ? [] : shownKey.split(",").map(Number),
     }),
-    [columns, rows, newRows, overrides, shownKey, dateFormat, timeZone, names],
+    [columns, rows, firstLoaded, newRows, overrides, shownKey, dateFormat, timeZone, names],
   );
 
   const go = (found: Found, index: number) => {

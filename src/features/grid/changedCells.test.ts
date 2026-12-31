@@ -11,6 +11,7 @@ const page = (rows: (string | null)[][], more: Partial<RowPage> = {}): RowPage =
   identity: { kind: "primaryKey", columns: ["id"] },
   ctids: [],
   hasMore: false,
+  orderKey: null,
   ...more,
 });
 const cells = (before: RowPage, after: RowPage) => [...changedCells(before, after)];

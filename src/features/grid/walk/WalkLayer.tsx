@@ -64,6 +64,7 @@ export function WalkLayer({ state, onBack, ...rest }: WalkLayerProps) {
           values: [value],
         })),
         rawWhere: null,
+        anchor: null,
       }),
     retry: false,
   });

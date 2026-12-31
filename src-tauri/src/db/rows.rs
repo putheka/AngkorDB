@@ -21,7 +21,8 @@ use tokio_postgres::{Client, Row};
 use crate::db::introspect;
 use crate::error::{AppError, AppResult};
 use crate::models::rows::{
-    Filter, FilterOp, LimitedCount, ResultColumn, RowCount, RowPage, RowQuery, SortDir, SortSpec,
+    AnchorSide, Filter, FilterOp, LimitedCount, ResultColumn, RowAnchor, RowCount, RowPage,
+    RowQuery, SortDir, SortSpec,
 };
 use crate::models::schema::{ColumnInfo, ObjectKind, RowIdentity, TableDescription};
 
@@ -163,30 +164,145 @@ const ALIAS: &str = "\"_t\"";
 
 /// User sort first, then the identity columns so that paging stays stable. Tables identified by
 /// `ctid` get no tiebreaker: sorting 1M rows by `ctid` costs more than it is worth.
-fn order_by(desc: &TableDescription, sort: &[SortSpec]) -> AppResult<String> {
-    let mut parts = Vec::new();
+fn ordering<'a>(
+    desc: &'a TableDescription,
+    sort: &[SortSpec],
+) -> AppResult<Vec<(&'a ColumnInfo, Option<SortDir>)>> {
+    let mut order = Vec::new();
     for spec in sort {
-        let column = find_column(desc, &spec.column)?;
-        let dir = match spec.dir {
-            SortDir::Asc => "ASC",
-            SortDir::Desc => "DESC",
-        };
-        parts.push(format!("{ALIAS}.{} {dir}", quote_ident(&column.name)));
+        order.push((find_column(desc, &spec.column)?, Some(spec.dir)));
     }
     if let RowIdentity::PrimaryKey { columns } | RowIdentity::UniqueIndex { columns } =
         &desc.identity
     {
         for name in columns {
             if !sort.iter().any(|s| &s.column == name) {
-                parts.push(format!("{ALIAS}.{}", quote_ident(name)));
+                order.push((find_column(desc, name)?, None));
             }
         }
     }
-    Ok(if parts.is_empty() {
+    Ok(order)
+}
+
+fn order_by(order: &[(&ColumnInfo, Option<SortDir>)], backwards: bool) -> String {
+    let parts: Vec<String> = order
+        .iter()
+        .map(|(column, dir)| {
+            let word = match (dir, backwards) {
+                (None, false) => "",
+                (Some(SortDir::Asc), false) | (Some(SortDir::Desc), true) => " ASC",
+                _ => " DESC",
+            };
+            format!("{ALIAS}.{}{word}", quote_ident(&column.name))
+        })
+        .collect();
+    if parts.is_empty() {
         String::new()
     } else {
         format!(" ORDER BY {}", parts.join(", "))
-    })
+    }
+}
+
+/// The columns whose values place a row in the order: all it is sorted by, when they tell every
+/// row apart and none can be NULL (a comparison with NULL finds nothing).
+fn order_key(desc: &TableDescription, sort: &[SortSpec]) -> AppResult<Option<Vec<u32>>> {
+    if !matches!(
+        desc.identity,
+        RowIdentity::PrimaryKey { .. } | RowIdentity::UniqueIndex { .. }
+    ) {
+        return Ok(None);
+    }
+    let order = ordering(desc, sort)?;
+    if order.iter().any(|(column, _)| column.nullable) {
+        return Ok(None);
+    }
+    Ok(order
+        .iter()
+        .map(|(column, _)| {
+            let at = desc.columns.iter().position(|c| c.name == column.name)?;
+            u32::try_from(at).ok()
+        })
+        .collect())
+}
+
+/// The condition for the rows on one side of a known row.
+fn beside(
+    order: &[(&ColumnInfo, Option<SortDir>)],
+    anchor: &RowAnchor,
+    params: &mut Vec<String>,
+) -> AppResult<Option<String>> {
+    let backwards = anchor.side == AnchorSide::Before;
+    if anchor.values.is_empty() && backwards {
+        return Ok(None);
+    }
+    if anchor.values.len() != order.len() {
+        return Err(AppError::Validation(format!(
+            "a row is placed by {} value(s), got {}",
+            order.len(),
+            anchor.values.len()
+        )));
+    }
+    let or_equal = if anchor.side == AnchorSide::From {
+        "="
+    } else {
+        ""
+    };
+    // Which way each column goes: up, unless it is sorted down or everything is read backwards.
+    let operators: Vec<&str> = order
+        .iter()
+        .map(|(_, dir)| {
+            if (*dir == Some(SortDir::Desc)) == backwards {
+                ">"
+            } else {
+                "<"
+            }
+        })
+        .collect();
+    let names: Vec<String> = order
+        .iter()
+        .map(|(column, _)| format!("{ALIAS}.{}", quote_ident(&column.name)))
+        .collect();
+    let values: Vec<String> = order
+        .iter()
+        .zip(&anchor.values)
+        .map(|((column, _), value)| bind(params, value, column))
+        .collect();
+
+    // All the same way: one comparison of whole rows, which an index answers directly.
+    if operators.iter().all(|operator| *operator == operators[0]) {
+        return Ok(Some(format!(
+            "({}) {}{or_equal} ({})",
+            names.join(", "),
+            operators[0],
+            values.join(", ")
+        )));
+    }
+    // Else column by column. The first bound says nothing new, but it is what an index can use.
+    let last = order.len() - 1;
+    let ways: Vec<String> = (0..order.len())
+        .map(|i| {
+            let mut parts: Vec<String> = (0..i)
+                .map(|j| format!("{} = {}", names[j], values[j]))
+                .collect();
+            let equal = if i == last { or_equal } else { "" };
+            parts.push(format!(
+                "{} {}{equal} {}",
+                names[i], operators[i], values[i]
+            ));
+            format!("({})", parts.join(" AND "))
+        })
+        .collect();
+    Ok(Some(format!(
+        "({} {}= {} AND ({}))",
+        names[0],
+        operators[0],
+        values[0],
+        ways.join(" OR ")
+    )))
+}
+
+fn is_backwards(query: &RowQuery) -> bool {
+    matches!(&query.anchor, Some(anchor) if anchor.side == AnchorSide::Before)
 }
 
 /// The `SELECT` for one page. Asks for one row more than `limit` to learn whether there is
@@ -201,19 +317,36 @@ pub fn build_select(desc: &TableDescription, query: &RowQuery) -> AppResult<Buil
     if desc.identity == RowIdentity::Ctid {
         select.push("ctid::text".to_owned());
     }
-    let (where_sql, has_raw_sql) = where_clause(
+    let (mut where_sql, has_raw_sql) = where_clause(
         desc,
         &query.filters,
         query.raw_where.as_deref(),
         &mut params,
     )?;
+    let order = ordering(desc, &query.sort)?;
+    if let Some(anchor) = &query.anchor {
+        if order_key(desc, &query.sort)?.is_none() {
+            return Err(AppError::Validation(format!(
+                "the rows of {} can't be placed in this order",
+                desc.name
+            )));
+        }
+        if let Some(condition) = beside(&order, anchor, &mut params)? {
+            where_sql.push_str(if where_sql.is_empty() {
+                " WHERE "
+            } else {
+                " AND "
+            });
+            where_sql.push_str(&condition);
+        }
+    }
     let limit = query.limit.clamp(1, MAX_LIMIT);
     Ok(BuiltSql {
         sql: format!(
             "SELECT {} FROM {} AS {ALIAS}{where_sql}{} LIMIT {} OFFSET {}",
             select.join(", "),
             relation(desc),
-            order_by(desc, &query.sort)?,
+            order_by(&order, is_backwards(query)),
             limit + 1,
             query.offset
         ),
@@ -299,6 +432,9 @@ pub async fn fetch_rows(client: &Client, query: &RowQuery) -> AppResult<RowPage>
     let limit = query.limit.clamp(1, MAX_LIMIT) as usize;
     let has_more = rows.len() > limit;
     rows.truncate(limit);
+    if is_backwards(query) {
+        rows.reverse();
+    }
 
     let width = desc.columns.len();
     let uses_ctid = desc.identity == RowIdentity::Ctid;
@@ -316,6 +452,7 @@ pub async fn fetch_rows(client: &Client, query: &RowQuery) -> AppResult<RowPage>
     }
 
     Ok(RowPage {
+        order_key: order_key(&desc, &query.sort)?,
         columns: desc
             .columns
             .iter()
@@ -494,7 +631,7 @@ mod tests {
             type_name: base_type.into(),
             base_type: base_type.into(),
             type_oid: 0,
-            nullable: true,
+            nullable: name != "id",
             default_value: None,
             identity: None,
             generated: false,
@@ -535,7 +672,61 @@ mod tests {
             sort: vec![],
             filters: vec![],
             raw_where: None,
+            anchor: None,
         }
+    }
+
+    fn anchored(side: AnchorSide, values: &[&str]) -> Option<RowAnchor> {
+        Some(RowAnchor {
+            side,
+            values: values.iter().map(|v| (*v).to_owned()).collect(),
+        })
+    }
+
+    #[test]
+    fn a_page_can_start_at_a_row_in_either_direction() {
+        let mut q = query();
+        q.anchor = anchored(AnchorSide::After, &["7"]);
+        let built = build_select(&table(pk()), &q).unwrap();
+        assert!(
+            built.sql.contains(
+                " WHERE (\"_t\".\"id\") > ($1::text::bigint) ORDER BY \"_t\".\"id\" LIMIT"
+            ),
+            "{}",
+            built.sql
+        );
+        assert_eq!(built.params, ["7"]);
+
+        // Backwards the order is turned around, and a filter stays in front.
+        q.filters = vec![filter("id", FilterOp::Gt, &["2"])];
+        q.anchor = anchored(AnchorSide::Before, &["7"]);
+        let sql = build_select(&table(pk()), &q).unwrap().sql;
+        assert!(
+            sql.contains(
+                " WHERE \"id\" > $1::text::bigint AND (\"_t\".\"id\") < ($2::text::bigint) \
+                 ORDER BY \"_t\".\"id\" DESC LIMIT"
+            ),
+            "{sql}"
+        );
+
+        // From the end there is nothing to compare with.
+        q.filters = vec![];
+        q.anchor = anchored(AnchorSide::Before, &[]);
+        let sql = build_select(&table(pk()), &q).unwrap().sql;
+        assert!(!sql.contains("WHERE"), "{sql}");
+        assert!(sql.contains(" ORDER BY \"_t\".\"id\" DESC LIMIT"), "{sql}");
+    }
+
+    #[test]
+    fn a_row_is_only_a_start_when_its_place_is_certain() {
+        let mut q = query();
+        q.anchor = anchored(AnchorSide::After, &["7"]);
+        // Without a key, or with too many values, there is no such place.
+        assert!(build_select(&table(RowIdentity::Ctid), &q).is_err());
+        q.anchor = anchored(AnchorSide::After, &["7", "8"]);
+        assert!(build_select(&table(pk()), &q).is_err());
+        assert_eq!(order_key(&table(RowIdentity::Ctid), &[]).unwrap(), None);
+        assert_eq!(order_key(&table(pk()), &[]).unwrap(), Some(vec![0]));
     }
 
     fn filter(column: &str, op: FilterOp, values: &[&str]) -> Filter {

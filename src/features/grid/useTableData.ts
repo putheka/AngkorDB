@@ -17,7 +17,12 @@ export function refreshData(connectionId: string) {
 }
 
 /** One page of the table, as the tab's sort and paging say. Keeps the old page while the next loads. */
-export function useTableRows(connectionId: string, tab: TableTab, view: TableView) {
+export function useTableRows(
+  connectionId: string,
+  tab: TableTab,
+  view: TableView,
+  enabled: boolean,
+) {
   const query = useMemo<RowQuery>(
     () => ({
       schema: tab.schema,
@@ -27,6 +32,7 @@ export function useTableRows(connectionId: string, tab: TableTab, view: TableVie
       sort: view.sort,
       filters: view.filter.applied.filters,
       rawWhere: view.filter.applied.rawWhere,
+      anchor: null,
     }),
     [tab.schema, tab.name, view.pageSize, view.page, view.sort, view.filter.applied],
   );
@@ -39,6 +45,7 @@ export function useTableRows(connectionId: string, tab: TableTab, view: TableVie
       // Round trip as the UI sees it: query, transfer and IPC.
       return { page, ms: performance.now() - started };
     },
+    enabled,
     placeholderData: keepPreviousData,
   });
 }
