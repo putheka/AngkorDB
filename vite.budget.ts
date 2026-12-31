@@ -38,3 +38,21 @@ export function startBudget(limit: number): Plugin {
     },
   };
 }
+
+/** Fails the build when something that is only for `npm run dev` got into the app (ANG-143). */
+export function noDevParts(): Plugin {
+  return {
+    name: "no-dev-parts",
+    apply: "build",
+    generateBundle(_, bundle) {
+      const inside = Object.values(bundle).flatMap((chunk) =>
+        chunk.type === "chunk" ? chunk.moduleIds.filter((id) => id.includes("/src/dev/")) : [],
+      );
+      if (inside.length > 0) {
+        this.error(
+          `These are only for dev mode, but the build has them:\n  ${inside.join("\n  ")}`,
+        );
+      }
+    },
+  };
+}

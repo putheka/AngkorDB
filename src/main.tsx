@@ -16,6 +16,22 @@ async function start() {
     installMockBackend();
   }
 
+  const root = document.getElementById("root");
+  if (!root) throw new Error("#root element missing in index.html");
+
+  if (import.meta.env.DEV && window.location.pathname === "/gallery") {
+    const { Gallery } = await import("@/dev/gallery/Gallery");
+    const { keepApart } = await import("@/dev/gallery/options");
+    await keepApart();
+    startAppearance();
+    createRoot(root).render(
+      <StrictMode>
+        <Gallery />
+      </StrictMode>,
+    );
+    return;
+  }
+
   startAppearance();
   startInputMode();
   // A change made in the settings window (or the app) reaches the other window at once.
@@ -23,9 +39,6 @@ async function start() {
   followConnectionsAcrossWindows();
   // The settings window is this same page, opened at `#settings`.
   const settings = window.location.hash === "#settings";
-
-  const root = document.getElementById("root");
-  if (!root) throw new Error("#root element missing in index.html");
 
   createRoot(root).render(<StrictMode>{settings ? <SettingsEntry /> : <App />}</StrictMode>);
 }
