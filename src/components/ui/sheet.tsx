@@ -52,8 +52,8 @@ function Sheet({
   children,
 }: {
   onClose: () => void;
-  /** For forms that are a table themselves. */
-  wide?: boolean;
+  /** For forms that are a table themselves; `"extra"` with something beside it. */
+  wide?: boolean | "extra";
   children: React.ReactNode;
 }) {
   const body = React.useRef<HTMLDivElement>(null);
@@ -105,7 +105,7 @@ function Sheet({
           data-slot="sheet-content"
           className={cn(
             "fixed top-11 right-2 bottom-8 z-50 flex w-[calc(100%-1rem)] flex-col overflow-hidden rounded-xl border bg-popover text-sm text-popover-foreground shadow-2xl outline-none",
-            wide ? "max-w-[45rem]" : "max-w-[30rem]",
+            wide === "extra" ? "max-w-[70rem]" : wide ? "max-w-[45rem]" : "max-w-[30rem]",
           )}
           onCloseAutoFocus={(e) => {
             if (!(opener instanceof HTMLElement)) return;

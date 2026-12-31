@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
+import { TypeField } from "@/features/structure/edit/TypeField";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -9,6 +10,8 @@ interface Props {
   placeholder?: string;
   label: string;
   mono?: boolean;
+  /** It holds a type: search the types while typing. */
+  typeSearch?: boolean;
   /** The cell differs from what is saved. */
   changed?: boolean;
   disabled?: boolean;
@@ -25,6 +28,7 @@ export function EditableCell({
   placeholder = "",
   label,
   mono,
+  typeSearch,
   changed,
   disabled,
   onCommit,
@@ -47,24 +51,33 @@ export function EditableCell({
   };
 
   if (draft !== null) {
-    return (
+    const shared = {
+      ref: input,
+      "aria-label": label,
+      value: draft,
+      placeholder,
+      onBlur: () => finish(true),
+      onKeyDown: (e: KeyboardEvent) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          finish(true);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(false);
+        }
+      },
+    };
+    return typeSearch ? (
+      <TypeField
+        {...shared}
+        onChange={setDraft}
+        className="h-auto min-w-24 rounded border-ring bg-background px-1.5 py-0.5 text-xs md:text-xs"
+      />
+    ) : (
       <input
-        ref={input}
-        aria-label={label}
-        value={draft}
-        placeholder={placeholder}
+        {...shared}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => finish(true)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            finish(true);
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            e.stopPropagation();
-            finish(false);
-          }
-        }}
         className={cn(
           "w-full min-w-24 rounded border border-ring bg-background px-1.5 py-0.5 outline-none",
           mono && "font-mono",

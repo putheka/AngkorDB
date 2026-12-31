@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { PG_TYPES, type ColumnForm } from "@/features/diagram/edit/editSupport";
+import type { ColumnForm } from "@/features/diagram/edit/editSupport";
 import { suggestUsing } from "@/features/structure/edit/structureEdits";
+import { TypeField } from "@/features/structure/edit/TypeField";
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -96,18 +97,12 @@ function ColumnFields({
         <Label htmlFor={`${id}-type`} className="text-xs">
           Type
         </Label>
-        <Input
+        <TypeField
           id={`${id}-type`}
-          list={`${id}-types`}
           value={form.typeName}
-          onChange={(e) => change({ typeName: e.target.value })}
-          className="h-7 font-mono text-xs"
+          onChange={(typeName) => change({ typeName })}
+          className="h-7 text-xs"
         />
-        <datalist id={`${id}-types`}>
-          {PG_TYPES.map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
       </div>
       {typeChanged && (
         <div className="flex flex-col gap-1">

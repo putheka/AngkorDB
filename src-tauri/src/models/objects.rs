@@ -22,6 +22,15 @@ pub enum ObjectOperation {
     Analyze(AnalyzeTable),
 }
 
+/// The column that a foreign key points at.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ColumnTarget {
+    pub schema: String,
+    pub table: String,
+    pub column: String,
+}
+
 #[derive(Debug, Clone, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct NewTableColumn {
@@ -34,6 +43,8 @@ pub struct NewTableColumn {
     pub identity: Option<ColumnIdentity>,
     pub primary_key: bool,
     pub comment: Option<String>,
+    /// A foreign key of this column alone.
+    pub references: Option<ColumnTarget>,
 }
 
 #[derive(Debug, Clone, Deserialize, specta::Type)]

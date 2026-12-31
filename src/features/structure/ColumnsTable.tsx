@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import type { StructureColumn, TableStructure } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { EditableCell } from "@/features/structure/edit/EditableCell";
+import { TypeField } from "@/features/structure/edit/TypeField";
 import type {
   ColumnEdit,
   NewColumn,
@@ -181,6 +182,7 @@ function ColumnRow({
             label={`Type of ${column.name}`}
             value={typeName}
             mono
+            typeSearch
             changed={edit?.typeName !== undefined}
             disabled={!canEdit || generated}
             onCommit={(text) => editing.onType(column, text)}
@@ -297,12 +299,12 @@ function NewColumnRow({ column, editing }: { column: NewColumn; editing: Columns
         />
       </td>
       <td className="px-2 py-1">
-        <input
+        <TypeField
           aria-label="Type of the new column"
           value={column.typeName}
           placeholder="text, integer, numeric(10,2), …"
-          onChange={(e) => editing.onUpdateNew(column.id, { typeName: e.target.value })}
-          className="w-full min-w-24 rounded border bg-background px-1.5 py-0.5 font-mono"
+          onChange={(typeName) => editing.onUpdateNew(column.id, { typeName })}
+          className="h-auto min-w-24 rounded bg-background px-1.5 py-0.5 text-xs md:text-xs"
         />
       </td>
       <td className="px-2 py-1">

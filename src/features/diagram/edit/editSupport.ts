@@ -6,30 +6,6 @@
 import type { DiagramChange, Marks, NewColumn } from "./diagramEdits.ts";
 import { cardId, type Card, type Point } from "../layout.ts";
 
-/** Type names offered while typing a column's type. */
-export const PG_TYPES: readonly string[] = [
-  "bigint",
-  "integer",
-  "smallint",
-  "text",
-  "varchar(255)",
-  "boolean",
-  "numeric(12,2)",
-  "real",
-  "double precision",
-  "date",
-  "time",
-  "timestamp",
-  "timestamptz",
-  "interval",
-  "uuid",
-  "json",
-  "jsonb",
-  "bytea",
-  "inet",
-  "text[]",
-];
-
 /** `new_table`, then `new_table_2`, `new_table_3`…: the first name not in `taken`. */
 export function uniqueName(base: string, taken: Iterable<string>): string {
   const used = new Set(taken);

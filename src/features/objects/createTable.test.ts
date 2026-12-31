@@ -8,6 +8,7 @@ import {
   formProblems,
   needsTypedConfirmation,
   presetColumn,
+  renamed,
   toOperation,
 } from "./createTable.ts";
 
@@ -41,6 +42,7 @@ test("the form becomes an operation: trimmed, a key is never null, identity has 
     identity: "always",
     primaryKey: true,
     comment: null,
+    references: null,
   });
   assert.equal(op.columns[1]?.name, "name");
   assert.equal(op.columns[1]?.typeName, "text");
@@ -61,7 +63,7 @@ test("problems are found before asking for the SQL", () => {
   const found = formProblems("t", [
     { ...blankColumn(1), name: "a" },
     { ...blankColumn(2), name: "a", typeName: "" },
-    { ...blankColumn(3), name: "" },
+    { ...blankColumn(3), name: "", ownType: true },
     { ...blankColumn(4), name: "b", typeName: "text", identity: "always" },
     { ...blankColumn(5), name: "c", typeName: "integer", identity: "always", defaultValue: "1" },
   ]);
@@ -77,6 +79,36 @@ test("problems are found before asking for the SQL", () => {
       type,
     );
   }
+});
+
+test("the type follows the name until one is chosen", () => {
+  const tables = [
+    { schema: "public", name: "users", columns: [{ name: "id", typeName: "integer" }] },
+  ];
+  const first = renamed(blankColumn(1), "created_at", tables, "public");
+  assert.equal(first.typeName, "timestamptz");
+  assert.equal(renamed(first, "created_by", tables, "public").typeName, "text");
+  const link = renamed(first, "user_id", tables, "public");
+  assert.equal(link.typeName, "integer");
+  // The link is only offered.
+  assert.equal(link.references, null);
+  const chosen = { ...first, typeName: "date", ownType: true };
+  assert.equal(renamed(chosen, "user_id", tables, "public").typeName, "date");
+});
+
+test("a column that was only added does not count", () => {
+  const columns = [presetColumn("id", 1), blankColumn(2)];
+  assert.deepEqual(formProblems("t", columns), []);
+  const op = toOperation("public", "t", "", columns);
+  assert.ok(op.kind === "createTable");
+  assert.equal(op.columns.length, 1);
+  assert.deepEqual(formProblems("t", [blankColumn(1)]), ["Add at least one column."]);
+});
+
+test("a name that is taken is a problem", () => {
+  const taken = new Set(["users"]);
+  assert.equal(formProblems(" users ", [presetColumn("id", 1)], taken).length, 1);
+  assert.deepEqual(formProblems("Users", [presetColumn("id", 1)], taken), []);
 });
 
 test("a red connection asks for the name before something is thrown away", () => {

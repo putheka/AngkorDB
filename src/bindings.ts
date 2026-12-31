@@ -675,6 +675,13 @@ export type ColumnMatch = {
 	rows: number,
 };
 
+/**  The column that a foreign key points at. */
+export type ColumnTarget = {
+	schema: string,
+	table: string,
+	column: string,
+};
+
 export type CommentChange = { kind: "set"; text: string } | 
 /**  `COMMENT … IS NULL` */
 { kind: "clear" };
@@ -1487,6 +1494,8 @@ export type NewTableColumn = {
 	identity: ColumnIdentity | null,
 	primaryKey: boolean,
 	comment: string | null,
+	/**  A foreign key of this column alone. */
+	references: ColumnTarget | null,
 };
 
 /**  A message from the server that is not an error (ANG-32). */

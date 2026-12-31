@@ -11,8 +11,8 @@ use angkordb_lib::db::session::Session;
 use angkordb_lib::db::structure::table_structure;
 use angkordb_lib::error::AppError;
 use angkordb_lib::models::objects::{
-    AnalyzeTable, CreateTable, DropObject, NewTableColumn, ObjectOperation, RenameObject,
-    TruncateTable,
+    AnalyzeTable, ColumnTarget, CreateTable, DropObject, NewTableColumn, ObjectOperation,
+    RenameObject, TruncateTable,
 };
 use angkordb_lib::models::query::StatementOutcome;
 use angkordb_lib::models::schema::{ColumnIdentity, ObjectKind};
@@ -48,6 +48,7 @@ fn column(name: &str, type_name: &str) -> NewTableColumn {
         identity: None,
         primary_key: false,
         comment: None,
+        references: None,
     }
 }
 
@@ -470,6 +471,74 @@ CREATE VIEW v AS SELECT 1 AS a;
     let other = other.unwrap();
     assert!(!other.can_analyze);
     assert!(!other.never_analyzed);
+
+    drop(client);
+    drop(session);
+    db.drop_it(&dev).await;
+}
+
+#[tokio::test]
+async fn a_new_table_can_point_at_another_and_at_itself() {
+    let Some((session, db, dev)) = scratch("create_fk", SETUP).await else {
+        return;
+    };
+    let to = |table: &str| {
+        Some(ColumnTarget {
+            schema: "public".into(),
+            table: table.into(),
+            column: "id".into(),
+        })
+    };
+    let create = |name: &str, columns| {
+        ObjectOperation::CreateTable(CreateTable {
+            schema: "public".into(),
+            name: name.into(),
+            comment: None,
+            columns,
+        })
+    };
+    let op = create(
+        "Odd notes",
+        vec![
+            NewTableColumn {
+                primary_key: true,
+                nullable: false,
+                ..column("id", "integer")
+            },
+            NewTableColumn {
+                references: to("users"),
+                ..column("user_id", "integer")
+            },
+            NewTableColumn {
+                references: to("Odd notes"),
+                ..column("Parent", "integer")
+            },
+        ],
+    );
+    run(&session, op).await.unwrap();
+    let client = session.meta().await.unwrap();
+    let made = table_structure(&client, "public", "Odd notes")
+        .await
+        .unwrap();
+    let mut targets: Vec<_> = made
+        .constraints
+        .iter()
+        .filter_map(|c| c.references.clone())
+        .collect();
+    targets.sort();
+    assert_eq!(targets.len(), 2, "{targets:?}");
+    assert!(targets.iter().any(|t| t.ends_with("users")), "{targets:?}");
+
+    // A table that isn't there: nothing is created.
+    let lost = create(
+        "lost",
+        vec![NewTableColumn {
+            references: to("nowhere"),
+            ..column("x", "integer")
+        }],
+    );
+    let err = run(&session, lost).await.unwrap_err();
+    assert_eq!(err.pg_code(), Some("42P01"));
 
     drop(client);
     drop(session);

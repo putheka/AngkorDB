@@ -142,6 +142,17 @@ fn create_table(c: &CreateTable, out: &mut Vec<PlannedStatement>) -> AppResult<(
     if !key.is_empty() {
         lines.push(format!("    PRIMARY KEY ({})", key.join(", ")));
     }
+    for column in &c.columns {
+        if let Some(to) = &column.references {
+            // A table that points at itself is named like any other: it exists by then.
+            lines.push(format!(
+                "    FOREIGN KEY ({}) REFERENCES {} ({})",
+                quote_ident(&column.name),
+                relation(&to.schema, &to.table)?,
+                required(&to.column, "column")?
+            ));
+        }
+    }
     out.push(statement(
         format!("create table {}", c.name),
         format!("CREATE TABLE {table} (\n{}\n);", lines.join(",\n")),
@@ -525,6 +536,7 @@ mod tests {
             identity: None,
             primary_key: false,
             comment: None,
+            references: None,
         }
     }
 

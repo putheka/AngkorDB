@@ -51,6 +51,12 @@ function statements(op: ObjectOperation): PlannedStatement[] {
       );
       const key = op.columns.filter((c) => c.primaryKey).map((c) => q(c.name));
       if (key.length > 0) lines.push(`    PRIMARY KEY (${key.join(", ")})`);
+      for (const { name, references: to } of op.columns) {
+        if (!to) continue;
+        lines.push(
+          `    FOREIGN KEY (${q(name)}) REFERENCES ${q(to.schema)}.${q(to.table)} (${q(to.column)})`,
+        );
+      }
       const table = `${q(op.schema)}.${q(op.name)}`;
       const out = one(
         `create table ${op.name}`,
