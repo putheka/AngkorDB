@@ -203,6 +203,13 @@ export const commands = {
 	linkedNames: (connectionId: string, schema: string, table: string, key: string, name: string, values: string[], options?: InvokeOptions) => __TAURI_INVOKE<([string, string | null])[]>("linked_names", { connectionId, schema, table, key, name, values }, options),
 	/**  How many rows match `filters`, up to `cap` (so a table without an index can't make it slow). */
 	countMatching: (connectionId: string, schema: string, table: string, filters: Filter[], cap: number, options?: InvokeOptions) => __TAURI_INVOKE<LimitedCount>("count_matching", { connectionId, schema, table, filters, cap }, options),
+	/**  What Postgres knows about a column since the last ANALYZE. The table is not read. */
+	columnStatistics: (connectionId: string, schema: string, table: string, column: string, options?: InvokeOptions) => __TAURI_INVOKE<ColumnStatistics>("column_statistics", { connectionId, schema, table, column }, options),
+	/**
+	 *  What is in a column, from every row the filter leaves. It runs on a connection of its own,
+	 *  named `tab_id`: `cancel_query` with that name stops it.
+	 */
+	summarizeColumn: (connectionId: string, tabId: string, schema: string, table: string, column: string, filters: Filter[], rawWhere: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ExactSummary>("summarize_column", { connectionId, tabId, schema, table, column, filters, rawWhere }, options),
 	/**
 	 *  The `ALTER TABLE` / `CREATE INDEX` / … statements the staged changes would run. Nothing is
 	 *  executed. A mistake in a change (an empty name, SQL that is not one piece) is an error that
@@ -675,6 +682,29 @@ export type ColumnMatch = {
 	rows: number,
 };
 
+/**  What Postgres knows about a column without reading the table. */
+export type ColumnStatistics = {
+	summary: ColumnSummary | null,
+	/**  Why there is none. */
+	missing: NoStatistics | null,
+	/**  The last ANALYZE, in milliseconds since 1970, if Postgres remembers it. */
+	analyzedAt: number | null,
+};
+
+export type ColumnSummary = {
+	/**  The rows it is about. `None` when an estimate has nothing to go by. */
+	rows: number | null,
+	/**  How many of them are NULL, from 0 to 1. */
+	nullShare: number | null,
+	/**  How many different values there are, NULL not counted. `None` when Postgres can't say. */
+	distinct: number | null,
+	smallest: string | null,
+	largest: string | null,
+	/**  The most common values, the first one the most. One that is there once is not common. */
+	common: CommonValue[],
+	histogram: Histogram | null,
+};
+
 /**  The column that a foreign key points at. */
 export type ColumnTarget = {
 	schema: string,
@@ -685,6 +715,14 @@ export type ColumnTarget = {
 export type CommentChange = { kind: "set"; text: string } | 
 /**  `COMMENT … IS NULL` */
 { kind: "clear" };
+
+export type CommonValue = {
+	text: string,
+	/**  It is longer than `text`, so it can't be filtered by. */
+	cut: boolean,
+	/**  Of all rows, from 0 to 1. */
+	share: number | null,
+};
 
 export type CompareSource = {
 	schema: string,
@@ -1143,6 +1181,9 @@ cascades: CascadeTable[] } |
 /**  It can't be known, and why: a sentence to show. */
 { kind: "unknown"; reason: string };
 
+/**  The end of an exact count. */
+export type ExactSummary = { kind: "done"; summary: ColumnSummary } | { kind: "timedOut" } | { kind: "stopped" };
+
 /**  What `EXPLAIN` gave back. */
 export type ExplainOutcome = 
 /**  The plan as the server wrote it: `EXPLAIN (FORMAT JSON …)`'s single value. */
@@ -1290,6 +1331,18 @@ export type GeneratorPlan = {
 	checks: PlanCheck[],
 	foreignKeys: PlanForeignKey[],
 };
+
+/**  Bars of the same width, for numbers and dates. */
+export type Histogram = {
+	kind: HistogramKind,
+	/**  Where the first bar starts and the last one ends. Dates: seconds since 1970. */
+	from: number | null,
+	to: number | null,
+	/**  The share of all rows in each bar, from 0 to 1. */
+	bars: (number | null)[],
+};
+
+export type HistogramKind = "number" | "date";
 
 /**  A statement that was run, newest first in listings. */
 export type HistoryEntry = {
@@ -1497,6 +1550,12 @@ export type NewTableColumn = {
 	/**  A foreign key of this column alone. */
 	references: ColumnTarget | null,
 };
+
+export type NoStatistics = "neverAnalyzed" | 
+/**  Postgres keeps none for a view. */
+"view" | 
+/**  The table was analyzed, but there is nothing about this column, or not for this role. */
+"unknown";
 
 /**  A message from the server that is not an error (ANG-32). */
 export type Notice = {

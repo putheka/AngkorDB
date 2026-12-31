@@ -3,6 +3,8 @@
  * columns (at most `MAX_ROWS` per table) and paged, sorted and filtered here the way the Rust
  * side does it in SQL. Values are text, like the real thing.
  */
+import type { ColumnStatistics, ExactSummary } from "@/bindings";
+import { mockExact, mockStatistics, mockSummary } from "@/dev/mockColumnSummary";
 import type {
   ColumnInfo,
   Filter,
@@ -222,6 +224,32 @@ export function createRowHandlers(requireOpen: (id: string) => void): Record<str
       const found = filtered(desc, args["filters"] as Filter[], null).length;
       const cap = Math.min(Math.max(Number(args["cap"]), 1), MAX_LIMIT);
       return { count: Math.min(found, cap), capped: found > cap, timedOut: false };
+    },
+
+    column_statistics: (args): ColumnStatistics => {
+      requireOpen(String(args["connectionId"]));
+      const table = String(args["table"]);
+      const desc = mockDescribeTable(String(args["schema"]), table);
+      const [index, info] = column(desc, String(args["column"]));
+      return mockStatistics(
+        table,
+        info,
+        tableRows(desc).map((row) => row[index] ?? null),
+      );
+    },
+
+    summarize_column: (args): Promise<ExactSummary> => {
+      requireOpen(String(args["connectionId"]));
+      const table = String(args["table"]);
+      const desc = mockDescribeTable(String(args["schema"]), table);
+      const [index, info] = column(desc, String(args["column"]));
+      const rows = filtered(desc, args["filters"] as Filter[], args["rawWhere"] as string | null);
+      return mockExact(String(args["tabId"]), table, () =>
+        mockSummary(
+          info,
+          rows.map((row) => row[index] ?? null),
+        ),
+      );
     },
 
     linked_names: (args): [string, string | null][] => {

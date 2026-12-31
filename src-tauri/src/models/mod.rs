@@ -4,6 +4,7 @@ pub mod activity;
 pub mod alter;
 pub mod backup;
 pub mod changes;
+pub mod column_summary;
 pub mod connection;
 pub mod connection_file;
 pub mod connection_test;

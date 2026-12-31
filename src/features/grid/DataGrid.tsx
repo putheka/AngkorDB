@@ -29,6 +29,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import {
   DELETED_ROW_THEME,
   NEW_ROW_THEME,
@@ -243,6 +244,8 @@ export interface DataGridProps {
   columnInfo?: ColumnInfo[];
   /** Columns the rows are filtered by: a funnel in the header. */
   filteredColumns?: ReadonlySet<string>;
+  /** "What is in this column?" in the header menu: a panel under the header. Left out: no item. */
+  summaryOf?: (column: ResultColumn, close: () => void) => ReactNode;
   /** "Filter by this column" in the header menu. Left out: no item. */
   onFilterColumn?: (column: string) => void;
   /**
@@ -350,6 +353,7 @@ export function DataGrid({
   columnInfo,
   filteredColumns,
   onFilterColumn,
+  summaryOf,
   memory,
   copyTarget,
 }: DataGridProps) {
@@ -1374,6 +1378,19 @@ export function DataGrid({
       : undefined;
   const menuIsNew = menu?.kind === "cell" && menu.row < newCount;
   const menuPageRow = menu?.kind === "cell" ? menu.row - newCount : -1;
+  /** The column whose summary is open, and where its header is. */
+  const [summary, setSummary] = useState<{ column: string; left: number; width: number } | null>(
+    null,
+  );
+  const summing = useRef<number | null>(null);
+  const openSummary = (col: number) => {
+    const column = visible[col]?.column.name;
+    const box = wrapper.current?.getBoundingClientRect();
+    const bounds = grid.current?.getBounds(col, -1);
+    if (!column || !box || !bounds) return;
+    setSummary({ column, left: Math.max(0, bounds.x - box.left), width: bounds.width });
+  };
+  const summed = summary && columns.find((c) => c.name === summary.column);
   const quickCell = quick && !editor && !menu ? selection.current?.cell : undefined;
   const quickColumn = quickCell && visible[quickCell[0]]?.column;
   const wrapper = useRef<HTMLDivElement>(null);
@@ -1517,6 +1534,32 @@ export function DataGrid({
             />
           )}
           {tip && <HeaderTooltip {...tip} />}
+          {summary && summed && summaryOf && (
+            <Popover open onOpenChange={(open) => !open && setSummary(null)}>
+              <PopoverAnchor asChild>
+                <div
+                  className="pointer-events-none absolute top-0"
+                  style={{ left: summary.left, width: summary.width, height: headerHeight }}
+                />
+              </PopoverAnchor>
+              <PopoverContent
+                align="start"
+                aria-label={`What is in ${summed.name}`}
+                className="max-h-(--radix-popover-content-available-height) w-80 overflow-y-auto p-3"
+                // On the panel, not on its first button: Return would filter right away.
+                onOpenAutoFocus={(e) => {
+                  e.preventDefault();
+                  if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus();
+                }}
+                onCloseAutoFocus={(e) => {
+                  e.preventDefault();
+                  grid.current?.focus();
+                }}
+              >
+                {summaryOf(summed, () => setSummary(null))}
+              </PopoverContent>
+            </Popover>
+          )}
           {quickCell && quickColumn && (
             <QuickLook
               grid={grid}
@@ -1576,6 +1619,14 @@ export function DataGrid({
 
       <ContextMenuContent
         onCloseAutoFocus={(e) => {
+          // So does the summary of a column.
+          const about = summing.current;
+          if (about !== null) {
+            summing.current = null;
+            e.preventDefault();
+            openSummary(about);
+            return;
+          }
           // The filter takes the cursor once the menu has let go of it, and keeps it.
           const column = filtering.current;
           if (!column) return;
@@ -1595,6 +1646,15 @@ export function DataGrid({
                 >
                   Filter by this column
                 </ContextMenuItem>
+                {summaryOf && (
+                  <ContextMenuItem
+                    onSelect={() => {
+                      summing.current = menu.column;
+                    }}
+                  >
+                    What is in this column?
+                  </ContextMenuItem>
+                )}
                 <ContextMenuSeparator />
               </>
             )}

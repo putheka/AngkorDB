@@ -1,5 +1,6 @@
 //! PostgreSQL layer (tokio-postgres + deadpool-postgres). Design: ANG-8.
 //!
+//! - `column_summary` — what is in a column: from the statistics, or by reading it
 //! - `config`  — saved connection settings → `tokio_postgres::Config`
 //! - `tls`     — rustls connector using macOS system root certificates
 //! - `url`     — parse `postgres://` URLs into connection form fields
@@ -28,6 +29,7 @@ pub mod backup;
 pub mod blame;
 pub mod changes;
 pub mod classify;
+pub mod column_summary;
 pub mod config;
 pub mod connection_text;
 pub mod data_compare;

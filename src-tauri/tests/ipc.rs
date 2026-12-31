@@ -742,6 +742,15 @@ fn schema_commands_need_an_open_connection() {
             json!({ "connectionId": "nope", "schema": "public", "table": "users" }),
         ),
         (
+            "column_statistics",
+            json!({ "connectionId": "nope", "schema": "public", "table": "users", "column": "id" }),
+        ),
+        (
+            "summarize_column",
+            json!({ "connectionId": "nope", "tabId": "summary:1", "schema": "public",
+                    "table": "users", "column": "id", "filters": [], "rawWhere": null }),
+        ),
+        (
             "explain_query",
             json!({ "connectionId": "nope", "tabId": "query:1", "sql": "SELECT 1", "analyze": false }),
         ),
@@ -2026,6 +2035,21 @@ fn table_structure_through_ipc() {
     };
     assert_eq!(needed("orders_pkey"), true);
     assert_eq!(needed("orders_open_idx"), false);
+    let column =
+        json!({ "connectionId": id, "schema": "public", "table": "orders", "column": "status" });
+    let known = ipc.call("column_statistics", column).unwrap();
+    assert!(known["missing"].is_string() || known["summary"]["common"][0]["share"].is_number());
+    let exact = ipc
+        .call(
+            "summarize_column",
+            json!({ "connectionId": id, "tabId": "summary:1", "schema": "public",
+                    "table": "orders", "column": "status", "rawWhere": null,
+                    "filters": [{ "column": "status", "op": "eq", "values": ["paid"] }] }),
+        )
+        .unwrap();
+    assert_eq!(exact["kind"], "done");
+    assert_eq!(exact["summary"]["distinct"], 1.0);
+    assert_eq!(exact["summary"]["common"][0]["text"], "paid");
     assert_eq!(s["schema"], "public");
     assert_eq!(s["kind"], "table");
     assert_eq!(s["info"]["owner"], "angkor");

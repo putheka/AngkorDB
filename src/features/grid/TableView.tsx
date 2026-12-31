@@ -9,6 +9,7 @@ import { readOnlyBecause } from "@/features/grid/editing/readOnly";
 import type { GridEditing, RowTarget } from "@/features/grid/DataGrid";
 import { LinkedRowCard } from "@/features/grid/linked/LinkedRowCard";
 import { useLinkedNames } from "@/features/grid/linked/useLinkedNames";
+import { ColumnSummaryPanel } from "@/features/grid/summary/ColumnSummaryPanel";
 import { FindableGrid } from "@/features/grid/find/FindableGrid";
 import { RowDetailPanel, type DetailRow } from "@/features/grid/detail/RowDetailPanel";
 import {
@@ -655,6 +656,20 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               {...(described.data ? { columnInfo: described.data.columns } : {})}
               filteredColumns={filteredColumns}
               onFilterColumn={filterColumn}
+              summaryOf={(column, close) => (
+                <ColumnSummaryPanel
+                  connectionId={connectionId}
+                  schema={tab.schema}
+                  table={tab.name}
+                  column={column.name}
+                  typeName={column.typeName}
+                  applied={filter.applied}
+                  onFilter={(value) => {
+                    close();
+                    applyFilter(withCondition(filter, column.name, "eq", [value]));
+                  }}
+                />
+              )}
               memory={{
                 key: `${connectionId}:${tab.id}:${JSON.stringify([view.sort, view.page, filter.applied])}`,
                 ready: !rows.isPlaceholderData,

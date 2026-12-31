@@ -4,6 +4,7 @@
  * `SELECT g FROM generate_series(1, 25000) g`, `SELECT pg_sleep(5)`, INSERT/UPDATE/DELETE and
  * DDL give plausible results; anything else is a syntax error at its first word.
  */
+import { mockStopSummary } from "@/dev/mockColumnSummary";
 import type {
   ExplainRun,
   QueryRun,
@@ -471,6 +472,7 @@ export function createQueryHandlers(requireOpen: (id: string) => void): Record<s
     },
 
     cancel_query: (args) => {
+      if (mockStopSummary(String(args["tabId"]))) return true;
       requireOpen(String(args["connectionId"]));
       const tabId = String(args["tabId"]);
       if (!knownTabs.has(tabId)) return false;

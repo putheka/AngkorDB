@@ -134,7 +134,7 @@ fn clean_raw_where(raw: Option<&str>) -> Option<String> {
 }
 
 /// `""` or `" WHERE a AND b"`.
-fn where_clause(
+pub fn where_clause(
     desc: &TableDescription,
     filters: &[Filter],
     raw_where: Option<&str>,

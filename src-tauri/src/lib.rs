@@ -105,6 +105,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::rows::count_rows,
             commands::rows::linked_names,
             commands::rows::count_matching,
+            commands::rows::column_statistics,
+            commands::rows::summarize_column,
             commands::alter::preview_structure_changes,
             commands::alter::apply_structure_changes,
             commands::objects::preview_object_operation,
