@@ -286,12 +286,13 @@ export const COMMANDS: readonly CommandDef[] = [
     scope: "table",
     keys: ["Shift+Cmd+KeyF"],
   },
+  // Not ⌘D: in the grid that copies the selected rows as new ones.
   {
     id: "table.bookmark",
     title: "Bookmark this filter, sort and columns",
     group: "Tables",
     scope: "table",
-    keys: ["Cmd+KeyD"],
+    keys: ["Shift+Cmd+KeyB"],
   },
   // ⌘F belongs to "Find", which asks the sidebar and the grid in turn.
   {
