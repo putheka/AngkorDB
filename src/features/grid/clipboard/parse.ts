@@ -97,93 +97,129 @@ export interface PasteColumn {
   typeName: string;
   /** Generated, or `GENERATED ALWAYS AS IDENTITY`: the server refuses a value. */
   writable: boolean;
-  /** It has a default, or an identity: an empty cell means "use it". */
+  /** It has a default, or an identity: an empty cell of a new row means "use it". */
   hasDefault: boolean;
+  nullable: boolean;
 }
 
-export type PasteResult =
-  | {
-      ok: true;
-      rows: Record<string, CellValue>[];
-      /** The pasted rows came with a header, and the columns were matched by name. */
-      usedHeader: boolean;
-      /** Columns whose pasted values were not used, because the server makes them. */
-      skipped: string[];
-      /** Fields beyond the last column, which were left out. */
-      ignoredFields: number;
-    }
-  | { ok: false; error: string };
+/** `new`: every line is a new row. `over`: the lines take the place of what is in the table. */
+export type PasteMode = "new" | "over";
 
 export const MAX_PASTE_ROWS = 10_000;
 
+/** The lines of clipboard text, or why there is nothing to do with them. */
+export function readLines(source: string): ParsedField[][] | string {
+  const lines = parseDelimited(source, detectDelimiter(source));
+  if (lines.length === 0) return "The clipboard has no rows to paste.";
+  if (lines.length > MAX_PASTE_ROWS) {
+    return `That is ${lines.length.toLocaleString("en-US")} rows; paste at most ${MAX_PASTE_ROWS.toLocaleString("en-US")} at a time.`;
+  }
+  return lines;
+}
+
+/** What two names have in common that mean the same column: `Created At` and `created_at`. */
+export const plain = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replaceAll(/[\s_-]+/g, "_");
+
+/** Which column each field goes to; `null`: it is left out. A column is never there twice. */
+export type Mapping = readonly (string | null)[];
+
+/** Each field to the column it is named after. */
+export function mapByName(
+  names: readonly ParsedField[],
+  columns: readonly PasteColumn[],
+): (string | null)[] {
+  const taken = new Set<string>();
+  return names.map(({ text }) => {
+    const free = columns.filter((c) => c.writable && !taken.has(c.name));
+    const found =
+      free.find((c) => c.name === text.trim()) ?? free.find((c) => plain(c.name) === plain(text));
+    if (!found) return null;
+    taken.add(found.name);
+    return found.name;
+  });
+}
+
+/** Field 1 to the column `start`, field 2 to the next one, as they are on screen. */
+export const mapByPosition = (
+  width: number,
+  shown: readonly PasteColumn[],
+  start = 0,
+): (string | null)[] =>
+  Array.from({ length: width }, (_, i) => {
+    const column = shown[start + i];
+    return column?.writable ? column.name : null;
+  });
+
 /**
- * New rows from clipboard text. `columns` are the table's columns in the order the pasted
- * fields are in (what is on screen): field 1 goes to column 1, and so on. If the first row is
- * the names of columns, it is a header: the rest is matched by name instead.
+ * Is this line the names of columns? When all of its fields are, or at least two and half of
+ * them: a spreadsheet may have columns the table doesn't.
  */
-export function rowsFromText(source: string, columns: readonly PasteColumn[]): PasteResult {
-  const parsed = parseDelimited(source, detectDelimiter(source));
-  if (parsed.length === 0) return { ok: false, error: "The clipboard has no rows to paste." };
+export function isHeader(line: readonly ParsedField[], columns: readonly PasteColumn[]): boolean {
+  const names = new Set(columns.map((c) => plain(c.name)));
+  const known = new Set(line.map((f) => plain(f.text)).filter((name) => names.has(name))).size;
+  return known > 0 && (known === line.length || (known >= 2 && known * 2 >= line.length));
+}
 
-  // A header: every field of the first row names a different column.
-  let targets: (PasteColumn | undefined)[] = columns.slice();
-  let body = parsed;
-  let usedHeader = false;
-  const first = parsed[0] ?? [];
-  const byName = first.map((f) =>
-    columns.find((c) => c.name.toLowerCase() === f.text.trim().toLowerCase()),
-  );
-  if (
-    first.length > 0 &&
-    byName.every((c) => c !== undefined) &&
-    new Set(byName.map((c) => c?.name)).size === byName.length
-  ) {
-    targets = byName;
-    body = parsed.slice(1);
-    usedHeader = true;
+/** Send `field` to `column`; the field that went there is left out. */
+export const remap = (mapping: Mapping, field: number, column: string | null): Mapping =>
+  mapping.map((now, i) => (i === field ? column : now === column ? null : now));
+
+export interface PasteProblem {
+  /** Which line, counted without the header. */
+  row: number;
+  field: number;
+  column: string;
+  message: string;
+}
+
+export interface PastePlan {
+  /** What each line sets, by column. Columns that aren't in it stay as they are. */
+  rows: Record<string, CellValue>[];
+  /** Values the column doesn't take. They are in `rows` all the same, to be put right there. */
+  problems: PasteProblem[];
+}
+
+function valueOf(field: ParsedField, column: PasteColumn, mode: PasteMode): CellValue {
+  if (field.text !== "") return { kind: "value", text: normalize(column.kind, field.text) };
+  // `""` is an empty text, but in a number or date column it is not a value.
+  if (field.quoted && (column.kind === "text" || column.kind === "userType")) {
+    return { kind: "value", text: "" };
   }
-  if (body.length === 0) return { ok: false, error: "There are only column names, no rows." };
-  if (body.length > MAX_PASTE_ROWS) {
-    return {
-      ok: false,
-      error: `That is ${body.length.toLocaleString("en-US")} rows; paste at most ${MAX_PASTE_ROWS.toLocaleString("en-US")} at a time.`,
-    };
-  }
+  return mode === "new" && column.hasDefault ? { kind: "default" } : { kind: "null" };
+}
 
-  const skipped = new Set<string>();
-  let ignoredFields = 0;
-  const rows: Record<string, CellValue>[] = [];
+function problemOf(value: CellValue, column: PasteColumn): string | null {
+  if (value.kind === "null") return column.nullable ? null : "It can't be NULL.";
+  // An empty text fits wherever `valueOf` lets one through.
+  if (value.kind === "default" || value.text === "") return null;
+  return checkValue(column.kind, column, value.text);
+}
 
-  for (const [rowIndex, fields] of body.entries()) {
+/** What pasting `body` this way would set, and what of it doesn't fit. */
+export function planPaste(
+  body: readonly (readonly ParsedField[])[],
+  mapping: Mapping,
+  columns: readonly PasteColumn[],
+  mode: PasteMode,
+): PastePlan {
+  const byName = new Map(columns.map((c) => [c.name, c]));
+  const targets = mapping.map((name) => (name === null ? undefined : byName.get(name)));
+  const problems: PasteProblem[] = [];
+  const rows = body.map((fields, row) => {
     const values: Record<string, CellValue> = {};
-    ignoredFields += Math.max(0, fields.length - targets.length);
-    for (const [i, column] of targets.entries()) {
+    targets.forEach((column, i) => {
       const field = fields[i];
-      if (!column || !field) continue; // fewer fields than columns: the rest stay DEFAULT
-      if (!column.writable) {
-        if (field.text !== "") skipped.add(column.name);
-        continue;
-      }
-      if (field.text === "" && !field.quoted) {
-        // Nothing in the cell: the column's own default if it has one, else NULL.
-        values[column.name] = column.hasDefault ? { kind: "default" } : { kind: "null" };
-        continue;
-      }
-      if (field.text === "" && column.kind !== "text" && column.kind !== "userType") {
-        // `""` in a number or date column is not a value.
-        values[column.name] = { kind: "null" };
-        continue;
-      }
-      const problem = field.text === "" ? null : checkValue(column.kind, column, field.text);
-      if (problem) {
-        return {
-          ok: false,
-          error: `Row ${rowIndex + 1}, ${column.name}: ${problem}`,
-        };
-      }
-      values[column.name] = { kind: "value", text: normalize(column.kind, field.text) };
-    }
-    rows.push(values);
-  }
-  return { ok: true, rows, usedHeader, skipped: [...skipped], ignoredFields };
+      if (!column || !field) return; // a short line says nothing about the other columns
+      const value = valueOf(field, column, mode);
+      const message = problemOf(value, column);
+      if (message) problems.push({ row, field: i, column: column.name, message });
+      values[column.name] = value;
+    });
+    return values;
+  });
+  return { rows, problems };
 }

@@ -94,6 +94,31 @@ export function setCell(
   });
 }
 
+/** `setCell` for many cells at once: a paste can be thousands. */
+export function setCells(
+  changes: ChangeSet,
+  cells: readonly { ref: RowRef; column: string; original: string | null; value: CellValue }[],
+): ChangeSet {
+  const byRow = new Map<string, typeof cells>();
+  for (const cell of cells) {
+    const key = keyOf(cell.ref);
+    byRow.set(key, [...(byRow.get(key) ?? []), cell]);
+  }
+  const updates = { ...changes.updates };
+  for (const [key, ofRow] of byRow) {
+    // Alone, a row is small: the rules of `setCell` hold for it as they do in the whole set.
+    const before = changes.updates[key];
+    const alone: ChangeSet = { ...EMPTY_CHANGES, updates: before ? { [key]: before } : {} };
+    const after = ofRow.reduce(
+      (acc, cell) => setCell(acc, cell.ref, cell.column, cell.original, cell.value),
+      alone,
+    ).updates[key];
+    if (after) updates[key] = after;
+    else delete updates[key]; // eslint-disable-line @typescript-eslint/no-dynamic-delete
+  }
+  return { ...changes, updates };
+}
+
 /** Undo the edit of one cell. */
 export function revertCell(changes: ChangeSet, key: string, column: string): ChangeSet {
   const row = changes.updates[key];
@@ -134,6 +159,11 @@ export function toggleDeleted(changes: ChangeSet, refs: readonly RowRef[]): Chan
 export const addNewRow = (changes: ChangeSet, row: NewRow): ChangeSet => ({
   ...changes,
   inserts: [...changes.inserts, row],
+});
+
+export const addNewRows = (changes: ChangeSet, rows: readonly NewRow[]): ChangeSet => ({
+  ...changes,
+  inserts: [...changes.inserts, ...rows],
 });
 
 /** Drop new rows altogether (they were never in the database). */

@@ -80,7 +80,15 @@ import {
   type CopyRow,
   type RowKey,
 } from "@/features/grid/clipboard/formats";
-import { rowsFromText, type PasteColumn } from "@/features/grid/clipboard/parse";
+import {
+  mapByPosition,
+  planPaste,
+  readLines,
+  type ParsedField,
+  type PasteColumn,
+  type PasteMode,
+} from "@/features/grid/clipboard/parse";
+import { PasteDialog } from "@/features/grid/clipboard/PasteDialog";
 import { shortcutLabel } from "@/features/shortcuts/labels";
 import { useShortcutGroup } from "@/features/shortcuts/registry";
 import { gridMetrics } from "@/features/appearance/prefs";
@@ -182,6 +190,11 @@ export interface GridEditing {
   onDelete: (targets: RowTarget[]) => void;
   /** Pasted rows: each becomes a new row with these values (other columns stay `DEFAULT`). */
   onPasteRows: (rows: Record<string, CellValue>[]) => void;
+  /** Pasted rows that take the place of these: only the named columns change. */
+  onPasteOver: (rows: { target: RowTarget; values: Record<string, CellValue> }[]) => void;
+  /** ⌘Z and ⇧⌘Z: the last thing done to the unsaved edits. */
+  onUndo: () => void;
+  onRedo: () => void;
 }
 
 interface EditorState {
@@ -376,6 +389,12 @@ export function DataGrid({
     () => new Map((editing?.columns ?? []).map((c) => [c.name, c])),
     [editing?.columns],
   );
+  /** Several lines were pasted and are being looked at. */
+  const [pasting, setPasting] = useState<{
+    lines: ParsedField[][];
+    shown: PasteColumn[];
+    at: { column: number; row: number } | null;
+  } | null>(null);
   const editableInfo = (col: number) => {
     const column = visible[col]?.column;
     const found = column ? info.get(column.name) : undefined;
@@ -1004,6 +1023,13 @@ export function DataGrid({
       editing.onDelete(targets);
       return;
     }
+    if (command && !e.altKey && e.key.toLowerCase() === "z") {
+      e.cancel();
+      e.preventDefault();
+      if (e.shiftKey) editing.onRedo();
+      else editing.onUndo();
+      return;
+    }
     if (command && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "d") {
       const targets = selectedRows().flatMap((g) => targetAt(g) ?? []);
       if (targets.length === 0) return;
@@ -1130,35 +1156,85 @@ export function DataGrid({
     );
   };
 
-  /** Turn clipboard text into new rows (positions follow the shown columns). */
-  const pasteText = (source: string) => {
+  const asPasteColumn = (found: ColumnInfo): PasteColumn => ({
+    name: found.name,
+    kind: editorKindOf(found),
+    typeOid: found.typeOid,
+    typeName: found.typeName,
+    writable: isEditableColumn(found),
+    hasDefault: found.defaultValue !== null || found.identity !== null,
+    nullable: found.nullable,
+  });
+  const saveHint = `Save with ${shortcutLabel("table.save")}`;
+
+  /** Stage what was pasted: one step, so one ⌘Z takes all of it back. */
+  const stagePaste = (mode: PasteMode, pasted: Record<string, CellValue>[], from: number) => {
     if (!editing) return;
-    const targets: PasteColumn[] = visible.flatMap(({ column }) => {
-      const found = info.get(column.name);
-      if (!found) return [];
-      return {
-        name: column.name,
-        kind: editorKindOf(found),
-        typeOid: found.typeOid,
-        typeName: found.typeName,
-        writable: isEditableColumn(found),
-        hasDefault: found.defaultValue !== null || found.identity !== null,
-      };
-    });
-    const result = rowsFromText(source, targets);
-    if (!result.ok) {
-      setNotice(result.error);
+    if (mode === "new") {
+      editing.onPasteRows(pasted);
+      notify(`Pasted ${pasted.length === 1 ? "1 new row" : `${pasted.length} new rows`}`, {
+        description: saveHint,
+        id: "pasted",
+      });
       return;
     }
-    editing.onPasteRows(result.rows);
-    const n = result.rows.length;
-    const extras = [
-      result.skipped.length > 0 ? `${result.skipped.join(", ")} is generated, not pasted` : null,
-      result.ignoredFields > 0 ? `${result.ignoredFields} extra fields left out` : null,
-    ].filter((x): x is string => x !== null);
-    notify(`Pasted ${n === 1 ? "1 new row" : `${n} new rows`}`, {
-      description: [...extras, `Save with ${shortcutLabel("table.save")}`].join(". "),
+    // Rows that are to be deleted keep what they hold.
+    const marked = pasted.filter((_, i) => isDeletedRow(from + i)).length;
+    editing.onPasteOver(
+      pasted.flatMap((values, i) => {
+        const target = isDeletedRow(from + i) ? null : targetAt(from + i);
+        return target ? [{ target, values }] : [];
+      }),
+    );
+    const done = pasted.length - marked;
+    notify(`Pasted over ${done === 1 ? "1 row" : `${done} rows`}`, {
+      description: [
+        ...(marked > 0 ? [`${marked} marked for deletion left alone`] : []),
+        saveHint,
+      ].join(". "),
+      id: "pasted",
     });
+  };
+
+  /**
+   * One value goes into the selected cell, one line becomes a new row; more than that is shown
+   * first. `asRows`: from the menu, which says "new rows".
+   */
+  const pasteText = (source: string, asRows = false) => {
+    if (!editing) return;
+    const lines = readLines(source);
+    if (typeof lines === "string") {
+      setNotice(lines);
+      return;
+    }
+    const shown = visible.flatMap(({ column }) => {
+      const found = info.get(column.name);
+      return found ? [asPasteColumn(found)] : [];
+    });
+    const range = selection.current?.range;
+    const at = range ? { column: range.x, row: range.y } : null;
+    if (lines.length > 1) {
+      setPasting({ lines, shown, at });
+      return;
+    }
+    const [line = []] = lines;
+    const column = at && line.length === 1 && !asRows ? visible[at.column]?.column.name : undefined;
+    if (at && column !== undefined) {
+      if (!editableInfo(at.column)) {
+        setNotice(`${column} is made by the database.`);
+        return;
+      }
+      if (refuseDeleted(at.row)) return;
+      const { rows: values, problems: wrong } = planPaste(lines, [column], shown, "over");
+      const value = values[0]?.[column];
+      if (wrong[0]) setNotice(`${column}: ${wrong[0].message}`);
+      else if (value) stageValue(at.column, at.row, value);
+      return;
+    }
+    const plan = planPaste(lines, mapByPosition(line.length, shown), shown, "new");
+    const [problem] = plan.problems;
+    if (problem) setNotice(`${problem.column}: ${problem.message}`);
+    else stagePaste("new", plan.rows, 0);
   };
 
   // "Copy As" of the menu bar copies the selection in the format it names.
@@ -1395,6 +1471,33 @@ export function DataGrid({
               onCancel={closeEditor}
             />
           )}
+          {pasting && editing && (
+            <PasteDialog
+              table={copyTarget?.table ?? "this table"}
+              lines={pasting.lines}
+              shown={pasting.shown}
+              columns={[
+                ...pasting.shown,
+                ...editing.columns
+                  .filter((c) => !pasting.shown.some((s) => s.name === c.name))
+                  .map(asPasteColumn),
+              ]}
+              start={
+                pasting.at && {
+                  column: pasting.at.column,
+                  rowName: `${visible[pasting.at.column]?.column.name ?? ""} in ${
+                    pasting.at.row < newCount
+                      ? `new row ${pasting.at.row + 1}`
+                      : `row ${firstRowNumber + pasting.at.row - newCount}`
+                  }`,
+                  room: newCount + rows.length - pasting.at.row,
+                }
+              }
+              onPaste={(mode, pasted) => stagePaste(mode, pasted, pasting.at?.row ?? 0)}
+              onClose={() => setPasting(null)}
+              onClosed={() => grid.current?.focus()}
+            />
+          )}
           {tip && <HeaderTooltip {...tip} />}
           {card && foreignKeys && (
             <div
@@ -1617,13 +1720,13 @@ export function DataGrid({
             {editing && (
               <ContextMenuItem
                 onSelect={() =>
-                  void navigator.clipboard
-                    .readText()
-                    .then(pasteText, () => setNotice("Allow pasting, or paste with ⌘V."))
+                  void navigator.clipboard.readText().then(
+                    (text) => pasteText(text, true),
+                    () => setNotice("Allow pasting, or paste with ⌘V."),
+                  )
                 }
               >
                 Paste as new rows
-                <ContextMenuShortcut>⌘V</ContextMenuShortcut>
               </ContextMenuItem>
             )}
           </>

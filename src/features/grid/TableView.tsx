@@ -27,6 +27,7 @@ import { useChangesStore, useTabChanges } from "@/features/grid/editing/changeSt
 import {
   EMPTY_CHANGES,
   addNewRow,
+  addNewRows,
   describePending,
   duplicateValues,
   isDeleted,
@@ -36,6 +37,7 @@ import {
   revertCell,
   rowRefOf,
   setCell,
+  setCells,
   setNewCell,
   summarize,
   toggleDeleted,
@@ -260,8 +262,38 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
         ),
       onPasteRows: (pasted) =>
         change(tab.id, (c) =>
-          pasted.reduce((acc, values) => addNewRow(acc, { id: crypto.randomUUID(), values }), c),
+          addNewRows(
+            c,
+            pasted.map((values) => ({ id: crypto.randomUUID(), values })),
+          ),
         ),
+      onPasteOver: (pasted) => {
+        const at = new Map(page.columns.map((c, i) => [c.name, i]));
+        const cells = pasted.flatMap(({ target, values }) => {
+          const ref = target.kind === "page" ? refs[target.row] : undefined;
+          if (target.kind !== "page" || !ref) return [];
+          return Object.entries(values).map(([column, value]) => ({
+            ref,
+            column,
+            original: page.rows[target.row]?.[at.get(column) ?? -1] ?? null,
+            value,
+          }));
+        });
+        const created = new Map(
+          pasted.flatMap(({ target, values }) =>
+            target.kind === "new" ? [[target.id, values] as const] : [],
+          ),
+        );
+        change(tab.id, (c) => ({
+          ...setCells(c, cells),
+          inserts: c.inserts.map((row) => ({
+            ...row,
+            values: { ...row.values, ...created.get(row.id) },
+          })),
+        }));
+      },
+      onUndo: () => useChangesStore.getState().undo(tab.id),
+      onRedo: () => useChangesStore.getState().redo(tab.id),
       onDelete: (targets) => {
         const gone = new Set(targets.flatMap((t) => (t.kind === "new" ? [t.id] : [])));
         const marked = targets.flatMap((t) => (t.kind === "page" ? (refs[t.row] ?? []) : []));

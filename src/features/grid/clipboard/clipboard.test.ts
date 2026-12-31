@@ -5,7 +5,17 @@ import { test } from "node:test";
 import type { CellValue } from "../editing/changes.ts";
 import type { EditorKind } from "../editing/editorKind.ts";
 import { formatRows, quoteIdent, sqlLiteral, type CopyColumn, type CopyRow } from "./formats.ts";
-import { detectDelimiter, parseDelimited, rowsFromText, type PasteColumn } from "./parse.ts";
+import {
+  detectDelimiter,
+  isHeader,
+  mapByName,
+  mapByPosition,
+  parseDelimited,
+  planPaste,
+  readLines,
+  remap,
+  type PasteColumn,
+} from "./parse.ts";
 
 const v = (text: string): CellValue => ({ kind: "value", text });
 const NULL: CellValue = { kind: "null" };
@@ -175,70 +185,88 @@ test("parsing: CRLF, trailing newline, blank lines, quotes", () => {
 });
 
 const pasteColumns: PasteColumn[] = [
-  {
-    name: "id",
-    kind: "integer",
-    typeOid: 20,
-    typeName: "bigint",
-    writable: false,
-    hasDefault: true,
-  },
-  { name: "code", kind: "text", typeOid: 25, typeName: "text", writable: true, hasDefault: false },
-  {
-    name: "qty",
-    kind: "integer",
-    typeOid: 23,
-    typeName: "integer",
-    writable: true,
-    hasDefault: true,
-  },
-  { name: "note", kind: "text", typeOid: 25, typeName: "text", writable: true, hasDefault: false },
+  { ...column("id", "integer", 20, "bigint"), writable: false, hasDefault: true, nullable: false },
+  column("code", "text", 25, "text"),
+  { ...column("qty", "integer", 23, "integer"), hasDefault: true, nullable: false },
+  column("note", "text", 25, "text"),
 ];
+function column(name: string, kind: EditorKind, typeOid: number, typeName: string): PasteColumn {
+  return { name, kind, typeOid, typeName, writable: true, hasDefault: false, nullable: true };
+}
+const lines = (text: string) => {
+  const read = readLines(text);
+  assert.ok(typeof read !== "string", String(read));
+  return read;
+};
+const texts = (fields: string[]) => fields.map((text) => ({ text, quoted: false }));
 
-test("paste maps fields to columns by position", () => {
-  const result = rowsFromText("7\tA1\t5\thello\n8\tB2\t\t\n", pasteColumns);
-  assert.ok(result.ok);
-  if (!result.ok) return;
-  assert.equal(result.usedHeader, false);
-  // The generated id was not written; an empty cell means DEFAULT where there is one, else NULL.
-  assert.deepEqual(result.skipped, ["id"]);
-  assert.deepEqual(result.rows, [
-    { code: v("A1"), qty: v("5"), note: v("hello") },
-    { code: v("B2"), qty: DEFAULT, note: NULL },
+test("paste: fields go to the columns by position, a generated one takes none", () => {
+  const body = lines("7\tA1\t5\thello\n8\tB2\t\t\n");
+  const mapping = mapByPosition(4, pasteColumns);
+  assert.deepEqual(mapping, [null, "code", "qty", "note"]);
+  // An empty cell of a new row means DEFAULT where there is one, else NULL.
+  assert.deepEqual(planPaste(body, mapping, pasteColumns, "new"), {
+    rows: [
+      { code: v("A1"), qty: v("5"), note: v("hello") },
+      { code: v("B2"), qty: DEFAULT, note: NULL },
+    ],
+    problems: [],
+  });
+  assert.deepEqual(mapByPosition(3, pasteColumns, 2), ["qty", "note", null]);
+});
+
+test("paste over the table: an empty cell empties, unless the column needs a value", () => {
+  const plan = planPaste(lines("X\t\n\t4"), ["code", "qty"], pasteColumns, "over");
+  assert.deepEqual(plan.rows, [
+    { code: v("X"), qty: NULL },
+    { code: NULL, qty: v("4") },
+  ]);
+  assert.deepEqual(plan.problems, [
+    { row: 0, field: 1, column: "qty", message: "It can't be NULL." },
   ]);
 });
 
-test("paste with a header row matches columns by name, in any order", () => {
-  const result = rowsFromText("QTY,code\n3,X\n4,Y\n", pasteColumns);
-  assert.ok(result.ok);
-  if (!result.ok) return;
-  assert.equal(result.usedHeader, true);
-  assert.deepEqual(result.rows, [
-    { qty: v("3"), code: v("X") },
-    { qty: v("4"), code: v("Y") },
+test("paste: a line of column names is seen, also with other columns among them", () => {
+  assert.ok(isHeader(texts(["QTY", "code"]), pasteColumns));
+  assert.ok(isHeader(texts(["Code"]), pasteColumns));
+  assert.ok(isHeader(texts(["code", "Qty", "Price", "Color"]), pasteColumns));
+  assert.ok(!isHeader(texts(["code", "Price", "Color"]), pasteColumns));
+  assert.ok(!isHeader(texts(["A1", "5"]), pasteColumns));
+  assert.deepEqual(mapByName(texts(["Price", " QTY ", "code", "Code", "id"]), pasteColumns), [
+    null,
+    "qty",
+    "code",
+    null, // taken
+    null, // made by the database
   ]);
+  const dated = [column("created_at", "timestamp", 1114, "timestamp")];
+  assert.deepEqual(mapByName(texts(["Created At"]), dated), ["created_at"]);
 });
 
-test("paste: a quoted empty is an empty string, short rows leave the rest DEFAULT, long rows are trimmed", () => {
-  const result = rowsFromText('1,"",2,n,extra1,extra2\n9,Z', pasteColumns);
-  assert.ok(result.ok);
-  if (!result.ok) return;
-  assert.equal(result.ignoredFields, 2);
-  assert.deepEqual(result.rows, [{ code: v(""), qty: v("2"), note: v("n") }, { code: v("Z") }]);
+test("paste: a quoted empty is an empty string, short lines leave the rest alone", () => {
+  const body = lines('1,"",2,n,extra1,extra2\n9,Z');
+  const plan = planPaste(body, mapByPosition(6, pasteColumns), pasteColumns, "new");
+  assert.deepEqual(plan.rows, [{ code: v(""), qty: v("2"), note: v("n") }, { code: v("Z") }]);
+  assert.deepEqual(plan.problems, []);
 });
 
-test("paste refuses a value the column can't hold, naming the row and column", () => {
-  const result = rowsFromText("1,A,2,x\n2,B,not a number,y", pasteColumns);
-  assert.ok(!result.ok);
-  if (result.ok) return;
-  assert.match(result.error, /^Row 2, qty: /);
+test("paste: values that don't fit are named, and kept to be put right", () => {
+  const body = lines("1,A,2,x\n2,B,not a number,y");
+  const plan = planPaste(body, mapByPosition(4, pasteColumns), pasteColumns, "new");
+  assert.equal(plan.problems.length, 1);
+  assert.deepEqual([plan.problems[0]?.row, plan.problems[0]?.column], [1, "qty"]);
+  assert.deepEqual(plan.rows[1]?.["qty"], v("not a number"));
 });
 
-test("paste with nothing to paste, or only a header", () => {
-  assert.ok(!rowsFromText("", pasteColumns).ok);
-  assert.ok(!rowsFromText("   \n\n", pasteColumns).ok);
-  const header = rowsFromText("id\tcode\tqty\tnote\n", pasteColumns);
-  assert.ok(!header.ok);
+test("paste: a column is given to one field only", () => {
+  assert.deepEqual(remap(["code", "qty", null], 2, "code"), [null, "qty", "code"]);
+  assert.deepEqual(remap(["code", null, null], 0, null), [null, null, null]);
+});
+
+test("paste with nothing to paste, or too much", () => {
+  assert.equal(typeof readLines(""), "string");
+  assert.equal(typeof readLines("   \n\n"), "string");
+  assert.match(String(readLines("a\n".repeat(10_001))), /10,001 rows/);
 });
 
 test("a copy of rows pastes back as the same values (round trip)", () => {
@@ -254,11 +282,10 @@ test("a copy of rows pastes back as the same values (round trip)", () => {
   ];
   const cols: CopyColumn[] = Object.entries(kinds).map(([name, kind]) => ({ name, kind }));
   const { text } = formatRows("csv", cols, copied, table);
-  const result = rowsFromText(text, pasteColumns);
-  assert.ok(result.ok);
-  if (!result.ok) return;
-  assert.equal(result.usedHeader, true);
-  assert.deepEqual(result.rows, [
+  const [header = [], ...body] = lines(text);
+  assert.ok(isHeader(header, pasteColumns));
+  const plan = planPaste(body, mapByName(header, pasteColumns), pasteColumns, "new");
+  assert.deepEqual(plan.rows, [
     { code: v("a,b"), qty: v("5"), note: v('say "hi"\nthere') },
     { code: v("c"), qty: v("6"), note: v("") },
   ]);
