@@ -45,7 +45,7 @@ export function LabelList({
           )}
         >
           <ValueChip value={label} />
-          {current === label && <span className="text-[11px] text-muted-foreground">now</span>}
+          {current === label && <span className="text-2xs text-muted-foreground">now</span>}
         </li>
       ))}
       {labels.length === 0 && (

@@ -170,7 +170,7 @@ export function ReviewDialog({
             <BusyLabel busy={committing} working="Saving…">
               {sure > 0 ? "Save anyway" : "Save"}
             </BusyLabel>
-            <kbd className="ml-1 text-[10px] opacity-70">
+            <kbd className="ml-1 text-2xs opacity-70">
               <Shortcut id="table.save" />
             </kbd>
           </Button>

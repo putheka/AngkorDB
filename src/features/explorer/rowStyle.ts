@@ -11,7 +11,7 @@ export const rowClass = ({
   className?: string;
 }) =>
   cn(
-    "group/row relative flex h-full cursor-default items-center gap-2 rounded-md pr-1.5 text-[13px] select-none",
+    "group/row relative flex h-full cursor-default items-center gap-2 rounded-md pr-1.5 text-sm select-none",
     front
       ? "bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-full before:bg-primary"
       : "hover:bg-muted/70 active:bg-muted",
@@ -22,4 +22,4 @@ export const rowClass = ({
 
 /** The count or size at the end of a line. */
 export const pillClass =
-  "ml-auto shrink-0 rounded-full border bg-muted/50 px-1.5 text-[10.5px] leading-4 text-muted-foreground tabular-nums";
+  "ml-auto shrink-0 rounded-full border bg-muted/50 px-1.5 text-2xs leading-4 text-muted-foreground tabular-nums";

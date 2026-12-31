@@ -205,7 +205,7 @@ function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: stri
             {error}
           </p>
         )}
-        <div className="flex items-center gap-3 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-3 border-t px-3 py-1.5 text-2xs text-muted-foreground">
           <Keys />
           <span>esc {query === "" ? "close" : "clear"}</span>
           {scope === "all" ? (

@@ -121,7 +121,7 @@ export function FkPicker({ connectionId, group, onPick, onClose }: FkPickerProps
         </ul>
       )}
       {page?.hasMore && (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-2xs text-muted-foreground">
           Showing the first {LIMIT}; type to narrow it down.
         </p>
       )}

@@ -427,7 +427,7 @@ export function CellEditor({
             : "overflow-y-auto",
         )}
       >
-        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
           <span className="truncate font-medium text-foreground">{column.name}</span>
           <span className="ml-auto shrink-0">
             {column.typeName}
@@ -564,7 +564,7 @@ export function CellEditor({
               Format
             </Button>
           )}
-          <span className="ml-auto text-[11px] text-muted-foreground">{hint}</span>
+          <span className="ml-auto text-2xs text-muted-foreground">{hint}</span>
         </div>
       </div>
     </>

@@ -302,7 +302,7 @@ function Columns({
           );
         })}
       </ul>
-      <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+      <p className="border-t px-3 py-1.5 text-2xs text-muted-foreground">
         Click a column to copy its name
       </p>
       <span role="status" className="sr-only">

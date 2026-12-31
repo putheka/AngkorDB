@@ -325,7 +325,7 @@ function HistoryRow({
       <span className="truncate text-xs">
         <SqlText code={oneLine(entry.sql, 120)} />
       </span>
-      <span className="flex items-center gap-2.5 overflow-hidden text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
+      <span className="flex items-center gap-2.5 overflow-hidden text-2xs whitespace-nowrap text-muted-foreground tabular-nums">
         {timeOf(entry)}
         {!entry.ok && (
           <span className="flex items-center gap-1 text-danger">

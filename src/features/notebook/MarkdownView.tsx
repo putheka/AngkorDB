@@ -37,9 +37,9 @@ function InlineNodes({ nodes }: { nodes: Inline[] }): ReactNode {
 }
 
 const HEADINGS = {
-  1: "text-2xl leading-tight font-semibold tracking-tight",
-  2: "text-xl leading-snug font-semibold",
-  3: "text-base font-semibold",
+  1: "text-xl leading-tight font-semibold tracking-tight",
+  2: "text-base font-semibold",
+  3: "text-sm font-semibold",
   4: "font-semibold",
   5: "font-medium",
   6: "font-medium text-muted-foreground",

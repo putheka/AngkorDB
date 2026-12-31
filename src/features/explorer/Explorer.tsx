@@ -607,7 +607,7 @@ export function Explorer() {
     <div ref={rootRef} className="group/explorer flex min-h-0 flex-1 flex-col">
       <div className="flex h-11 shrink-0 items-center gap-0.5 pr-2 pl-3.5">
         <h2 className="text-sm font-semibold">Explorer</h2>
-        <span className="ml-2 rounded-full border bg-muted/50 px-1.5 text-[10.5px] leading-4 text-muted-foreground tabular-nums">
+        <span className="ml-2 rounded-full border bg-muted/50 px-1.5 text-2xs leading-4 text-muted-foreground tabular-nums">
           {connections.length}
         </span>
         <span className="flex-1" />
@@ -740,7 +740,7 @@ export function Explorer() {
       </div>
 
       {rows.length === 0 && (
-        <p className="px-3.5 py-2 text-[13px] text-muted-foreground">
+        <p className="px-3.5 py-2 text-sm text-muted-foreground">
           {filtering ? `Nothing matches “${query.trim()}”.` : "No connections yet."}
         </p>
       )}

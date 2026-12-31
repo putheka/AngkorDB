@@ -31,7 +31,7 @@ function Extras({ column }: { column: StructureColumn }) {
   if (column.generated === "virtual") badges.push("generated, virtual");
   if (column.collation) badges.push(`collate ${column.collation}`);
   return badges.map((b) => (
-    <span key={b} className="mr-1 rounded-full bg-muted px-1.5 py-px text-[10px]">
+    <span key={b} className="mr-1 rounded-full bg-muted px-1.5 py-px text-2xs">
       {b}
     </span>
   ));
@@ -45,7 +45,7 @@ function Uses({ uses, onJump }: { uses: ColumnUses; onJump: (section: Section) =
       title={lines.join("\n")}
       aria-label={`${label}: ${lines.join("; ")}`}
       onClick={() => onJump(section)}
-      className="mr-1 rounded-full border px-1.5 py-px text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
+      className="mr-1 rounded-full border px-1.5 py-px text-2xs text-muted-foreground hover:bg-accent hover:text-foreground"
     >
       {label}
     </button>
@@ -168,7 +168,7 @@ function ColumnRow({
               title={`References ${fk.schema}.${fk.table}(${fk.column}): open it`}
               aria-label={`References ${fk.schema}.${fk.table}`}
               onClick={() => follow(fk.schema, fk.table)}
-              className="flex items-center gap-0.5 rounded px-1 text-[10px] font-normal text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="flex items-center gap-0.5 rounded px-1 text-2xs font-normal text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               <Link2Icon className="size-3" />
               {fk.table}

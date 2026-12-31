@@ -223,7 +223,7 @@ export function CompareDialog({
             </Select>
           </Field>
         </div>
-        <p className="-mt-1 text-[11px] text-muted-foreground">
+        <p className="-mt-1 text-2xs text-muted-foreground">
           Another database on the same server? Open it as its own connection, then pick it here.
         </p>
 

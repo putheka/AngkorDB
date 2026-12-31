@@ -82,7 +82,7 @@ export function PinnedTables({ connectionId }: { connectionId: string }) {
                 )}
                 {table.name}
               </span>
-              {missing && <span className="ml-auto text-[11px]">missing</span>}
+              {missing && <span className="ml-auto text-2xs">missing</span>}
             </button>
             {missing && index !== null && (
               <button

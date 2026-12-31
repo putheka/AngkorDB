@@ -101,7 +101,7 @@ export function TabBar() {
   };
 
   return (
-    <nav className="flex h-11 shrink-0 items-center gap-1 border-b px-1.5 text-[13px]">
+    <nav className="flex h-11 shrink-0 items-center gap-1 border-b px-1.5 text-sm">
       <div
         ref={barRef}
         role="tablist"

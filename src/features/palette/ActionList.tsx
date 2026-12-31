@@ -90,7 +90,7 @@ export function ActionList({
             ),
         )}
       </CommandList>
-      <div className="flex items-center gap-3 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+      <div className="flex items-center gap-3 border-t px-3 py-1.5 text-2xs text-muted-foreground">
         <span>↵ do it</span>
         <span>← back</span>
       </div>

@@ -24,7 +24,7 @@ const FIELD = 30;
 /** A value in words where the text alone would say nothing. */
 function Word({ children }: { children: ReactNode }) {
   return (
-    <span className="rounded border bg-background px-1 font-sans text-[11px] text-muted-foreground">
+    <span className="rounded border bg-background px-1 font-sans text-2xs text-muted-foreground">
       {children}
     </span>
   );

@@ -36,7 +36,7 @@ export function ColumnPicker({
             )}
           >
             {picked && (
-              <span className="rounded-full bg-foreground px-1 text-[10px] text-background">
+              <span className="rounded-full bg-foreground px-1 text-2xs text-background">
                 {position + 1}
               </span>
             )}

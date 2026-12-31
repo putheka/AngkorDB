@@ -73,7 +73,7 @@ export function Colors() {
   );
 }
 
-const SIZES = ["text-[10px]", "text-[11px]", "text-xs", "text-sm", "text-base", "text-lg"];
+const SIZES = ["text-2xs", "text-xs", "text-sm", "text-base", "text-xl"];
 
 export function Type() {
   const text = useText();

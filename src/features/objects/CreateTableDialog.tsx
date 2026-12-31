@@ -247,7 +247,7 @@ export function CreateTableDialog({ connectionId, schema, onClose }: Props) {
                         <div
                           id={`column-${c.id}-name-note`}
                           aria-live="polite"
-                          className="max-w-44 px-1 pt-1 text-[11px] empty:hidden"
+                          className="max-w-44 px-1 pt-1 text-2xs empty:hidden"
                         >
                           {twice(c) ? (
                             <p className="text-destructive">Another column has this name.</p>
@@ -275,7 +275,7 @@ export function CreateTableDialog({ connectionId, schema, onClose }: Props) {
                         <div
                           id={`column-${c.id}-type-note`}
                           aria-live="polite"
-                          className="flex flex-col items-start px-1 pt-1 text-[11px] text-muted-foreground empty:hidden"
+                          className="flex flex-col items-start px-1 pt-1 text-2xs text-muted-foreground empty:hidden"
                         >
                           <TypeNote
                             column={c}

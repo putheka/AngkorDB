@@ -256,7 +256,7 @@ const sqlOf = (run: LastRun | null, index: number): string => {
 
 function Pill({ children }: { children: React.ReactNode }) {
   return (
-    <span className="ml-2 rounded-full border bg-muted/50 px-1.5 text-[10.5px] leading-4 font-normal text-muted-foreground tabular-nums">
+    <span className="ml-2 rounded-full border bg-muted/50 px-1.5 text-2xs leading-4 font-normal text-muted-foreground tabular-nums">
       {children}
     </span>
   );
@@ -285,7 +285,7 @@ function TabButton({
   return (
     <span
       className={cn(
-        "relative flex h-8 shrink-0 items-center rounded-lg border text-[13px] whitespace-nowrap",
+        "relative flex h-8 shrink-0 items-center rounded-lg border text-sm whitespace-nowrap",
         selected
           ? "bg-card font-medium text-foreground after:absolute after:inset-x-2.5 after:-bottom-px after:h-0.5 after:rounded-full after:bg-primary"
           : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",

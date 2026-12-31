@@ -186,7 +186,7 @@ export function SettingsApp() {
             <Results query={query} />
           ) : (
             <>
-              <h1 className="pb-2 text-lg font-semibold">{sectionLabel(section)}</h1>
+              <h1 className="pb-2 text-xl font-semibold">{sectionLabel(section)}</h1>
               {section === "shortcuts" ? (
                 <ShortcutsPanel query="" />
               ) : (

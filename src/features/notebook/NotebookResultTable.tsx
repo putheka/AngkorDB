@@ -18,7 +18,7 @@ export function NotebookResultTable({
   const timing = result.durationMs === null ? "" : ` · ${Math.round(result.durationMs)} ms`;
 
   const staleNote = stale && (
-    <p role="status" className="rounded-md bg-warning-solid/10 px-2 py-1 text-[11px] text-warning">
+    <p role="status" className="rounded-md bg-warning-solid/10 px-2 py-1 text-2xs text-warning">
       Stale: the SQL changed after this ran. Run the cell again to update it.
     </p>
   );
@@ -34,7 +34,7 @@ export function NotebookResultTable({
           <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
           <span className="break-words whitespace-pre-wrap">{result.error}</span>
         </p>
-        <p className="text-[11px] text-muted-foreground">Failed {stamp}</p>
+        <p className="text-2xs text-muted-foreground">Failed {stamp}</p>
       </div>
     );
   }
@@ -87,7 +87,7 @@ export function NotebookResultTable({
           {result.message ?? "Done."}
         </p>
       )}
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-2xs text-muted-foreground">
         {result.columns.length > 0
           ? result.rowCount > shown || result.truncated
             ? `Showing ${plural(shown, "row")}; the statement gave more${result.truncated && result.rowCount <= shown ? " than were read" : ` (${plural(result.rowCount, "row")})`}`

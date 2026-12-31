@@ -100,7 +100,7 @@ export function ShortcutsPanel({
         <div className="flex items-center gap-2 text-sm">
           <span className="min-w-0 flex-1 truncate">{def.title}</span>
           {def.scope !== "app" && def.group !== "General" && def.scope !== "editor" && (
-            <span className="shrink-0 text-[11px] text-muted-foreground">in {def.scope}</span>
+            <span className="shrink-0 text-2xs text-muted-foreground">in {def.scope}</span>
           )}
           <span className="flex shrink-0 items-center gap-1">
             {chords.length === 0 && !isRecording && (
@@ -129,7 +129,7 @@ export function ShortcutsPanel({
                 Press the keys… (esc to cancel)
               </span>
             ) : def.fixed ? (
-              <span className="text-[11px] text-muted-foreground">fixed by the menu bar</span>
+              <span className="text-2xs text-muted-foreground">fixed by the menu bar</span>
             ) : (
               <Button
                 type="button"

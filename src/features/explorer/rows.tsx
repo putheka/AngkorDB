@@ -154,7 +154,7 @@ export function ConnectionLine({
                     e.stopPropagation();
                     actions.onCancel();
                   }}
-                  className="rounded-full border bg-muted px-2 text-[10.5px] leading-4 font-semibold"
+                  className="rounded-full border bg-muted px-2 text-2xs leading-4 font-semibold"
                 >
                   Cancel
                 </button>
@@ -169,7 +169,7 @@ export function ConnectionLine({
                     e.stopPropagation();
                     actions.onOpen();
                   }}
-                  className="hidden items-center gap-1 rounded-full bg-primary px-2 text-[10.5px] leading-[18px] font-semibold text-primary-foreground group-hover/row:flex"
+                  className="hidden items-center gap-1 rounded-full bg-primary px-2 text-2xs leading-[18px] font-semibold text-primary-foreground group-hover/row:flex"
                 >
                   <PlugIcon className="size-3" />
                   Connect
@@ -179,7 +179,7 @@ export function ConnectionLine({
             {connection.safeMode === "read-only" ? (
               <span
                 title={safe.label}
-                className="rounded-full border bg-muted/50 px-1.5 text-[10.5px] leading-4 font-semibold text-muted-foreground"
+                className="rounded-full border bg-muted/50 px-1.5 text-2xs leading-4 font-semibold text-muted-foreground"
               >
                 RO
               </span>

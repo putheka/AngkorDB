@@ -298,12 +298,12 @@ export function SyncDialog({
           <div className="flex flex-col gap-1">
             <pre
               aria-label="The script"
-              className="max-h-64 overflow-auto rounded-md border bg-muted/40 p-2 font-mono text-[11px] leading-relaxed whitespace-pre"
+              className="max-h-64 overflow-auto rounded-md border bg-muted/40 p-2 font-mono text-2xs leading-relaxed whitespace-pre"
             >
               {shown}
             </pre>
             {lines.length > PREVIEW_LINES && (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-2xs text-muted-foreground">
                 Showing the first {PREVIEW_LINES} of {n(lines.length)} lines; Copy, Save and Run use
                 all of it.
               </p>

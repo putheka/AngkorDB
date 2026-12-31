@@ -45,7 +45,7 @@ const lines = (text: string) => text.split("\n").length;
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 
 /** A line of text is at most about 75 characters: a "0" is wider than most letters. */
-const MEASURE = "w-full max-w-[56ch] text-[15px]";
+const MEASURE = "w-full max-w-[56ch] text-base";
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**

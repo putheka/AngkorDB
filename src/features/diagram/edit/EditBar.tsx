@@ -176,7 +176,7 @@ export function PendingBar({ edit, apply }: { edit: DiagramEdit; apply: DiagramA
                       <pre
                         key={i}
                         data-failed={apply.failure?.index === i || undefined}
-                        className="font-mono text-[11px] whitespace-pre-wrap data-[failed]:rounded data-[failed]:bg-destructive/15 data-[failed]:ring-1 data-[failed]:ring-destructive"
+                        className="font-mono text-2xs whitespace-pre-wrap data-[failed]:rounded data-[failed]:bg-destructive/15 data-[failed]:ring-1 data-[failed]:ring-destructive"
                       >
                         {s.sql}
                       </pre>

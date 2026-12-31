@@ -115,7 +115,7 @@ export function ColumnsMenu({ columns, layout, onLayoutChange }: ColumnsMenuProp
                     {name}
                   </span>
                   <span
-                    className="max-w-32 shrink-0 truncate font-mono text-[10px] text-muted-foreground"
+                    className="max-w-32 shrink-0 truncate font-mono text-2xs text-muted-foreground"
                     title={typeName}
                   >
                     {typeName}

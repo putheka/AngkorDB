@@ -223,7 +223,7 @@ function Facts({
               </div>
             ))}
           </div>
-          <figcaption className="mt-1 flex justify-between text-[11px] text-muted-foreground tabular-nums">
+          <figcaption className="mt-1 flex justify-between text-2xs text-muted-foreground tabular-nums">
             <span>{placeWords(histogram, histogram.from ?? 0, timeZone)}</span>
             <span>{placeWords(histogram, histogram.to ?? 0, timeZone)}</span>
           </figcaption>

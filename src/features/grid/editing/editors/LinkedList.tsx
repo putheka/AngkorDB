@@ -66,7 +66,7 @@ export function LinkedList({
           <span dir="auto" className="min-w-0 flex-1 truncate text-muted-foreground">
             {row.name}
           </span>
-          {current === row.key && <span className="text-[11px] text-muted-foreground">now</span>}
+          {current === row.key && <span className="text-2xs text-muted-foreground">now</span>}
         </li>
       ))}
       {rows?.length === 0 && fresh && (

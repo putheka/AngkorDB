@@ -31,7 +31,7 @@ export function SectionList({
         >
           {SECTION_LABELS[id]}
           {counts[id] !== undefined && (
-            <span className="ml-auto text-[11px] font-normal text-muted-foreground tabular-nums">
+            <span className="ml-auto text-2xs font-normal text-muted-foreground tabular-nums">
               {counts[id]}
             </span>
           )}

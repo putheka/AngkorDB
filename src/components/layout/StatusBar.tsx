@@ -14,7 +14,7 @@ export function StatusBar() {
   const server = useSessionStore((s) => s.serverVersion);
 
   return (
-    <footer className="flex h-7 shrink-0 items-center gap-3 px-3.5 text-[11.5px] text-muted-foreground">
+    <footer className="flex h-7 shrink-0 items-center gap-3 px-3.5 text-2xs text-muted-foreground">
       <span className="shrink-0 tabular-nums">
         {open} of {connections.length} connected
       </span>

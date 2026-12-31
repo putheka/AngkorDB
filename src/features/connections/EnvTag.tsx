@@ -20,7 +20,7 @@ export function EnvTag({ connection }: { connection: { group: string | null; col
   return (
     <span
       title={environment?.label}
-      className={cn("shrink-0 rounded px-1.5 text-[10px] font-semibold", TAG_STYLE[tag.color])}
+      className={cn("shrink-0 rounded px-1.5 text-2xs font-semibold", TAG_STYLE[tag.color])}
     >
       {tag.label}
     </span>

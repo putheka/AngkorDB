@@ -516,7 +516,7 @@ function MatchCard({
           {match.columns.map((c) => (
             <span
               key={c.column}
-              className="rounded-md border bg-background px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+              className="rounded-md border bg-background px-1.5 py-0.5 font-mono text-2xs text-muted-foreground"
             >
               {c.column} · {c.rows.toLocaleString("en-US")}
             </span>

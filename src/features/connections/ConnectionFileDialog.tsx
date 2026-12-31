@@ -37,7 +37,7 @@ interface Props {
 function ImportRoute({ connection }: { connection: SharedConnection }) {
   const warnings = warningsOf(connection);
   return (
-    <div className="flex flex-col gap-0.5 pl-6 text-[11px] text-muted-foreground">
+    <div className="flex flex-col gap-0.5 pl-6 text-2xs text-muted-foreground">
       {routeOf(connection)
         .slice(1) // the database is already the line above
         .map((line) => (

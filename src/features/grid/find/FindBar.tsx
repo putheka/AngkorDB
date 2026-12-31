@@ -95,7 +95,7 @@ export function FindBar({
             e.preventDefault();
             onStep(e.shiftKey ? -1 : 1);
           }}
-          className="h-7 w-full rounded-md border bg-background pr-2 pl-7 text-[13px] outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="h-7 w-full rounded-md border bg-background pr-2 pl-7 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
         />
       </span>
       <span className="flex shrink-0">

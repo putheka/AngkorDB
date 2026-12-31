@@ -129,7 +129,7 @@ export function TypeField({
             </div>
           ))}
           {found.length > SHOWN && (
-            <p className="px-2 pt-1 text-[11px] text-muted-foreground">
+            <p className="px-2 pt-1 text-2xs text-muted-foreground">
               {found.length} types. Type to search.
             </p>
           )}

@@ -51,7 +51,7 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
         {/* Not a click target, so a press here still drags the window. */}
         <span className="pointer-events-none flex items-center gap-2 text-foreground">
           <AngkorMark className="size-[18px]" />
-          <span className="text-[13px] font-semibold max-[52rem]:hidden">AngkorDB</span>
+          <span className="text-sm font-semibold max-[52rem]:hidden">AngkorDB</span>
         </span>
       </div>
 
@@ -68,7 +68,7 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
           >
             <SearchIcon className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1 truncate">Search</span>
-            <span className="shrink-0 text-[11px]">
+            <span className="shrink-0 text-2xs">
               <Shortcut id="app.commands" />
             </span>
           </button>

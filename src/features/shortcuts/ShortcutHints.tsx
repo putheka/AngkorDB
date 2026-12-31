@@ -120,7 +120,7 @@ export function ShortcutHints() {
         <span
           key={`${id}:${x}`}
           style={{ left: x, top: y }}
-          className="absolute -translate-x-1/2 rounded border border-primary/60 bg-popover px-1 text-[10.5px] leading-4 font-semibold whitespace-nowrap text-popover-foreground shadow-md"
+          className="absolute -translate-x-1/2 rounded border border-primary/60 bg-popover px-1 text-2xs leading-4 font-semibold whitespace-nowrap text-popover-foreground shadow-md"
         >
           {keys}
         </span>

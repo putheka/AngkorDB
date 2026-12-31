@@ -81,7 +81,7 @@ export function PendingChip({
       <Button size="xs" variant="ghost" disabled={committing} onClick={onPreview}>
         {previewLabel}
         {keys.preview && (
-          <kbd className="ml-1 text-[10px] opacity-60 @max-[56rem]/footer:hidden">
+          <kbd className="ml-1 text-2xs opacity-60 @max-[56rem]/footer:hidden">
             <Shortcut id={keys.preview} />
           </kbd>
         )}
@@ -89,7 +89,7 @@ export function PendingChip({
       <Button size="xs" variant="ghost" disabled={committing} onClick={onDiscard}>
         Discard
         {keys.discard && (
-          <kbd className="ml-1 text-[10px] opacity-60 @max-[56rem]/footer:hidden">
+          <kbd className="ml-1 text-2xs opacity-60 @max-[56rem]/footer:hidden">
             <Shortcut id={keys.discard} />
           </kbd>
         )}
@@ -98,7 +98,7 @@ export function PendingChip({
         <BusyLabel busy={committing} working="Saving…">
           Save
         </BusyLabel>
-        <kbd className="ml-1 text-[10px] opacity-70 @max-[56rem]/footer:hidden">
+        <kbd className="ml-1 text-2xs opacity-70 @max-[56rem]/footer:hidden">
           <Shortcut id={keys.save} />
         </kbd>
       </Button>

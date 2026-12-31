@@ -71,7 +71,7 @@ export function LinkedRowCard({
         {row !== null && !linked.isError && (
           <Button type="button" variant="ghost" size="xs" className="shrink-0" onClick={onOpen}>
             Open
-            {byKey ? <kbd className="text-[10px] opacity-60">↩</kbd> : <ArrowUpRightIcon />}
+            {byKey ? <kbd className="text-2xs opacity-60">↩</kbd> : <ArrowUpRightIcon />}
           </Button>
         )}
       </div>

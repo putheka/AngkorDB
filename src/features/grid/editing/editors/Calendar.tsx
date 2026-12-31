@@ -113,7 +113,7 @@ export function Calendar({
               <th
                 key={weekday}
                 abbr={weekdayName(weekday, "long")}
-                className="h-5 text-[11px] font-normal text-muted-foreground"
+                className="h-5 text-2xs font-normal text-muted-foreground"
               >
                 {weekdayName(weekday, "narrow")}
               </th>

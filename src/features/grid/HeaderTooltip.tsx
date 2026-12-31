@@ -19,7 +19,7 @@ export function HeaderTooltip({
       className="pointer-events-none absolute z-10 w-max max-w-72 rounded-lg bg-popover px-2.5 py-2 text-xs text-popover-foreground shadow-md ring-1 ring-foreground/10"
     >
       <p className="font-medium break-all">{name}</p>
-      <ul className="mt-1 font-mono text-[11px] text-muted-foreground">
+      <ul className="mt-1 font-mono text-2xs text-muted-foreground">
         {facts.map((fact) => (
           <li key={fact} className="break-all">
             {fact}

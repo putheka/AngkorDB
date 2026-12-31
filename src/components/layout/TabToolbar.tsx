@@ -230,7 +230,7 @@ function QueryActions({ tab }: { tab: QueryTab }) {
           >
             <PlayIcon fill="currentColor" />
             Run
-            <span aria-hidden className="text-[10px] font-normal opacity-70">
+            <span aria-hidden className="text-2xs font-normal opacity-70">
               <Shortcut id="editor.run" />
             </span>
           </Action>

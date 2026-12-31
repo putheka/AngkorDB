@@ -415,7 +415,7 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
         </p>
       )}
       {notebook.connection && (
-        <p className="border-b px-4 py-1 text-[11px] text-muted-foreground">
+        <p className="border-b px-4 py-1 text-2xs text-muted-foreground">
           Written for {notebook.connection.name}
           {notebook.connection.database ? `, ${notebook.connection.database}` : ""}. Its cells run
           on the connection in front.

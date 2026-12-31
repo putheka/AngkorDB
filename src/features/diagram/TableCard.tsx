@@ -131,7 +131,7 @@ function Row({
   return (
     <div
       className={cn(
-        "group relative flex items-center gap-1.5 px-2.5 font-mono text-[11px]",
+        "group relative flex items-center gap-1.5 px-2.5 font-mono text-2xs",
         fresh && "border-l-2 border-success-solid bg-success-solid/10 pl-2",
         dropped && "bg-destructive/10 text-muted-foreground line-through",
       )}
@@ -263,7 +263,7 @@ function KeysOnly({ title, card, color }: { title: string; card: Card; color: st
       {card.columns.map((c) => (
         <div
           key={c.name}
-          className="flex items-center gap-2 px-2.5 font-mono text-[15px]"
+          className="flex items-center gap-2 px-2.5 font-mono text-base"
           style={{ height: ROW_HEIGHT }}
         >
           {c.primaryKey ? (
@@ -341,13 +341,13 @@ export const TableCard = memo(function TableCard({ data, selected }: NodeProps<T
               </span>
             )}
             {fresh && (
-              <span className="shrink-0 rounded bg-success-solid/15 px-1 text-[10px] font-normal text-success">
+              <span className="shrink-0 rounded bg-success-solid/15 px-1 text-2xs font-normal text-success">
                 new
               </span>
             )}
             {mark?.renamedFrom && (
               <span
-                className="shrink-0 text-[10px] font-normal text-muted-foreground"
+                className="shrink-0 text-2xs font-normal text-muted-foreground"
                 title={`was ${mark.renamedFrom}`}
               >
                 was {mark.renamedFrom}
@@ -362,7 +362,7 @@ export const TableCard = memo(function TableCard({ data, selected }: NodeProps<T
               />
             )}
             {card.kind && card.kind !== "table" && (
-              <span className="ml-auto shrink-0 text-[10px] font-normal text-muted-foreground">
+              <span className="ml-auto shrink-0 text-2xs font-normal text-muted-foreground">
                 {card.kind === "materializedView"
                   ? "mat. view"
                   : card.kind === "partitionedTable"
@@ -422,7 +422,7 @@ export const TableCard = memo(function TableCard({ data, selected }: NodeProps<T
           ))}
           {card.hidden > 0 && (
             <div
-              className="px-2.5 text-[11px] text-muted-foreground"
+              className="px-2.5 text-2xs text-muted-foreground"
               style={{ lineHeight: `${ROW_HEIGHT}px` }}
             >
               {card.hidden} more column{card.hidden === 1 ? "" : "s"}
@@ -437,7 +437,7 @@ export const TableCard = memo(function TableCard({ data, selected }: NodeProps<T
             >
               <button
                 type="button"
-                className="nodrag nopan flex w-full items-center gap-1.5 px-2.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                className="nodrag nopan flex w-full items-center gap-1.5 px-2.5 text-2xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                 style={{ height: EDIT_ROW }}
               >
                 <PlusIcon className="size-3" />

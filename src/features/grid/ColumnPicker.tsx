@@ -116,7 +116,7 @@ export function ColumnPicker({
                     <span className="min-w-0 flex-1 truncate" title={column.name}>
                       {column.name}
                     </span>
-                    <span className="max-w-32 shrink-0 truncate font-mono text-[10.5px] text-muted-foreground">
+                    <span className="max-w-32 shrink-0 truncate font-mono text-2xs text-muted-foreground">
                       {column.typeName}
                     </span>
                   </CommandItem>

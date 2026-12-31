@@ -98,7 +98,7 @@ export function ConnectionRow(props: ConnectionRowProps) {
             />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5">
-                <span className="truncate text-[15px] font-semibold">{connection.name}</span>
+                <span className="truncate text-base font-semibold">{connection.name}</span>
                 {connection.safeMode !== "off" && <SafeModeIcon mode={connection.safeMode} />}
               </span>
               {waiting ? (
@@ -112,10 +112,7 @@ export function ConnectionRow(props: ConnectionRowProps) {
                 </span>
               )}
               {failure && !connecting && (
-                <span
-                  role="alert"
-                  className="mt-0.5 block text-xs break-words text-danger first-letter:uppercase"
-                >
+                <span role="alert" className="mt-0.5 block text-xs break-words text-danger">
                   {failure}
                 </span>
               )}
