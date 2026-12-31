@@ -3,11 +3,11 @@
  * reads (`users`, `orders by month`). Pure (unit-tested in Node).
  */
 import { tablesIn, tokenize, type Token } from "./completion/analyze.ts";
+import { cutText } from "../../lib/cutText.ts";
 
 const LONGEST = 40;
 
-const cut = (text: string) =>
-  text.length > LONGEST ? `${text.slice(0, LONGEST - 1).trimEnd()}…` : text;
+const cut = (text: string) => cutText(text, LONGEST, LONGEST - 1);
 
 /**
  * The comment right above a statement, given everything between the statement before and its

@@ -6,6 +6,7 @@ import type { CellValue } from "@/features/grid/editing/changes";
 import { jsonSummary } from "@/features/grid/pretty";
 import { formatTemporal } from "@/features/grid/temporal";
 import { DEFAULT_DISPLAY, nullText, type DisplayPrefs } from "@/features/settings/generalPrefs";
+import { cutText } from "@/lib/cutText";
 
 /** Cells longer than this are cut for drawing; the full value stays in `data` for copy/overlay. */
 const MAX_DISPLAY = 200;
@@ -36,7 +37,7 @@ function nullCell(numeric: boolean, display: DisplayPrefs): GridCell {
 /** One line, not too long: new lines become ⏎ so a multi-line value stays on one row. */
 export function displayText(value: string): string {
   const oneLine = value.replace(/\r\n|\r|\n/g, "⏎");
-  return oneLine.length > MAX_DISPLAY ? `${oneLine.slice(0, MAX_DISPLAY)}…` : oneLine;
+  return cutText(oneLine, MAX_DISPLAY);
 }
 
 /** Edited cells get a yellow background (ANG-22), in both light and dark mode. */

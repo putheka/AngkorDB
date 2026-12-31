@@ -12,6 +12,7 @@ import {
   type Link,
   type Point,
 } from "./layout.ts";
+import { canCut, cutPlace, textCells } from "../../lib/cutText.ts";
 
 /** Colors as the SVG needs them: plain `#rrggbb` or `rgb()`, which every viewer reads. */
 export interface Palette {
@@ -52,8 +53,12 @@ const escape = (text: string) =>
 /** `text` cut with an ellipsis to fit `width` pixels at `charPx` a character. */
 export function fit(text: string, width: number, charPx: number): string {
   const max = Math.max(1, Math.floor(width / charPx));
-  const chars = [...text];
-  return chars.length <= max ? text : `${chars.slice(0, Math.max(1, max - 1)).join("")}…`;
+  if (textCells(text) <= max) return text;
+  let end = cutPlace(text, text.length - 1);
+  while (end > 1 && textCells(text.slice(0, end)) > max - 1) end = cutPlace(text, end - 1);
+  // One letter is always left, whole.
+  if (end <= 1) for (end = 1; !canCut(text, end);) end++;
+  return `${text.slice(0, end)}…`;
 }
 
 const num = (n: number) => String(Math.round(n * 100) / 100);

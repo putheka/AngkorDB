@@ -2,11 +2,12 @@
  * Small text helpers for the history list and the saved queries (ANG-33).
  * No imports from aliases at runtime: this runs under plain Node in the unit tests.
  */
+import { cutText } from "../../../lib/cutText.ts";
 
 /** The statement on one line: whitespace squeezed, cut at `max` characters with an ellipsis. */
 export function oneLine(sql: string, max = 140): string {
   const flat = sql.replace(/\s+/g, " ").trim();
-  return flat.length > max ? `${flat.slice(0, max).trimEnd()}…` : flat;
+  return cutText(flat, max);
 }
 
 /** `just now`, `5 min ago`, `3 h ago`, `yesterday`, `4 days ago`, or a date after two weeks. */

@@ -16,6 +16,7 @@
  * Only type imports: this runs under plain Node in the unit tests.
  */
 import type { ObjectKind, RefAction, SchemaDiagram } from "../../../bindings.ts";
+import { cutText } from "../../../lib/cutText.ts";
 
 // ---- the changes -----------------------------------------------------------------------------
 
@@ -552,7 +553,7 @@ const NAME_BYTES = 63;
 function checkName(what: string, name: string): string | null {
   if (name.trim() === "") return `Give the ${what} a name.`;
   if (new TextEncoder().encode(name).length > NAME_BYTES) {
-    return `The ${what} name "${name.slice(0, 20)}…" is longer than ${NAME_BYTES} bytes: Postgres would cut it.`;
+    return `The ${what} name "${cutText(name, 20)}" is longer than ${NAME_BYTES} bytes: Postgres would cut it.`;
   }
   return null;
 }

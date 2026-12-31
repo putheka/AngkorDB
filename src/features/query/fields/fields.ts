@@ -5,6 +5,7 @@
 import type { FieldValue, QueryField } from "../../../bindings.ts";
 import { checkValue } from "../../grid/editing/checkValue.ts";
 import { editorKindOf, type EditorKind } from "../../grid/editing/editorKind.ts";
+import { cutText } from "../../../lib/cutText.ts";
 
 /** By name. `null` is NULL; a name that is not there was never filled in. */
 export type FieldValues = Readonly<Record<string, string | null>>;
@@ -60,7 +61,7 @@ export const inWords = (values: readonly FieldValue[]) =>
     .map(({ name, value }) => {
       if (value === null) return `:${name} = NULL`;
       const line = value.replace(/\s+/g, " ");
-      return `:${name} = ${line.length > 40 ? `${line.slice(0, 40)}…` : line || "empty text"}`;
+      return `:${name} = ${cutText(line, 40) || "empty text"}`;
     })
     .join(", ");
 

@@ -9,6 +9,7 @@ import { qualifiedName, quoteIdent } from "../../lib/sql.ts";
 import type { TypeKind } from "../grid/columnHeader.ts";
 import { visibleColumns, type ColumnLayout } from "../grid/columns.ts";
 import { conditionText } from "../grid/filters.ts";
+import { cutText } from "../../lib/cutText.ts";
 
 /** What the rows are fetched with. */
 export interface AppliedFilter {
@@ -172,7 +173,7 @@ export function suggestName(
     ...(first ? [sortWords(first, kindOf(first.column))] : []),
   ];
   const name = capital(parts.join(", "));
-  const short = name.length > MAX_NAME ? `${name.slice(0, MAX_NAME - 1).trimEnd()}…` : name;
+  const short = cutText(name, MAX_NAME, MAX_NAME - 1);
   return freeName(short, taken);
 }
 

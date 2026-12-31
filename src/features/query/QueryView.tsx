@@ -47,6 +47,7 @@ import { cn } from "@/lib/utils";
 import { commands } from "@/lib/ipc";
 import { notify } from "@/lib/notify";
 import { useTabsStore, type QueryTab } from "@/stores/tabs";
+import { cutText } from "@/lib/cutText";
 
 const MIN_EDITOR = 96;
 const MIN_EDITOR_WIDTH = 240;
@@ -294,7 +295,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
             const ok = await approve({
               title: `Analyze a statement that changes ${connectionName}?`,
               lines: [
-                text.length > 80 ? `${text.slice(0, 80)}…` : text,
+                cutText(text, 80),
                 ...(fields.length > 0 ? [`With ${inWords(fields)}`] : []),
                 "It runs for real inside a transaction that is rolled back afterwards.",
               ],

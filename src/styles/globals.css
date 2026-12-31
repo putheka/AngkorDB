@@ -415,6 +415,17 @@ html.translucent-sidebar [data-canvas] {
 }
 
 /*
+ * Cut-off text hides what is outside its line, and in small sizes that is the top of Thai marks
+ * and the foot of Khmer ones (ANG-241). A pixel more shows them, and moves nothing.
+ */
+@layer components {
+  .truncate {
+    padding-block: 1px;
+    margin-block: -1px;
+  }
+}
+
+/*
  * Menus and popovers (ANG-230) grow a little from what opened them: Radix says where that is.
  * What a key opens or closes does so at once (`data-input`, see inputMode.ts).
  *

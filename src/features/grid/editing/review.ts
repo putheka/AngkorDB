@@ -5,6 +5,7 @@
 import type { CellValue } from "../../../bindings.ts";
 import { keyOf, revertCell, setNewCell, type ChangeSet } from "./changes.ts";
 import { nameOfRow, type Problem } from "./problems.ts";
+import { canCut, cutPlace } from "../../../lib/cutText.ts";
 
 export interface ReviewField {
   column: string;
@@ -120,31 +121,12 @@ const AROUND = 32;
 /** More of one side than this is not read letter by letter. */
 const MOST = 400;
 
-/** Between these two there is no gap: marks, joiners, stacked Khmer consonants, half an emoji. */
-const JOINED_BEFORE = /\p{M}|\u200d|\ufe0f|\p{Emoji_Modifier}/u;
-const JOINS_NEXT = new Set(["\u200d", "\u17d2"]);
-const isHalf = (code: number) => code >= 0xdc00 && code <= 0xdfff;
-
-/** Whether `text` can be cut at `at` without splitting something that is one letter to a reader. */
-function canCut(text: string, at: number): boolean {
-  if (at <= 0 || at >= text.length) return true;
-  if (isHalf(text.charCodeAt(at))) return false;
-  const next = String.fromCodePoint(text.codePointAt(at) ?? 0);
-  return !JOINED_BEFORE.test(next) && !JOINS_NEXT.has(text.charAt(at - 1));
-}
-
 const start = (text: string) => {
   if (text.length <= AROUND) return text;
-  let at = text.length - AROUND;
-  while (!canCut(text, at)) at--;
-  return `…${text.slice(at)}`;
+  return `…${text.slice(cutPlace(text, text.length - AROUND))}`;
 };
-const end = (text: string, most: number) => {
-  if (text.length <= most) return text;
-  let at = most;
-  while (!canCut(text, at)) at--;
-  return `${text.slice(0, at)}…`;
-};
+const end = (text: string, most: number) =>
+  text.length <= most ? text : `${text.slice(0, cutPlace(text, most))}…`;
 
 /** The part that changed, with a little of what is around it. */
 export function differenceOf(before: string, after: string): Difference {

@@ -5,6 +5,7 @@
 import type { Rectangle, Theme } from "@glideapps/glide-data-grid";
 
 import type { TypeKind } from "@/features/grid/columnHeader";
+import { cutPlace } from "@/lib/cutText";
 
 export interface HeaderMarks {
   kind: TypeKind;
@@ -59,8 +60,10 @@ function icon(
 /** `text`, cut with an ellipsis to fit `width`. */
 function fitted(ctx: CanvasRenderingContext2D, text: string, width: number): string {
   if (ctx.measureText(text).width <= width) return text;
-  let end = text.length - 1;
-  while (end > 0 && ctx.measureText(`${text.slice(0, end)}…`).width > width) end -= 1;
+  let end = cutPlace(text, text.length - 1);
+  while (end > 0 && ctx.measureText(`${text.slice(0, end)}…`).width > width) {
+    end = cutPlace(text, end - 1);
+  }
   return end > 0 ? `${text.slice(0, end)}…` : "";
 }
 

@@ -1,5 +1,6 @@
 /** What the row under the cursor of the search is about. Pure (unit-tested in Node). */
 import type { ConnectionConfig, DbObject, SavedQuery } from "../../bindings.ts";
+import { cutText } from "../../lib/cutText.ts";
 
 export type Subject =
   | {
@@ -75,5 +76,4 @@ export function objectOf(value: string, objects: readonly DbObject[]): DbObject 
 /** More than fits the preview; colouring a script of megabytes would hold up the search. */
 const SQL_SHOWN = 4000;
 
-export const previewSql = (sql: string): string =>
-  sql.length > SQL_SHOWN ? `${sql.slice(0, SQL_SHOWN)}…` : sql;
+export const previewSql = (sql: string): string => cutText(sql, SQL_SHOWN);

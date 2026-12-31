@@ -1,5 +1,6 @@
 /** `/name` writes a saved query (ANG-202). Pure (unit-tested in Node). */
 import type { SavedQuery } from "../../../bindings.ts";
+import { cutText } from "../../../lib/cutText.ts";
 
 /**
  * Where a `/name` that is being typed starts, or `null`. A slash is also a division and the start
@@ -31,6 +32,6 @@ export const slashOptions = (saved: readonly SavedQuery[]): SlashOption[] =>
   saved.map(({ name, folder, description, sql }) => ({
     label: `/${name}`,
     folder,
-    note: description || (sql.length > 400 ? `${sql.slice(0, 400)}…` : sql),
+    note: description || cutText(sql, 400),
     sql,
   }));

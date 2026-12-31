@@ -53,9 +53,19 @@ function cell(column: ColumnInfo, i: number): string | null {
     default:
       if (column.name === "email") return `user${i}@example.com`;
       if (column.name === "status") return ORDER_STATUS[i % ORDER_STATUS.length] ?? null;
+      if (column.name === "name" && SCRIPTS[i - 8]) return SCRIPTS[i - 8] ?? null;
       return `${column.name}-${i}`;
   }
 }
+
+/** Scripts that a tight row cuts off, or that start on the right (ANG-241). */
+const SCRIPTS = [
+  "ភាសាខ្មែរ ស្ត្រី ក្រុមហ៊ុន ញ៉ាំ",
+  "ภาษาไทย ที่ปู่ ญี่ปุ่น น้ำ",
+  "اللغة العربية مُحَمَّد",
+  "中文数据库 日本語 한국어",
+  "👩‍👩‍👧 🇰🇭 🙏🏽 ❤️",
+];
 
 const ORDER_STATUS = ["paid", "paid", "pending", "shipped", "paid", "cancelled"];
 

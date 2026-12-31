@@ -1,5 +1,6 @@
 /** Cells the grid draws itself, for reading: a check, a date apart from its time, array items. */
 import type { Rectangle, Theme } from "@glideapps/glide-data-grid";
+import { isRightToLeft } from "@/lib/cutText";
 
 const PADDING_LEFT = 0.5;
 
@@ -127,7 +128,8 @@ export function drawFound(
   const top = rect.y + (rect.height - height) / 2;
   let marked = false;
   // A letter that gets longer in lower case would put the marks in the wrong place.
-  const sure = lower.length === text.length;
+  // Text from the right is drawn in another order than it is stored.
+  const sure = lower.length === text.length && !isRightToLeft(text);
   for (let at = lower.indexOf(needle); sure && at !== -1;) {
     const x = from + ctx.measureText(text.slice(0, at)).width;
     if (x > end - 4) break;

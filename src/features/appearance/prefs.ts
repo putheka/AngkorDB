@@ -77,12 +77,12 @@ export function resolveDark(mode: AppearanceMode, systemDark: boolean): boolean 
 }
 
 /**
- * Row height that fits the font: a row must hold a line of text with some air, whatever
- * the density and the font size are.
+ * Row height that fits the font, whatever the density and the font size are. Thai stacks two marks
+ * above a letter and Khmer puts consonants below: with less than this they are cut off.
  */
 export function gridMetrics(prefs: Pick<AppearancePrefs, "density" | "gridFontSize">): GridMetrics {
   const base = DENSITY_METRICS[prefs.density];
-  const least = Math.ceil(prefs.gridFontSize * 1.5);
+  const least = Math.ceil(prefs.gridFontSize * 1.65);
   return { ...base, rowHeight: Math.max(base.rowHeight, least) };
 }
 

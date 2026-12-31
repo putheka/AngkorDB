@@ -8,6 +8,7 @@ import {
   type ChangingStatement,
 } from "@/features/safety/impact";
 import { commands } from "@/lib/ipc";
+import { cutText } from "@/lib/cutText";
 
 const MAX_SHOWN = 5;
 
@@ -55,7 +56,7 @@ export async function approveChangingSql(
   const shown = pickShown(changing, MAX_SHOWN).map((statement): ApprovalLine => {
     const text = statement.text.replace(/\s+/g, " ");
     return {
-      text: text.length > 80 ? `${text.slice(0, 80)}…` : text,
+      text: cutText(text, 80),
       warning: statement.missingWhere ? "No WHERE: this can touch every row." : undefined,
       details: !statement.countable
         ? undefined

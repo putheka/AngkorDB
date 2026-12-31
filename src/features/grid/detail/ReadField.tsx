@@ -5,6 +5,7 @@ import type { ColumnInfo } from "@/bindings";
 import { columnFacts } from "@/features/grid/columnHeader";
 import type { CellValue } from "@/features/grid/editing/changes";
 import { cn } from "@/lib/utils";
+import { cutText } from "@/lib/cutText";
 
 /** `bytea` is shown by its size, not its hex. */
 const BYTEA_OID = 17;
@@ -14,7 +15,7 @@ const LONGEST = 1000;
 
 function shownText(column: ColumnInfo, text: string): string {
   if (column.typeOid !== BYTEA_OID) {
-    return text.length > LONGEST ? `${text.slice(0, LONGEST)}…` : text;
+    return cutText(text, LONGEST);
   }
   const bytes = Math.max(0, Math.floor((text.length - 2) / 2));
   return `${bytes.toLocaleString("en-US")} ${bytes === 1 ? "byte" : "bytes"}`;
@@ -42,7 +43,7 @@ export function ReadField({
       className="group grid shrink-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-2 rounded-md px-2 py-1 text-xs hover:bg-muted/60"
     >
       <span
-        className="truncate py-0.5 text-muted-foreground"
+        className="my-0 truncate py-0.5 leading-normal text-muted-foreground"
         title={[column.name, ...columnFacts(column.typeName, column)].join("\n")}
       >
         {column.name}
@@ -71,8 +72,9 @@ export function ReadField({
           className="min-w-0 flex-1 cursor-text rounded px-1 py-0.5 text-left select-text focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
         >
           <span
+            dir="auto"
             className={cn(
-              "line-clamp-3 break-all",
+              "line-clamp-3 text-start leading-normal break-all",
               value.kind !== "value" && "text-muted-foreground italic",
             )}
           >

@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import type { ForeignKeyGroup } from "@/features/grid/foreignKeys";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
+import { cutText } from "@/lib/cutText";
 
 /** Rows offered at most. */
 const LIMIT = 100;
@@ -17,7 +18,7 @@ interface FkPickerProps {
   onClose: () => void;
 }
 
-const short = (text: string, max = 28) => (text.length > max ? `${text.slice(0, max)}…` : text);
+const short = (text: string, max = 28) => cutText(text, max);
 
 /**
  * Choose the row a foreign key should point at: search the referenced column of the target table

@@ -3,6 +3,7 @@
  * only, and every one gives back `null` for anything it doesn't fully understand, so the value is
  * then shown as the database sent it. No alias imports (unit-tested in Node).
  */
+import { cutText } from "../../lib/cutText.ts";
 
 const KEYS_SHOWN = 4;
 
@@ -65,9 +66,7 @@ export function arrayPreview(text: string): { items: string[]; total: number } |
   if (text.length > MAX_READ) return null;
   const all = arrayItems(text);
   if (!all) return null;
-  const items = all
-    .slice(0, MAX_ITEMS)
-    .map((item) => (item.length > MAX_ITEM_CHARS ? `${item.slice(0, MAX_ITEM_CHARS)}…` : item));
+  const items = all.slice(0, MAX_ITEMS).map((item) => cutText(item, MAX_ITEM_CHARS));
   return { items, total: all.length };
 }
 

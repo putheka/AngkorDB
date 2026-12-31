@@ -1,4 +1,5 @@
 import type { ResultColumn } from "@/bindings";
+import { textCells } from "../../lib/cutText.ts";
 
 /** Which columns are shown, in what order and how wide. Kept per tab, by column name. */
 export interface ColumnLayout {
@@ -181,12 +182,12 @@ const CHAR_WIDTH = 7.4;
 
 /** A width that fits the title and what the first rows hold, within sane limits. */
 export function autoWidth(column: ResultColumn, index: number, rows: (string | null)[][]): number {
-  let longest = column.name.length + 7; // room for the type, a key or link and the sort arrow
+  let longest = textCells(column.name) + 7; // room for the type, a key or link and the sort arrow
   for (const row of rows.slice(0, SAMPLE_ROWS)) {
     const text = row[index];
     longest = Math.max(
       longest,
-      Math.min(text === null || text === undefined ? 4 : text.length, 60),
+      Math.min(text === null || text === undefined ? 4 : textCells(text.slice(0, 120)), 60),
     );
   }
   return Math.round(Math.min(Math.max(longest * CHAR_WIDTH + 28, 80), MAX_AUTO_WIDTH));

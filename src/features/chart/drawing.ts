@@ -3,6 +3,7 @@
  * be on. One path for each series, so that 10,000 points are a handful of elements. Pure.
  */
 import type { ChartData, Series } from "./chartModel.ts";
+import { cutPlace, textCells } from "../../lib/cutText.ts";
 
 export interface Tick {
   at: number;
@@ -177,12 +178,12 @@ export function timeText(ms: number): string {
 // ---- Layout ------------------------------------------------------------------------------------
 
 /** About how wide text is at the 11 pixels that charts are written in. */
-const textWidth = (text: string) => text.length * 6.3;
+const textWidth = (text: string) => textCells(text) * 6.3;
 const LONGEST_NAME = 26;
 const cut = (text: string) =>
   // In the middle: names that begin alike differ at the end.
   text.length > LONGEST_NAME
-    ? `${text.slice(0, 15).trimEnd()}…${text.slice(-10).trimStart()}`
+    ? `${text.slice(0, cutPlace(text, 15)).trimEnd()}…${text.slice(cutPlace(text, text.length - 10)).trimStart()}`
     : text;
 
 const THICKEST = 24;

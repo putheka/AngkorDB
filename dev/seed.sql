@@ -78,7 +78,8 @@ VALUES
    NULL, decode(repeat('ab', 512), 'hex'), '10.0.0.0/8', '1 year 2 mons 3 days', '1970-01-01',
    '00:00', '[2020-01-01,)', repeat('Very long text. ', 500));
 
-INSERT INTO public.users (email, name, country, status, balance, rating, profile)
+-- The first of these have a bio in a script that a tight row cuts off, or that starts on the right.
+INSERT INTO public.users (email, name, country, status, balance, rating, profile, bio)
 SELECT
   'user' || g || '@example.com',
   'User ' || g,
@@ -86,7 +87,9 @@ SELECT
   (ARRAY['active', 'invited', 'suspended'])[1 + g % 3]::public.user_status,
   round((random() * 10000)::numeric, 6),
   CASE WHEN g % 7 = 0 THEN NULL ELSE round((random() * 5)::numeric, 2) END,
-  jsonb_build_object('seq', g)
+  jsonb_build_object('seq', g),
+  (ARRAY['ភាសាខ្មែរ ស្ត្រី ក្រុមហ៊ុន ញ៉ាំ', 'ภาษาไทย ที่ปู่ ญี่ปุ่น น้ำ', 'اللغة العربية مُحَمَّد',
+         '中文数据库 日本語 한국어', '👩‍👩‍👧 🇰🇭 🙏🏽 ❤️'])[g]
 FROM generate_series(1, 200) g;
 
 -- ---------------------------------------------------------------------------

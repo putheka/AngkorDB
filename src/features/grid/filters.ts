@@ -1,5 +1,6 @@
 import type { Filter, FilterOp } from "../../bindings.ts";
 import type { TypeKind } from "./columnHeader.ts";
+import { cutText } from "../../lib/cutText.ts";
 
 /** What an operator needs typed in. `list` is one box with comma-separated values. */
 export type Arity = 0 | 1 | 2 | "list";
@@ -240,7 +241,7 @@ export function changeOperator(text: ConditionText, op: FilterOp): ConditionText
 }
 
 const LONG = 40;
-const cut = (text: string) => (text.length > LONG ? `${text.slice(0, LONG - 1)}…` : text);
+const cut = (text: string) => cutText(text, LONG, LONG - 1);
 
 /** `status is active`, in the three parts a chip shows. */
 export function describeCondition(

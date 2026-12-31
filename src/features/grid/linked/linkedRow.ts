@@ -1,6 +1,7 @@
 /** What to show of the row a foreign key points at. Pure (unit-tested in Node). */
 import type { ColumnInfo, ResultColumn } from "../../../bindings.ts";
 import { nameColumns, rowTitle } from "../detail/rowTitle.ts";
+import { cutText } from "../../../lib/cutText.ts";
 
 /** How many of its fields the card has room for. */
 const FIELDS = 6;
@@ -49,7 +50,7 @@ export function linkedRow(
       .map(({ name, typeName, value }) => ({
         column: name,
         typeName,
-        value: value !== null && value.length > LONGEST ? `${value.slice(0, LONGEST)}…` : value,
+        value: value === null ? null : cutText(value, LONGEST),
       })),
     more: rest.length - shown.size,
   };

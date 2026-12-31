@@ -22,6 +22,7 @@ import { summarize } from "@/features/query/summarize";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
+import { cutText } from "@/lib/cutText";
 
 const number = new Intl.NumberFormat("en-US");
 
@@ -391,7 +392,7 @@ function Message({
         </span>
       </div>
       <p className="mt-1 truncate font-mono text-muted-foreground" title={oneLine}>
-        {oneLine.length > 160 ? `${oneLine.slice(0, 160)}…` : oneLine}
+        {cutText(oneLine, 160)}
       </p>
       {statement.notices.map((notice, i) => (
         <NoticeLine key={i} notice={notice} />

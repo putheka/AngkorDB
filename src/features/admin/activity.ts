@@ -1,6 +1,7 @@
 /** What the process list shows: which rows, in what order, and who blocks whom. */
 import type { Backend } from "@/bindings";
 import { formatDuration } from "../../lib/format.ts";
+import { cutText } from "../../lib/cutText.ts";
 
 export interface ActivityFilter {
   /** Hide connections that are doing nothing (`idle`). One waiting inside a transaction stays. */
@@ -148,5 +149,5 @@ export function describeBlocker({ backend: b, waiting }: LockNode): string {
 /** The query on one line, cut to `max` characters, for a table cell. */
 export function oneLine(query: string, max = 160): string {
   const flat = query.replace(/\s+/g, " ").trim();
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+  return cutText(flat, max, max - 1);
 }

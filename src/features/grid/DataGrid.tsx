@@ -98,6 +98,7 @@ import { errorMessage } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { useAppearance } from "@/stores/appearance";
 import { useGeneral } from "@/stores/general";
+import { isRightToLeft } from "@/lib/cutText";
 
 /** The row-number column is column 0 of the grid's own coordinates; ours start after it. */
 const ROW_MARKER_OFFSET = 1;
@@ -808,7 +809,7 @@ export function DataGrid({
         drawDateTime(ctx, room, cellTheme, cell.displayData, called);
       } else drawContent();
       if (cell.kind !== GridCellKind.Text) return;
-      const right = cell.contentAlign === "right";
+      const right = cell.contentAlign === "right" || isRightToLeft(cell.displayData);
 
       // An arrow where the key can be followed: on the side the text is not (numbers sit on the right).
       const name = visible[col]?.column.name;
