@@ -1,6 +1,6 @@
 import type { DbObject, ObjectKind } from "@/bindings";
 import { GROUPS, isOpenable } from "@/features/sidebar/treeRows";
-import { fuzzyMatch } from "@/lib/fuzzy";
+import { nearMatch, withoutPoorGuesses } from "@/lib/fuzzy";
 
 /** An item that matched the search, with the letters to draw in bold. */
 export interface Match<T> {
@@ -8,6 +8,8 @@ export interface Match<T> {
   /** Positions in the item's label. */
   indices: number[];
   score: number;
+  /** Found with a typo. */
+  guess?: boolean;
 }
 
 /** Rows drawn for a search: enough to scroll, few enough to stay instant. */
@@ -34,9 +36,13 @@ const byKey = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * Objects matching `query`, best first. A query with a dot (`billing.inv`) is matched against
- * `schema.name`, anything else against the name alone.
+ * `schema.name`, anything else against the name alone. `boost` is what the use of each adds.
  */
-export function matchObjects(objects: readonly DbObject[], query: string): Match<DbObject>[] {
+export function matchObjects(
+  objects: readonly DbObject[],
+  query: string,
+  boost: ReadonlyMap<string, number>,
+): Match<DbObject>[] {
   const needle = query.trim();
   if (!needle) return [];
   const qualified = needle.includes(".");
@@ -44,15 +50,18 @@ export function matchObjects(objects: readonly DbObject[], query: string): Match
   const matches: (Match<DbObject> & { key: string })[] = [];
   for (const object of objects) {
     const text = qualified ? `${object.schema}.${object.name}` : object.name;
-    const found = fuzzyMatch(needle, text);
+    const found = nearMatch(needle, text);
     if (!found) continue;
     // Bold only what falls in the name, which is the part drawn bold.
     const offset = qualified ? object.schema.length + 1 : 0;
     const indices = found.indices.filter((i) => i >= offset).map((i) => i - offset);
-    matches.push({ item: object, indices, score: found.score, key: sortKey(object.name) });
+    const score = found.score + (boost.get(objectUseId(object)) ?? 0);
+    matches.push({ item: object, indices, score, guess: found.guess, key: sortKey(object.name) });
   }
-  matches.sort((a, b) => b.score - a.score || byKey(a.key, b.key));
-  return matches.slice(0, MAX_ROWS).map(({ item, indices, score }) => ({ item, indices, score }));
+  return withoutPoorGuesses(matches)
+    .sort((a, b) => b.score - a.score || byKey(a.key, b.key))
+    .slice(0, MAX_ROWS)
+    .map(({ item, indices, score, guess }) => ({ item, indices, score, guess: guess ?? false }));
 }
 
 /** With nothing typed: tables and views first, then the rest, each A to Z. */
@@ -79,6 +88,9 @@ export function resolveRecents(
   });
 }
 
+/** What the use of an object is remembered by. */
+export const objectUseId = (o: { schema: string; name: string }) => `object:${identity(o)}`;
+
 const identity = (o: { schema: string; name: string }) => `${o.schema}.${o.name}`;
 
 /** Filter and rank any list by a label. An empty query keeps everything in its order. */
@@ -91,10 +103,10 @@ export function matchLabels<T>(
   if (!needle) return items.map((item) => ({ item, indices: [], score: 0 }));
   const matches: Match<T>[] = [];
   for (const item of items) {
-    const found = fuzzyMatch(needle, label(item));
-    if (found) matches.push({ item, indices: found.indices, score: found.score });
+    const found = nearMatch(needle, label(item));
+    if (found) matches.push({ item, ...found });
   }
-  return matches.sort((a, b) => b.score - a.score);
+  return withoutPoorGuesses(matches).sort((a, b) => b.score - a.score);
 }
 
 /** Add `entry` in front, drop an older copy of it, keep the newest few. */

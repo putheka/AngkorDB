@@ -2,7 +2,7 @@
  * One list for everything ⌘K finds: scopes, and how results of different kinds are put in one
  * order. Pure; no alias imports (unit-tested in Node).
  */
-import { fuzzyMatch } from "../../lib/fuzzy.ts";
+import { nearMatch, withoutPoorGuesses } from "../../lib/fuzzy.ts";
 
 /** What the search is narrowed to; `all` is everything but columns. */
 export type Scope = "all" | "tables" | "commands" | "databases" | "columns";
@@ -52,26 +52,42 @@ export interface Hit<T> {
   item: T;
   indices: number[];
   score: number;
+  /** Found with a typo. */
+  guess?: boolean;
 }
 
 export interface Rankable {
   kind: Kind;
   label: string;
+  /** What its use is remembered by. */
+  id?: string;
 }
+
+const NO_BOOSTS: ReadonlyMap<string, number> = new Map();
 
 const byRank = (a: Hit<Rankable>, b: Hit<Rankable>) =>
   b.score - a.score || ORDER.indexOf(a.item.kind) - ORDER.indexOf(b.item.kind);
 
-/** The items whose label matches, best first. An empty query keeps everything in its order. */
-export function rank<T extends Rankable>(items: readonly T[], query: string): Hit<T>[] {
+/**
+ * The items whose label matches, best first; `boost` is what their use adds. An empty query keeps
+ * everything in its order.
+ */
+export function rank<T extends Rankable>(
+  items: readonly T[],
+  query: string,
+  boost: ReadonlyMap<string, number> = NO_BOOSTS,
+): Hit<T>[] {
   const needle = query.trim();
   if (needle === "") return items.map((item) => ({ item, indices: [], score: 0 }));
   const hits: Hit<T>[] = [];
   for (const item of items) {
-    const found = fuzzyMatch(needle, item.label);
-    if (found) hits.push({ item, indices: found.indices, score: found.score });
+    const found = nearMatch(needle, item.label);
+    if (!found) continue;
+    const { indices, guess } = found;
+    const score = found.score + (boost.get(item.id ?? "") ?? 0);
+    hits.push({ item, indices, score, guess });
   }
-  return hits.sort(byRank);
+  return withoutPoorGuesses(hits).sort(byRank);
 }
 
 /**
@@ -84,7 +100,7 @@ export function mergeHits<T extends Rankable>(
   about: readonly T[],
   limit: number,
 ): Hit<T>[] {
-  const all = lists.flat().sort(byRank);
+  const all = withoutPoorGuesses(lists.flat()).sort(byRank);
   const needle = query.trim().toLowerCase();
   const isExact = ({ item }: Hit<T>) =>
     item.kind === "object" && item.label.toLowerCase() === needle;

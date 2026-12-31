@@ -1,4 +1,4 @@
-import { XIcon } from "lucide-react";
+import { ChevronDownIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { use, useMemo, useState } from "react";
 
 import type { DbObject } from "@/bindings";
@@ -13,13 +13,14 @@ import {
 import type { ObjectActionId } from "@/features/objects/objectActions";
 import { useObjectActions } from "@/features/objects/useObjectActions";
 import { ActionList } from "@/features/palette/ActionList";
-import { ChosenObject } from "@/features/palette/chosenObject";
+import { ChooseRow, ChosenObject } from "@/features/palette/chosenObject";
 import { ColumnResults } from "@/features/palette/ColumnResults";
 import { DatabaseResults } from "@/features/palette/DatabaseResults";
 import {
   defaultObjects,
   matchObjects,
   MAX_ROWS,
+  objectUseId,
   resolveRecents,
   type Match,
 } from "@/features/palette/items";
@@ -37,9 +38,11 @@ import {
 import { useRecents } from "@/features/palette/recents";
 import { RowJumpResults } from "@/features/palette/RowJumpResults";
 import { useAllObjects } from "@/features/palette/useAllObjects";
-import { entriesAbout, useEntries, type Entry } from "@/features/palette/useEntries";
+import { boosts, startOrder, type Use } from "@/features/palette/usage";
+import { useUsage } from "@/features/palette/usageStore";
+import { entriesAbout, LIKELY, useEntries, type Entry } from "@/features/palette/useEntries";
 import { Highlighted } from "@/features/sidebar/Highlighted";
-import { OBJECT_ICONS } from "@/features/sidebar/objectIcons";
+import { OBJECT_COLORS, OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import { isOpenable } from "@/features/sidebar/treeRows";
 import { useSwitchDatabase } from "@/features/sidebar/useSchema";
 import { errorMessage } from "@/lib/errors";
@@ -49,6 +52,14 @@ import { usePaletteStore } from "@/stores/palette";
 import { tableTabId, useTabsStore } from "@/stores/tabs";
 
 const NO_RECENTS: never[] = [];
+const NO_USES: Use[] = [];
+
+/** What the use of things adds to their score, as of when the search was opened. */
+function useBoosts(connectionId: string) {
+  const uses = useUsage((s) => s.byConnection[connectionId]) ?? NO_USES;
+  const [now] = useState(() => Date.now());
+  return useMemo(() => boosts(uses, now), [uses, now]);
+}
 
 const OBJECT_KIND: Partial<Record<DbObject["kind"], string>> = {
   view: "view",
@@ -261,7 +272,8 @@ const START_GROUPS: { kind: Kind; heading: string }[] = [
   { kind: "schema", heading: "Schemas" },
   { kind: "connection", heading: "Connections" },
 ];
-const START_RECENTS = 5;
+/** Rows of a group, until more are asked for. */
+const START_ROWS = 5;
 
 const asEntry = ({ item, ...hit }: Match<DbObject>): Hit<ObjectEntry> => ({
   ...hit,
@@ -286,17 +298,23 @@ function EverythingResults({
   const recents = useRecents((s) => s.byConnection[connectionId]) ?? NO_RECENTS;
   const manySchemas = useMemo(() => new Set(objects.map((o) => o.schema)).size > 1, [objects]);
   const everything = useEntries(connectionId);
+  const boost = useBoosts(connectionId);
+  const note = useUsage((s) => s.note);
+  const chooseRow = use(ChooseRow);
+  const [opened, setOpened] = useState<ReadonlySet<Kind>>(new Set());
   // Settings are among the commands, once something is typed: there are many.
   const wanted = (kind: Kind) =>
     kind === only || (only === "command" && kind === "setting" && query.trim() !== "");
   const entries = only ? everything.filter((e) => wanted(e.kind)) : everything;
   const found = useMemo(
-    () => (only ? [] : matchObjects(objects, query).map(asEntry)),
-    [only, objects, query],
+    () => (only ? [] : matchObjects(objects, query, boost).map(asEntry)),
+    [only, objects, query, boost],
   );
 
   const choose = (entry: Entry) => {
     onError(null);
+    // A tab is gone once it is closed: there is nothing to remember.
+    if (entry.kind !== "tab") note(connectionId, entry.id);
     if (entry.database !== undefined) {
       // Stay open until the switch works, so a failure can be shown here.
       switchDatabase.mutate(entry.database, {
@@ -314,7 +332,9 @@ function EverythingResults({
       value={`${group}:${hit.item.object.kind}:${hit.item.object.oid}`}
       match={{ ...hit, item: hit.item.object }}
       showSchema={manySchemas}
+      lineUp
       onChoose={(object) => {
+        note(connectionId, objectUseId(object));
         close();
         openObject(object);
       }}
@@ -325,7 +345,7 @@ function EverythingResults({
   );
 
   if (query.trim() === "") {
-    const recent = only ? [] : resolveRecents(recents, objects).slice(0, START_RECENTS);
+    const recent = only ? [] : resolveRecents(recents, objects).slice(0, START_ROWS);
     return (
       <>
         {recent.length > 0 && (
@@ -334,10 +354,29 @@ function EverythingResults({
           </CommandGroup>
         )}
         {START_GROUPS.map(({ kind, heading }) => {
-          const group = entries.filter((e) => e.kind === kind);
-          return group.length === 0 ? null : (
+          const ofKind = entries.filter((e) => e.kind === kind);
+          const group = kind === "command" ? startOrder(ofKind, boost, LIKELY) : ofKind;
+          if (group.length === 0) return null;
+          const more = only || opened.has(kind) ? 0 : Math.max(0, group.length - START_ROWS);
+          const shown = more > 0 ? group.slice(0, START_ROWS) : group;
+          return (
             <CommandGroup key={kind} heading={heading}>
-              {rank(group, "").map((hit) => entryRow(hit, false))}
+              {rank(shown, "").map((hit) => entryRow(hit, false))}
+              {more > 0 && (
+                <CommandItem
+                  value={`more:${kind}`}
+                  onSelect={() => {
+                    setOpened(new Set([...opened, kind]));
+                    // This row is gone then: the first new one is chosen, not the top of the list.
+                    const next = group[START_ROWS];
+                    if (next) requestAnimationFrame(() => chooseRow(next.id));
+                  }}
+                  className="text-muted-foreground"
+                >
+                  <ChevronDownIcon />
+                  Show {more} more
+                </CommandItem>
+              )}
             </CommandGroup>
           );
         })}
@@ -350,7 +389,12 @@ function EverythingResults({
   const others = entries.filter((e) => e.kind !== "tab" || !known.has(e.id.slice("tab:".length)));
   const named = found.find((h) => h.item.label.toLowerCase() === query.trim().toLowerCase());
   const about = named ? entriesAbout(named.item.object) : [];
-  const hits = mergeHits<ObjectEntry | Entry>([found, rank(others, query)], query, about, MAX_ROWS);
+  const hits = mergeHits<ObjectEntry | Entry>(
+    [found, rank(others, query, boost)],
+    query,
+    about,
+    MAX_ROWS,
+  );
   if (hits.length === 0) {
     return <CommandEmpty>{pending ? "Searching…" : "Nothing matches."}</CommandEmpty>;
   }
@@ -365,6 +409,9 @@ function EverythingResults({
   );
 }
 
+/** As wide in every row, so that what is in front of it lines up. */
+const SHORTCUT_COLUMN = "w-12 shrink-0 text-right";
+
 function EntryRow({
   hit: { item, indices },
   sayKind,
@@ -376,22 +423,27 @@ function EntryRow({
   onChoose: (entry: Entry) => void;
 }) {
   const Icon = item.icon;
-  const kind =
-    sayKind && item.kind !== "object" && item.kind !== "column" ? KIND_LABEL[item.kind] : null;
+  const kind = item.kind !== "object" && item.kind !== "column" ? KIND_LABEL[item.kind] : null;
   return (
     <CommandItem value={item.id} onSelect={() => onChoose(item)}>
-      <Icon className="text-muted-foreground" />
+      <Icon className={item.color ?? "text-muted-foreground"} />
       <span className="min-w-0 flex-1 truncate">
         <Highlighted text={item.label} indices={indices} />
       </span>
-      {(item.current || item.hint || kind) && (
-        <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-          {item.current && <span>current</span>}
-          {item.hint && <span>{item.hint}</span>}
-          {kind && <span>{kind}</span>}
-        </span>
+      {item.warns && (
+        <TriangleAlertIcon
+          role="img"
+          aria-label="Changes or deletes something"
+          className="size-3.5 text-warning"
+        />
       )}
-      {item.shortcut && <CommandShortcut>{item.shortcut}</CommandShortcut>}
+      <span className="flex max-w-[45%] shrink-0 items-center gap-2 text-xs text-muted-foreground">
+        {item.current && <span>current</span>}
+        {item.hint && <span className="truncate">{item.hint}</span>}
+        {/* The heading of a group says it to the eye, not to VoiceOver. */}
+        {kind && <span className={sayKind ? "shrink-0" : "sr-only"}>{kind}</span>}
+      </span>
+      <CommandShortcut className={SHORTCUT_COLUMN}>{item.shortcut}</CommandShortcut>
     </CommandItem>
   );
 }
@@ -402,11 +454,14 @@ function ObjectResults({ connectionId, query }: { connectionId: string; query: s
   const recents = useRecents((s) => s.byConnection[connectionId]) ?? NO_RECENTS;
   const manySchemas = useMemo(() => new Set(objects.map((o) => o.schema)).size > 1, [objects]);
 
-  const matches = useMemo(() => matchObjects(objects, query), [objects, query]);
+  const boost = useBoosts(connectionId);
+  const note = useUsage((s) => s.note);
+  const matches = useMemo(() => matchObjects(objects, query, boost), [objects, query, boost]);
   const recent = useMemo(() => resolveRecents(recents, objects), [recents, objects]);
   const all = useMemo(() => defaultObjects(objects), [objects]);
 
   const choose = (object: DbObject) => {
+    note(connectionId, objectUseId(object));
     close();
     openObject(object);
   };
@@ -447,11 +502,14 @@ function ObjectRow({
   value,
   match,
   showSchema,
+  lineUp = false,
   onChoose,
 }: {
   value: string;
   match: Match<DbObject>;
   showSchema: boolean;
+  /** Rows with a shortcut are in the same list. */
+  lineUp?: boolean;
   onChoose: (object: DbObject) => void;
 }) {
   const { item } = match;
@@ -462,16 +520,17 @@ function ObjectRow({
   );
   return (
     <CommandItem value={value} onSelect={() => onChoose(item)}>
-      <Icon className="text-muted-foreground" />
+      <Icon className={OBJECT_COLORS[item.kind]} />
       <span className="min-w-0 flex-1 truncate">
         <Highlighted text={item.name} indices={match.indices} />
         {item.detail && <span className="ml-1 text-xs text-muted-foreground">{item.detail}</span>}
       </span>
       <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
         {isOpen && <span>open</span>}
-        {kind && <span>{kind}</span>}
+        {kind ? <span>{kind}</span> : <span className="sr-only">table</span>}
         {showSchema && <span>{item.schema}</span>}
       </span>
+      {lineUp && <CommandShortcut className={SHORTCUT_COLUMN} />}
     </CommandItem>
   );
 }

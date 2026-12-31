@@ -21,7 +21,7 @@ import { SAFE_MODE_INFO } from "@/features/connections/safeMode";
 import { useConnections } from "@/features/connections/useConnections";
 import { typeKind } from "@/features/grid/columnHeader";
 import { TYPE_PATHS } from "@/features/grid/headerDraw";
-import { ChosenObject } from "@/features/palette/chosenObject";
+import { ChooseRow, ChosenObject } from "@/features/palette/chosenObject";
 import { PREVIEW_FROM, PREVIEW_WIDTH } from "@/features/palette/place";
 import { objectOf, previewSql, subjectOf, type Subject } from "@/features/palette/preview";
 import { useAllObjects } from "@/features/palette/useAllObjects";
@@ -84,7 +84,9 @@ export function PreviewedCommand({
           if (object && onChosenKey(e, object)) e.preventDefault();
         }}
       >
-        <ChosenObject value={object}>{children}</ChosenObject>
+        <ChooseRow value={setValue}>
+          <ChosenObject value={object}>{children}</ChosenObject>
+        </ChooseRow>
       </Command>
       {instead}
       {wide && <PalettePreview connectionId={connectionId} value={value} onKeep={setValue} />}
