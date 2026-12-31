@@ -318,10 +318,19 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
           analyze,
           fields,
         );
+        const of = JSON.stringify([picked.sql.replace(/\s+/g, " ").trim(), fields]);
+        const last = useQueryViews.getState().views[tab.id]?.plan;
+        const comparable = last?.of === of && last.analyze === analyze;
+        // An error in between (a typo in the index) doesn't lose the plan to compare with.
+        const before = !comparable
+          ? null
+          : last.run.outcome.kind === "plan"
+            ? last.run
+            : last.before;
         update({
           running: false,
           startedAt: null,
-          plan: { id: nextRunId(), analyze, base: picked.base, run: result },
+          plan: { id: nextRunId(), analyze, base: picked.base, run: result, of, before },
           resultTab: { kind: "plan" },
         });
         if (result.outcome.kind === "error" && result.outcome.offset !== null) {

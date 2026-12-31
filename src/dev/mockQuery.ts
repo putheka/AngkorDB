@@ -22,7 +22,14 @@ import type {
   TxState,
 } from "@/bindings";
 import { recordHistory } from "@/dev/mockHistory";
-import { BIG_SCAN_PLAN, JOIN_PLAN, UPDATE_PLAN, planWithoutActuals } from "@/dev/planFixtures";
+import {
+  BIG_INDEX_PLAN,
+  BIG_SCAN_PLAN,
+  JOIN_PLAN,
+  SUBQUERY_PLAN,
+  UPDATE_PLAN,
+  planWithoutActuals,
+} from "@/dev/planFixtures";
 import { mockTableData } from "@/dev/mockRows";
 import { appError, sleep, type Handler } from "@/dev/mockSupport";
 import { spanAt } from "@/features/query/statementMarks";
@@ -110,6 +117,8 @@ export function statementAt(sql: string, cursor: number): TextRange | null {
   return found ? { start: found.start, end: found.end } : null;
 }
 
+/** Statements that were explained before. */
+const explained = new Set<string>();
 const cancelled = new Set<string>();
 const knownTabs = new Set<string>();
 /** Each query tab's transaction, as the real server would keep it on the tab's connection. */
@@ -474,8 +483,15 @@ export function createQueryHandlers(requireOpen: (id: string) => void): Record<s
         };
       }
 
+      // Explained again, it is as if an index was made in between.
+      const again = explained.has(text);
+      explained.add(text);
       const plan = /metrics_big/i.test(text)
-        ? BIG_SCAN_PLAN
+        ? /\(\s*select/i.test(text)
+          ? SUBQUERY_PLAN
+          : again
+            ? BIG_INDEX_PLAN
+            : BIG_SCAN_PLAN
         : kind.kind !== "read"
           ? UPDATE_PLAN
           : JOIN_PLAN;

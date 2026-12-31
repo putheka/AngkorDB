@@ -26,6 +26,16 @@ export interface PlanNode {
   depth: number;
   /** `Seq Scan`, `Hash Left Join`, `Partial Aggregate`, … as Postgres would write it in text. */
   name: string;
+  /** `Seq Scan`, `Aggregate`, …: the plain node type, without the join type and the like. */
+  type: string;
+  /** The table it reads or writes, without its alias. */
+  table: string | null;
+  index: string | null;
+  /**
+   * Something above it may stop asking before it has given all its rows (a `LIMIT`, a join that
+   * needs one match): fewer rows than expected say nothing then.
+   */
+  mayStop: boolean;
   /** What it works on: `public.users u`, `idx_orders_user`, … */
   target: string | null;
   startupCost: number;
@@ -50,6 +60,8 @@ export interface PlanNode {
   relationship: string | null;
   /** `InitPlan 1`, `SubPlan 2`, `CTE x`. */
   subplanName: string | null;
+  /** For a `CTE Scan`: which `WITH` part it reads. */
+  cteName: string | null;
   children: PlanNode[];
 }
 
@@ -64,6 +76,8 @@ export interface ParsedPlan {
   hottest: PlanNode | null;
   /** What the share of each node is a share of: execution time, or the root's cost. */
   basis: "time" | "cost";
+  /** 8 kB blocks that were not in the memory of the server; `null` when not counted. */
+  readBlocks: number | null;
   triggers: { name: string; ms: number | null; calls: number | null }[];
 }
 
@@ -203,12 +217,37 @@ function bufferLine(raw: Raw): string | null {
 
 // ---- Parsing -----------------------------------------------------------------------------------
 
+/** These take in everything before they give anything. */
+function takesAll(raw: Raw): boolean {
+  const type = str(raw["Node Type"]);
+  if (type === "Aggregate") return str(raw["Strategy"]) !== "Sorted";
+  if (type === "SetOp") return str(raw["Strategy"]) === "Hashed";
+  return type === "Sort" || type === "Hash" || type === "Bitmap Heap Scan";
+}
+
+/** Whether `child` may be stopped before its end, given that of its parent. */
+function childMayStop(parent: Raw, child: Raw, parentMayStop: boolean): boolean {
+  const role = str(child["Parent Relationship"]);
+  // A subquery may be an `EXISTS`, and a `WITH` part is read as far as someone needs it.
+  if (role === "SubPlan" || role === "InitPlan") {
+    return !str(child["Subplan Name"])?.startsWith("CTE ") || parentMayStop || isLimit(parent);
+  }
+  if (isLimit(parent) || str(parent["Node Type"]) === "Merge Join") return true;
+  const one =
+    /^(Semi|Anti)$/.test(str(parent["Join Type"]) ?? "") || parent["Inner Unique"] === true;
+  if (str(parent["Node Type"]) === "Nested Loop" && role === "Inner" && one) return true;
+  return parentMayStop && !takesAll(parent);
+}
+
+const isLimit = (raw: Raw) => str(raw["Node Type"]) === "Limit";
+
 function build(
   raw: Raw,
   depth: number,
   divisor: number,
   analyzed: boolean,
   nodes: PlanNode[],
+  mayStop: boolean,
 ): PlanNode {
   const id = nodes.length;
   const loops = num(raw["Actual Loops"]);
@@ -234,6 +273,10 @@ function build(
     id,
     depth,
     name: displayName(raw),
+    type: str(raw["Node Type"]) ?? "",
+    table: str(raw["Relation Name"]),
+    index: str(raw["Index Name"]),
+    mayStop,
     target: targetOf(raw),
     startupCost: num(raw["Startup Cost"]) ?? 0,
     totalCost: num(raw["Total Cost"]) ?? 0,
@@ -251,6 +294,7 @@ function build(
     details,
     relationship: str(raw["Parent Relationship"]),
     subplanName: str(raw["Subplan Name"]),
+    cteName: str(raw["CTE Name"]),
     children: [],
   };
   nodes.push(node);
@@ -262,10 +306,60 @@ function build(
   const plans = raw["Plans"];
   if (Array.isArray(plans)) {
     for (const child of plans) {
-      if (isRaw(child)) node.children.push(build(child, depth + 1, childDivisor, analyzed, nodes));
+      if (!isRaw(child)) continue;
+      const stops = childMayStop(raw, child, mayStop);
+      node.children.push(build(child, depth + 1, childDivisor, analyzed, nodes, stops));
     }
   }
   return node;
+}
+
+/** The nodes under `node`, itself first, in the order of the plan. */
+const below = (node: PlanNode): PlanNode[] => [node, ...node.children.flatMap(below)];
+
+/**
+ * Who waited for a `WITH` part or a subquery that runs once. The plan hangs it under the top of its
+ * query, but its time is in the step that asked for it first, so it has to be taken off there.
+ */
+function readersOf(part: PlanNode, parent: PlanNode): PlanNode[] {
+  const cte = /^CTE (.+)$/.exec(part.subplanName ?? "")?.[1];
+  const candidates = below(parent).filter((n) => !below(part).includes(n));
+  if (cte !== undefined) {
+    return candidates.filter((n) => n.type === "CTE Scan" && n.cteName === cte);
+  }
+  if (part.relationship !== "InitPlan") return [];
+  // `InitPlan 1 (returns $1)` until version 16, then `(InitPlan 1).col1` where it is used.
+  const returns = part.subplanName?.match(/\$\d+/g) ?? [];
+  const number = /^InitPlan (\d+)/.exec(part.subplanName ?? "")?.[1];
+  const names = [...returns, ...(number ? [`InitPlan ${number}`] : [])];
+  const mentions = (text: string) =>
+    names.some((name) => {
+      const at = text.indexOf(name);
+      return at !== -1 && !/\d/.test(text[at + name.length] ?? "");
+    });
+  return candidates.filter((n) => n.details.some((d) => mentions(d.value)));
+}
+
+/** The time of every node alone: its own, without that of what it waited for. */
+function ownTimes(nodes: PlanNode[]) {
+  for (const node of nodes) node.exclusiveMs = node.wallMs;
+  const take = (from: PlanNode, ms: number) => {
+    if (from.exclusiveMs !== null) from.exclusiveMs -= ms;
+  };
+  for (const parent of nodes) {
+    for (const child of parent.children) {
+      let left = child.wallMs ?? 0;
+      for (const reader of readersOf(child, parent)) {
+        const part = Math.min(left, Math.max(0, reader.exclusiveMs ?? 0));
+        take(reader, part);
+        left -= part;
+      }
+      take(parent, left);
+    }
+  }
+  for (const node of nodes) {
+    if (node.exclusiveMs !== null) node.exclusiveMs = Math.max(0, node.exclusiveMs);
+  }
 }
 
 /** Fill in own time/cost, shares, heat and warnings once the whole tree is there. */
@@ -274,11 +368,8 @@ function annotate(plan: ParsedPlan) {
   for (const node of nodes) {
     const childCost = node.children.reduce((sum, c) => sum + c.totalCost, 0);
     node.exclusiveCost = Math.max(0, node.totalCost - childCost);
-    if (analyzed && node.wallMs !== null) {
-      const childMs = node.children.reduce((sum, c) => sum + (c.wallMs ?? 0), 0);
-      node.exclusiveMs = Math.max(0, node.wallMs - childMs);
-    }
   }
+  if (analyzed) ownTimes(nodes);
 
   const useTime = analyzed && root.wallMs !== null;
   plan.basis = useTime ? "time" : "cost";
@@ -321,29 +412,38 @@ function warn(node: PlanNode, analyzed: boolean) {
     if (node.actual) {
       const scanned = (node.actual.rows + removedRows(node)) * node.actual.loops;
       if (scanned >= BIG_SCAN_ROWS) {
+        const kept = node.actual.rows * node.actual.loops;
+        const filtered = node.details.some((d) => d.label === "Filter");
+        // An index is for finding a small part. Without a filter, or when much is kept, it isn't.
         node.warnings.push(
-          `Sequential scan read about ${fmt(scanned)} rows. An index on the filtered column may help.`,
+          !filtered
+            ? `It read about ${fmt(scanned)} rows.`
+            : kept > scanned * 0.1
+              ? `It read about ${fmt(scanned)} rows and kept ${fmt(kept)} of them.`
+              : `It read about ${fmt(scanned)} rows to keep ${fmt(kept)}. An index on the filtered column may help.`,
         );
       }
-    } else if (!analyzed && node.totalCost >= BIG_SCAN_COST) {
+    } else if (!analyzed && node.totalCost >= BIG_SCAN_COST && !node.mayStop) {
+      const filtered = node.details.some((d) => d.label === "Filter");
       node.warnings.push(
-        `Sequential scan with a high cost (${fmt(node.totalCost)}). An index may help.`,
+        `It has a high cost (${fmt(node.totalCost)}).${filtered ? " An index on the filtered column may help." : ""}`,
       );
     }
   }
 
-  if (node.actual) {
+  if (node.actual && node.actual.loops > 0) {
     const plan = Math.max(node.planRows, 1);
     const real = Math.max(node.actual.rows, 1);
     const factor = Math.max(real / plan, plan / real);
-    if (factor >= ESTIMATE_FACTOR && Math.max(plan, real) >= 100) {
+    const stopped = node.mayStop && real < plan;
+    if (factor >= ESTIMATE_FACTOR && Math.max(plan, real) >= 100 && !stopped) {
       node.estimateOff = Math.round(factor);
       node.warnings.push(
-        `The planner expected ${fmt(node.planRows)} rows per loop but got ${fmt(node.actual.rows)}: run ANALYZE on the tables.`,
+        `The planner expected ${fmt(node.planRows)} rows per loop but got ${fmt(node.actual.rows)}. ANALYZE on the tables may help it guess better.`,
       );
     }
     const removed = removedRows(node);
-    if (removed >= 10_000 && removed >= node.actual.rows * 10) {
+    if (node.warnings.length === 0 && removed >= 10_000 && removed >= node.actual.rows * 10) {
       node.warnings.push(
         `The filter threw away ${fmt(removed)} rows to keep ${fmt(node.actual.rows)}.`,
       );
@@ -371,7 +471,7 @@ export function parsePlan(json: string): ParsedPlan {
   const executionMs = num(top["Execution Time"]);
   const analyzed = executionMs !== null || num((top["Plan"] as Raw)["Actual Total Time"]) !== null;
   const nodes: PlanNode[] = [];
-  const root = build(top["Plan"], 0, 1, analyzed, nodes);
+  const root = build(top["Plan"], 0, 1, analyzed, nodes, false);
 
   const triggers = Array.isArray(top["Triggers"])
     ? top["Triggers"].filter(isRaw).map((t) => ({
@@ -389,6 +489,7 @@ export function parsePlan(json: string): ParsedPlan {
     executionMs,
     hottest: null,
     basis: "cost",
+    readBlocks: num(top["Plan"]["Shared Read Blocks"]),
     triggers,
   };
   annotate(plan);

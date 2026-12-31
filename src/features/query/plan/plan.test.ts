@@ -33,7 +33,9 @@ test("a parallel scan of a million rows is the slowest node and is flagged", () 
   assert.equal(scan.target, "metrics_big");
   assert.ok(scan.share > 0.5, `the scan is ${scan.share} of the run`);
   assert.ok(
-    scan.warnings.some((w) => /Sequential scan read about [\d,]+ rows/.test(w)),
+    scan.warnings.some((w) =>
+      /It read about [\d,]+ rows to keep 90\. An index on the filtered column may help/.test(w),
+    ),
     scan.warnings.join(" | "),
   );
   // Nothing else is red.
@@ -182,7 +184,7 @@ test("a bad estimate, a filter that discards, a sort on disk and a spilled hash 
   assert.ok(sort.warnings.some((w) => /expected 10 rows/.test(w)));
   assert.ok(join.warnings.some((w) => /4 batches/.test(w)));
   assert.ok(scan.warnings.some((w) => /threw away 90,000 rows/.test(w)));
-  assert.ok(scan.warnings.some((w) => /Sequential scan read about 95,000/.test(w)) === false);
+  assert.ok(scan.warnings.some((w) => /It read about 95,000/.test(w)) === false);
 });
 
 test("the text plan looks like EXPLAIN's own", () => {

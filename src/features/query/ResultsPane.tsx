@@ -108,7 +108,9 @@ export function ResultsPane(props: ResultsPaneProps) {
 
   let body;
   if (tab.kind === "plan") {
-    body = plan ? <PlanView key={plan.id} run={plan.run} onGoToError={onGoToPlanError} /> : null;
+    body = plan ? (
+      <PlanView key={plan.id} run={plan.run} before={plan.before} onGoToError={onGoToPlanError} />
+    ) : null;
   } else if (tab.kind === "pinned") {
     const kept = pinned.find((p) => p.id === tab.id);
     body = kept ? (

@@ -41,6 +41,10 @@ export interface PlanRun {
   /** Offset in the editor of the statement that was explained (for pointing at an error). */
   base: number;
   run: ExplainRun;
+  /** The statement with the values of its fields: what makes two plans comparable. */
+  of: string;
+  /** The plan this statement had the last time, to see what an index changed. */
+  before: ExplainRun | null;
 }
 
 /** Everything about one query tab that must survive switching to another tab and back. */

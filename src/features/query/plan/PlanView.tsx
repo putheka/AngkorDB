@@ -14,9 +14,12 @@ import {
   type ParsedPlan,
   type PlanNode,
 } from "@/features/query/plan/plan";
+import { comparePlans, headline, plainName, type Comparison } from "@/features/query/plan/words";
 import { cn } from "@/lib/utils";
 
 const count = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
+const rowsText = (n: number) => `${count.format(n)} ${Math.round(n) === 1 ? "row" : "rows"}`;
 
 type Mode = "tree" | "text" | "json";
 const FORMATS: { value: Mode; label: string }[] = [
@@ -37,12 +40,14 @@ function Problem({ title, children }: { title: string; children?: React.ReactNod
 
 interface PlanViewProps {
   run: ExplainRun;
+  /** The plan the same statement had the last time. */
+  before: ExplainRun | null;
   /** Put the editor cursor on the error. */
   onGoToError: () => void;
 }
 
 /** The plan of a statement: a tree with the hottest node in red, or the text or JSON of it. */
-export function PlanView({ run, onGoToError }: PlanViewProps) {
+export function PlanView({ run, before, onGoToError }: PlanViewProps) {
   const { outcome } = run;
   const parsed = useMemo(() => {
     if (outcome.kind !== "plan") return null;
@@ -55,6 +60,15 @@ export function PlanView({ run, onGoToError }: PlanViewProps) {
       };
     }
   }, [outcome]);
+
+  const comparison = useMemo(() => {
+    if (!parsed?.ok || before?.outcome.kind !== "plan") return null;
+    try {
+      return comparePlans(parsed.plan, parsePlan(before.outcome.json));
+    } catch {
+      return null;
+    }
+  }, [parsed, before]);
 
   if (outcome.kind === "error") {
     return (
@@ -77,10 +91,20 @@ export function PlanView({ run, onGoToError }: PlanViewProps) {
     );
   }
   if (!parsed?.ok) return <Problem title={parsed ? parsed.message : "No plan."} />;
-  return <LoadedPlan run={run} plan={parsed.plan} json={outcome.json} />;
+  return <LoadedPlan run={run} plan={parsed.plan} json={outcome.json} comparison={comparison} />;
 }
 
-function LoadedPlan({ run, plan, json }: { run: ExplainRun; plan: ParsedPlan; json: string }) {
+function LoadedPlan({
+  run,
+  plan,
+  json,
+  comparison,
+}: {
+  run: ExplainRun;
+  plan: ParsedPlan;
+  json: string;
+  comparison: Comparison | null;
+}) {
   const [mode, setMode] = useState<Mode>("tree");
   const [open, setOpen] = useState<ReadonlySet<number>>(
     () => new Set(plan.hottest ? [plan.hottest.id] : []),
@@ -113,37 +137,33 @@ function LoadedPlan({ run, plan, json }: { run: ExplainRun; plan: ParsedPlan; js
   const hottest = plan.hottest;
   return (
     <div className="flex min-h-0 flex-1 flex-col text-xs">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1.5">
-        <span className="font-medium">{run.analyzed ? "EXPLAIN ANALYZE" : "EXPLAIN"}</span>
-        {plan.planningMs !== null && (
-          <span className="text-muted-foreground tabular-nums">
-            planning {formatMs(plan.planningMs)}
-          </span>
-        )}
-        {plan.executionMs !== null && (
-          <span className="text-muted-foreground tabular-nums">
-            execution {formatMs(plan.executionMs)}
-          </span>
-        )}
-        {hottest && (
-          <button
-            type="button"
-            onClick={showHottest}
-            className="min-w-0 truncate rounded-md px-1.5 py-0.5 text-destructive hover:bg-destructive/10"
-            title="Show this node"
-          >
-            {plan.basis === "time" ? "Slowest" : "Most expensive"}: {hottest.name}
-            {hottest.target ? ` on ${hottest.target}` : ""} ({formatShare(hottest.share)})
-          </button>
-        )}
-        <Segmented
-          label="Plan format"
-          options={FORMATS}
-          value={mode}
-          onChange={setMode}
-          className="ml-auto"
-        />
+      <div className="flex shrink-0 items-start gap-3 border-b px-3 py-2">
+        <div className="min-w-0 flex-1 select-text">
+          <p className="text-sm font-medium text-pretty">
+            {headline(plan)}
+            {hottest && (
+              <Button
+                variant="link"
+                size="xs"
+                className="ml-1 h-auto px-1 py-0 align-baseline"
+                onClick={showHottest}
+              >
+                Show it
+              </Button>
+            )}
+          </p>
+          <p className="mt-0.5 text-muted-foreground tabular-nums">
+            {run.analyzed
+              ? "Measured by running it"
+              : "An estimate. “Run with timings” measures it"}
+            {plan.executionMs !== null && `, ${formatMs(plan.executionMs)}`}
+            {plan.planningMs !== null && `, planning ${formatMs(plan.planningMs)}`}
+          </p>
+        </div>
+        <Segmented label="Plan format" options={FORMATS} value={mode} onChange={setMode} />
       </div>
+
+      {comparison && <Compared comparison={comparison} />}
 
       {run.analyzed && run.statementKind !== "read" && (
         <p
@@ -181,6 +201,30 @@ function LoadedPlan({ run, plan, json }: { run: ExplainRun; plan: ParsedPlan; js
   );
 }
 
+const VERDICT: Record<Comparison["verdict"], string> = {
+  better: "text-success",
+  worse: "text-destructive",
+  same: "text-foreground",
+};
+
+/** What changed since this statement was explained the last time. */
+function Compared({ comparison }: { comparison: Comparison }) {
+  return (
+    <section
+      aria-label="Compared with the plan before"
+      className="shrink-0 border-b px-3 py-1.5 select-text"
+    >
+      <p className={cn("font-medium tabular-nums", VERDICT[comparison.verdict])}>
+        {comparison.lead}
+      </p>
+      {comparison.changes.map((change) => (
+        <p key={change}>{change}</p>
+      ))}
+      {comparison.note && <p className="text-muted-foreground">{comparison.note}</p>}
+    </section>
+  );
+}
+
 const HEAT_ROW: Record<Heat, string> = {
   hottest: "border-l-destructive bg-destructive/10",
   hot: "border-l-caution-solid bg-caution-solid/10",
@@ -207,6 +251,7 @@ function NodeRow({
 }) {
   const expandable = node.details.length > 0;
   const analyzed = node.actual !== null;
+  const plain = plainName(node);
   return (
     <li
       id={`plan-node-${node.id}`}
@@ -234,13 +279,14 @@ function NodeRow({
             )}
           />
           <span className="min-w-0 flex-1">
-            <span className="font-medium">{node.name}</span>
+            <span className="font-medium">{plain ?? node.name}</span>
+            {node.target && <span className="ml-1.5">{node.target}</span>}
+            {plain && <span className="ml-1.5 text-muted-foreground">({node.name})</span>}
             {node.relationship &&
               node.relationship !== "Outer" &&
               node.relationship !== "Inner" && (
                 <span className="ml-1.5 text-muted-foreground">{node.relationship}</span>
               )}
-            {node.target && <span className="ml-1.5 text-muted-foreground">on {node.target}</span>}
             {node.heat === "hottest" && (
               <span className="ml-2 rounded-full bg-destructive px-1.5 py-px text-[10px] font-medium text-white">
                 {plan.basis === "time" ? "slowest" : "most expensive"}
@@ -252,15 +298,20 @@ function NodeRow({
               <span
                 title={`${count.format(node.actual.rows)} rows per loop, estimated ${count.format(node.planRows)}`}
               >
-                {count.format(node.actual.rows * node.actual.loops)} rows
+                {node.actual.loops === 0
+                  ? "never ran"
+                  : rowsText(node.actual.rows * node.actual.loops)}
                 {node.actual.loops > 1 && <> · {node.actual.loops}×</>}
-                <span className={cn(node.estimateOff !== null && "text-destructive")}>
-                  {" "}
-                  (est. {count.format(node.planRows * node.actual.loops)})
-                </span>
+                {node.actual.loops > 0 && (
+                  <span className={cn(node.estimateOff !== null && "text-destructive")}>
+                    {" "}
+                    (est. {count.format(node.planRows * node.actual.loops)}
+                    {node.estimateOff !== null && `, ${count.format(node.estimateOff)}× off`})
+                  </span>
+                )}
               </span>
             ) : (
-              <span title="Estimated rows">est. {count.format(node.planRows)} rows</span>
+              <span title="Estimated rows">est. {rowsText(node.planRows)}</span>
             )}
             <span
               className="flex w-48 items-center justify-end gap-2"
