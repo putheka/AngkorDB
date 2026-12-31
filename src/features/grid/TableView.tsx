@@ -316,7 +316,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   ]);
   const summary = useMemo(() => summarize(changes), [changes]);
 
-  // The row details panel (Space) shows the row the selected cell is in. `activeRow` counts new
+  // The row details panel shows the row the selected cell is in. `activeRow` counts new
   // rows first, the way the grid does.
   const detailOpen = useLayoutStore((s) => s.detailOpen);
   const toggleDetail = useLayoutStore((s) => s.toggleDetail);
@@ -633,7 +633,6 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               }
               onFindEverywhere={(value) => findEverywhere(tab.schema, value)}
               {...(editing ? { editing } : {})}
-              onToggleDetail={toggleDetail}
               {...(readOnly
                 ? {
                     onRefuse: () =>

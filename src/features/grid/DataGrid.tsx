@@ -70,6 +70,7 @@ import { temporalKind } from "@/features/grid/temporal";
 import type { LinkedNames } from "@/features/grid/linked/useLinkedNames";
 import { drawColumnHeader } from "@/features/grid/headerDraw";
 import { HeaderTooltip } from "@/features/grid/HeaderTooltip";
+import { QuickLook } from "@/features/grid/quick/QuickLook";
 import { nextSort } from "@/features/grid/sort";
 import { positionOf, rememberPosition } from "@/features/navigation/gridPositions";
 import {
@@ -221,8 +222,6 @@ export interface DataGridProps {
   /** "Find this value everywhere" in the cell menu: search the schema for it. Left out: no item. */
   onFindEverywhere?: (value: string) => void;
   editing?: GridEditing;
-  /** Space: show or hide the row detail panel. */
-  onToggleDetail?: () => void;
   /** Something was typed in a cell that can't be changed: say why. */
   onRefuse?: () => void;
   /** The row of the selected cell, as a grid row (new rows come first), or `null`. */
@@ -339,7 +338,6 @@ export function DataGrid({
   onFilterBy,
   onFindEverywhere,
   editing,
-  onToggleDetail,
   onRefuse,
   onActiveRowChange,
   focusFirstRow,
@@ -585,6 +583,11 @@ export function DataGrid({
     const ago = relativeTime(value, Date.now());
     return ago ? { name: ago, facts: [value], comment: null } : null;
   };
+
+  /** The whole value of the selected cell is shown beside it: Space, until Space or Escape. */
+  const [quick, setQuick] = useState(false);
+  const [moved, setMoved] = useState(0);
+  if (quick && !selection.current) setQuick(false);
 
   // The card of the row a foreign key points at: after a rest on the cell, or with Space.
   const [card, setCard] = useState<OpenCard | null>(null);
@@ -926,7 +929,9 @@ export function DataGrid({
   const startEdit = (col: number, g: number, typed?: string) => {
     if (!editing || !editableInfo(col) || refuseDeleted(g)) return;
     const bounds = grid.current?.getBounds(col, g);
-    if (bounds) setEditor({ col, row: g, typed, bounds });
+    if (!bounds) return;
+    setQuick(false);
+    setEditor({ col, row: g, typed, bounds });
   };
 
   const stageValue = (col: number, g: number, value: CellValue) => {
@@ -989,8 +994,16 @@ export function DataGrid({
       if (e.key === "Enter") follow(card.col, card.row);
       return;
     }
-    // Space on a key shows the row it points at; once more shows the details of this one.
-    if (e.key === " " && plain && !card) {
+    // A card that is there because the pointer rests on the key is kept: Space asked for it.
+    if ((quick || card?.byKey) && plain && (e.key === " " || e.key === "Escape")) {
+      e.cancel();
+      e.preventDefault();
+      setQuick(false);
+      closeCard();
+      return;
+    }
+    // Space on a key shows the row it points at, on anything else the whole value.
+    if (e.key === " " && plain) {
       const [col, row] = selection.current?.cell ?? [-1, -1];
       if (linksSomewhere(col, row)) {
         e.cancel();
@@ -1000,13 +1013,15 @@ export function DataGrid({
       }
     }
     if (card) closeCard();
-    // Space shows or hides the row details (instead of opening the cell editor, which Enter does).
-    if (e.key === " " && !command && !e.altKey && !e.shiftKey && onToggleDetail) {
+    if (e.key === " " && plain) {
       e.cancel();
       e.preventDefault();
-      onToggleDetail();
+      setQuick(selection.current !== undefined);
       return;
     }
+    // The arrows go to another cell while it stays. What changes the cell closes it.
+    if (e.key === "Enter" || e.key === "Delete" || e.key === "Backspace") setQuick(false);
+    else if (plain && e.key.length === 1) setQuick(false);
     if (!editing) {
       const erase = e.key === "Delete" || e.key === "Backspace";
       if (onRefuse && !command && !e.altKey && (erase || (e.key.length === 1 && e.key !== " "))) {
@@ -1359,6 +1374,8 @@ export function DataGrid({
       : undefined;
   const menuIsNew = menu?.kind === "cell" && menu.row < newCount;
   const menuPageRow = menu?.kind === "cell" ? menu.row - newCount : -1;
+  const quickCell = quick && !editor && !menu ? selection.current?.cell : undefined;
+  const quickColumn = quickCell && visible[quickCell[0]]?.column;
   const wrapper = useRef<HTMLDivElement>(null);
   const [gridWidth, setGridWidth] = useState(0);
   useEffect(() => {
@@ -1445,6 +1462,7 @@ export function DataGrid({
               keep();
               hideTip();
               closeCard();
+              if (quick) setMoved((n) => n + 1);
               if (editor) setEditor(null);
             }}
             onColumnMoved={onColumnMoved}
@@ -1499,6 +1517,21 @@ export function DataGrid({
             />
           )}
           {tip && <HeaderTooltip {...tip} />}
+          {quickCell && quickColumn && (
+            <QuickLook
+              grid={grid}
+              area={wrapper}
+              cell={quickCell}
+              moved={moved}
+              name={quickColumn.name}
+              typeName={quickColumn.typeName}
+              value={currentValue(quickCell[1], quickCell[0])}
+              onClose={() => {
+                setQuick(false);
+                grid.current?.focus();
+              }}
+            />
+          )}
           {card && foreignKeys && (
             <div
               className="absolute z-10"
@@ -1605,6 +1638,21 @@ export function DataGrid({
         )}
         {menu?.kind === "cell" && menuColumn && menuRow && (
           <>
+            <ContextMenuItem
+              onSelect={() => {
+                const { column: x, row: y } = menu;
+                setSelection({
+                  ...NO_SELECTION,
+                  current: { cell: [x, y], range: { x, y, width: 1, height: 1 }, rangeStack: [] },
+                });
+                onActiveRowChange?.(y);
+                setQuick(true);
+              }}
+            >
+              Quick look
+              <ContextMenuShortcut>Space</ContextMenuShortcut>
+            </ContextMenuItem>
+            <ContextMenuSeparator />
             {editing && editableInfo(menu.column) && (
               <>
                 <ContextMenuItem onSelect={() => startEdit(menu.column, menu.row)}>

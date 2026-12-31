@@ -21,7 +21,10 @@ import { useShortcuts } from "@/stores/shortcuts";
 const FIXED_KEYS: { keys: string; what: string }[] = [
   { keys: "↩  ⎋", what: "Accept or cancel an edit, in a cell or a field" },
   { keys: "↑ ↓", what: "Move in lists, menus and the sidebar" },
-  { keys: "Space", what: "Show or hide the details of the selected row" },
+  {
+    keys: "Space",
+    what: "Quick look: the whole value of the selected cell, or the row it links to",
+  },
   { keys: "⌫", what: "Clear the selected cells (⌘⌫ sets NULL)" },
   { keys: "⌘↩", what: "Save a long text or JSON cell" },
   { keys: "⌘C ⌘V ⌘X ⌘Z", what: "Copy, paste, cut and undo (macOS)" },
