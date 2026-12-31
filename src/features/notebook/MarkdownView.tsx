@@ -37,12 +37,12 @@ function InlineNodes({ nodes }: { nodes: Inline[] }): ReactNode {
 }
 
 const HEADINGS = {
-  1: "text-xl font-semibold",
-  2: "text-lg font-semibold",
+  1: "text-2xl leading-tight font-semibold tracking-tight",
+  2: "text-xl leading-snug font-semibold",
   3: "text-base font-semibold",
-  4: "text-sm font-semibold",
-  5: "text-sm font-medium",
-  6: "text-sm font-medium text-muted-foreground",
+  4: "font-semibold",
+  5: "font-medium",
+  6: "font-medium text-muted-foreground",
 } as const;
 
 function BlockNode({ block }: { block: Block }) {
@@ -92,7 +92,7 @@ function BlockNode({ block }: { block: Block }) {
 export function MarkdownView({ source }: { source: string }) {
   const blocks = parseMarkdown(source);
   return (
-    <div className="flex flex-col gap-2 text-sm leading-relaxed">
+    <div className="flex flex-col gap-2.5 leading-relaxed">
       {blocks.map((block, i) => (
         <BlockNode key={i} block={block} />
       ))}

@@ -7,6 +7,7 @@ import {
   moveCell,
   placeCell,
   removeCell,
+  restoreCell,
   setCellKind,
   setCellResult,
   setCellText,
@@ -36,6 +37,18 @@ const result: NotebookResult = {
   ranSql: null,
   stale: false,
 };
+
+test("a removed cell comes back where it was, once", () => {
+  const before = book();
+  const cell = before.cells[1];
+  assert.ok(cell);
+  const back = restoreCell(removeCell(before, "b"), cell, 1);
+  assert.deepEqual(back, before);
+  assert.equal(restoreCell(back, cell, 1), back);
+  // Others went in the meantime: it comes last.
+  const alone = removeCell(removeCell(removeCell(before, "a"), "b"), "c");
+  assert.equal(ids(restoreCell(alone, cell, 1)), "b");
+});
 
 test("a cell is added after another, or at the end", () => {
   const after = addCell(book(), "sql", "a");

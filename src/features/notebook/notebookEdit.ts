@@ -31,6 +31,14 @@ export function addCell(
   return { notebook: { ...notebook, cells }, id: cell.id };
 }
 
+/** A cell that was removed, back at its place. */
+export function restoreCell(notebook: Notebook, cell: NotebookCell, at: number): Notebook {
+  if (indexOf(notebook, cell.id) !== -1 || notebook.cells.length >= MAX_CELLS) return notebook;
+  const cells = [...notebook.cells];
+  cells.splice(Math.max(0, at), 0, cell);
+  return { ...notebook, cells };
+}
+
 export function removeCell(notebook: Notebook, id: string): Notebook {
   if (indexOf(notebook, id) === -1) return notebook;
   return { ...notebook, cells: notebook.cells.filter((c) => c.id !== id) };

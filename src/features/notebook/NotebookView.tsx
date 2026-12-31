@@ -10,12 +10,19 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  CELL_COMMANDS,
+  canDo,
+  cellEntries,
+  type CellCommand,
+} from "@/features/notebook/cellCommands";
 import { NotebookCellView, type CellActions } from "@/features/notebook/NotebookCellView";
 import {
   addCell,
   moveCell,
   placeCell,
   removeCell,
+  restoreCell,
   setCellKind,
   setCellResult,
   setCellText,
@@ -37,7 +44,8 @@ import {
 import { useQueryView, useQueryViews } from "@/features/query/queryViews";
 import { approveChangingSql } from "@/features/safety/approveSql";
 import { useWriteApproval } from "@/features/safety/approval";
-import { useShortcut } from "@/features/shortcuts/registry";
+import { shortcutLabel } from "@/features/shortcuts/labels";
+import { useShortcut, useShortcutGroup } from "@/features/shortcuts/registry";
 import { errorMessage } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { fileName, revealFile } from "@/lib/revealFile";
@@ -45,13 +53,15 @@ import { commands } from "@/lib/ipc";
 import { pickSavePath } from "@/lib/pickFile";
 import { queryClient } from "@/lib/queryClient";
 import { useSortable } from "@/lib/useSortable";
+import { cn } from "@/lib/utils";
 import type { NotebookTab } from "@/stores/tabs";
 
 /** A notebook: Markdown and SQL cells, each SQL cell with the result it last gave. */
 export function NotebookView({ connectionId, tab }: { connectionId: string; tab: NotebookTab }) {
   const doc = useNotebookDocs((s) => s.docs[tab.id]);
   const { load, create, edit, patch } = useNotebookDocs.getState();
-  const [active, setActive] = useState<string | null>(null);
+  /** The cell that the keys and ⌘K are about, and whether it is written in. */
+  const [chosen, setChosen] = useState<{ id: string; editing: boolean } | null>(null);
   const { mode: safeMode, name: connectionName, approve } = useWriteApproval(connectionId);
 
   // The file is read once, when the tab first shows; a new notebook starts empty.
@@ -144,39 +154,91 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
     onMove: (id, to) => edit(tab.id, (n) => placeCell(n, id, to)),
   });
 
-  const actions: CellActions = useMemo(
-    () => ({
-      activate: setActive,
-      setText: (id, text) => edit(tab.id, (n) => setCellText(n, id, text)),
-      setKind: (id, kind) => edit(tab.id, (n) => setCellKind(n, id, kind)),
-      run: (id) => void runCells([id], false),
-      runFrom: (id) => {
-        const cells = useNotebookDocs.getState().docs[tab.id]?.notebook.cells ?? [];
-        const from = cells.findIndex((c) => c.id === id);
-        if (from !== -1)
-          void runCells(
-            cells.slice(from).map((c) => c.id),
-            false,
-          );
-      },
-      move: (id, direction) => edit(tab.id, (n) => moveCell(n, id, direction)),
-      remove: (id) => {
-        edit(tab.id, (n) => removeCell(n, id));
-        setActive((now) => (now === id ? null : now));
-      },
-    }),
-    [edit, tab.id, runCells],
+  const add = useCallback(
+    (kind: NotebookCell["kind"], after: string | "start" | null) => {
+      let created: string | null = null;
+      edit(tab.id, (n) => {
+        const next = addCell(n, kind, after === "start" ? null : after);
+        created = next.id;
+        return after === "start" && next.id ? placeCell(next.notebook, next.id, 0) : next.notebook;
+      });
+      if (created) setChosen({ id: created, editing: true });
+    },
+    [edit, tab.id],
   );
 
-  const add = (kind: NotebookCell["kind"], afterId: string | null) => {
-    let created: string | null = null;
-    edit(tab.id, (n) => {
-      const next = addCell(n, kind, afterId);
-      created = next.id;
-      return next.notebook;
-    });
-    if (created) setActive(created);
-  };
+  const act = useCallback(
+    (id: string, command: CellCommand) => {
+      const cells = useNotebookDocs.getState().docs[tab.id]?.notebook.cells ?? [];
+      const at = cells.findIndex((c) => c.id === id);
+      const cell = cells[at];
+      if (!cell) return;
+      switch (command) {
+        case "notebook.runCell":
+          return void runCells([id], false);
+        case "notebook.runFrom":
+          return void runCells(
+            cells.slice(at).map((c) => c.id),
+            false,
+          );
+        case "notebook.addSql":
+          return add("sql", id);
+        case "notebook.addText":
+          return add("markdown", id);
+        case "notebook.turnInto":
+          return edit(tab.id, (n) => setCellKind(n, id, cell.kind === "sql" ? "markdown" : "sql"));
+        case "notebook.cellUp":
+          return edit(tab.id, (n) => moveCell(n, id, -1));
+        case "notebook.cellDown":
+          return edit(tab.id, (n) => moveCell(n, id, 1));
+        case "notebook.deleteCell":
+          edit(tab.id, (n) => removeCell(n, id));
+          setChosen((now) => (now?.id === id ? null : now));
+          if (cell.text.trim() === "") return;
+          return notify(cell.kind === "sql" ? "Deleted a SQL cell" : "Deleted text", {
+            action: {
+              label: "Undo",
+              onClick: () => edit(tab.id, (n) => restoreCell(n, cell, at)),
+            },
+          });
+      }
+    },
+    [add, edit, runCells, tab.id],
+  );
+
+  const actions: CellActions = useMemo(
+    () => ({
+      choose: (id, editing) => setChosen({ id, editing }),
+      setText: (id, text) => edit(tab.id, (n) => setCellText(n, id, text)),
+      act,
+    }),
+    [edit, tab.id, act],
+  );
+
+  // The keys and ⌘K are about the chosen cell, and offer only what can be done with it now.
+  const cells = doc?.notebook.cells ?? [];
+  const chosenAt = cells.findIndex((c) => c.id === chosen?.id);
+  const chosenCell = cells[chosenAt];
+  const possible = chosenCell
+    ? cellEntries(chosenCell, chosenAt, cells.length, (doc?.running ?? null) !== null)
+    : [];
+  useShortcutGroup(
+    CELL_COMMANDS.filter((id) => canDo(possible, id)),
+    (id) => {
+      const command = CELL_COMMANDS.find((c) => c === id);
+      if (!chosenCell || !command) return false;
+      act(chosenCell.id, command);
+      return true;
+    },
+    { enabled: possible.length > 0 },
+  );
+  const canRunAll = doc?.running === null && cells.some((c) => c.kind === "sql");
+  const runAll = () =>
+    void runCells(
+      cells.map((c) => c.id),
+      false,
+    );
+  useShortcut("notebook.runAll", runAll, { enabled: canRunAll });
 
   const { view: queryView, update: updateView } = useQueryView(tab.id);
   /** `COMMIT` or `ROLLBACK` the notebook's transaction. */
@@ -257,7 +319,6 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
   }
 
   const { notebook } = doc;
-  const sqlCount = notebook.cells.filter((c) => c.kind === "sql").length;
   const busy = doc.running !== null;
 
   return (
@@ -281,14 +342,9 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
           type="button"
           size="sm"
           variant="outline"
-          disabled={busy || sqlCount === 0}
-          onClick={() =>
-            void runCells(
-              notebook.cells.map((c) => c.id),
-              false,
-            )
-          }
-          title="Run every SQL cell, top to bottom"
+          disabled={!canRunAll}
+          onClick={runAll}
+          title={`Run every SQL cell, top to bottom (${shortcutLabel("notebook.runAll")})`}
         >
           <PlayIcon /> Run all
         </Button>
@@ -361,70 +417,86 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
       {notebook.connection && (
         <p className="border-b px-4 py-1 text-[11px] text-muted-foreground">
           Written for {notebook.connection.name}
-          {notebook.connection.database ? ` · ${notebook.connection.database}` : ""}. Its cells run
+          {notebook.connection.database ? `, ${notebook.connection.database}` : ""}. Its cells run
           on the connection in front.
         </p>
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div
+        className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-auto [--cell:color-mix(in_oklab,var(--muted)_55%,var(--background))]"
+        // A press beside the cells leaves the one that was chosen.
+        onPointerDown={(e) => {
+          if (!(e.target as Element).closest("[data-sort]")) setChosen(null);
+        }}
+      >
         <div
           ref={cellList}
-          className="mx-auto flex max-w-4xl flex-col gap-1 px-4 py-4"
+          className="mx-auto flex max-w-4xl flex-col px-10 pt-2 pb-16"
           {...sortable}
         >
-          {notebook.cells.length === 0 && (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              The notebook is empty. Add a cell to start.
-            </p>
+          {cells.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 py-10 text-sm text-muted-foreground">
+              <p>The notebook is empty. Start with a query, or with a few words.</p>
+              <AddButtons onAdd={(kind) => add(kind, null)} />
+            </div>
+          ) : (
+            <AddLine onAdd={(kind) => add(kind, "start")} />
           )}
-          {notebook.cells.map((cell, index) => (
+          {cells.map((cell, index) => (
             <div
               key={cell.id}
               data-sort={cell.id}
-              className="flex flex-col gap-1 data-lifted:relative data-lifted:z-10 data-lifted:*:first:shadow-lg"
+              className="flex flex-col data-lifted:relative data-lifted:z-20 data-lifted:*:first:bg-background data-lifted:*:first:shadow-lg data-lifted:*:first:ring-1 data-lifted:*:first:ring-border"
             >
               <NotebookCellView
                 cell={cell}
                 index={index}
-                count={notebook.cells.length}
-                active={active === cell.id}
+                count={cells.length}
+                chosen={chosen?.id === cell.id}
+                editing={chosen?.id === cell.id && chosen.editing}
                 running={doc.running === cell.id}
                 busy={busy}
                 completion={completion}
                 actions={actions}
               />
-              <AddRow onAdd={(kind) => add(kind, cell.id)} />
+              <AddLine last={index === cells.length - 1} onAdd={(kind) => add(kind, cell.id)} />
             </div>
           ))}
-          {notebook.cells.length === 0 && <AddRow always onAdd={(kind) => add(kind, null)} />}
         </div>
       </div>
     </div>
   );
 }
 
-/** "+ SQL  + Text" between cells: faint until the pointer or focus is near. */
-function AddRow({
-  onAdd,
-  always = false,
-}: {
-  onAdd: (kind: NotebookCell["kind"]) => void;
-  always?: boolean;
-}) {
+function AddButtons({ onAdd }: { onAdd: (kind: NotebookCell["kind"]) => void }) {
   return (
-    <div
-      className={
-        always
-          ? "flex justify-center gap-1"
-          : "flex justify-center gap-1 opacity-30 transition-opacity focus-within:opacity-100 hover:opacity-100"
-      }
-    >
-      <Button type="button" size="xs" variant="ghost" onClick={() => onAdd("sql")}>
+    <div className="flex gap-1">
+      <Button type="button" size="xs" variant="outline" onClick={() => onAdd("sql")}>
         <PlusIcon /> SQL
       </Button>
-      <Button type="button" size="xs" variant="ghost" onClick={() => onAdd("markdown")}>
+      <Button type="button" size="xs" variant="outline" onClick={() => onAdd("markdown")}>
         <PlusIcon /> Text
       </Button>
+    </div>
+  );
+}
+
+/** The room between two cells: a line with "+" shows when the pointer or the focus gets close. */
+function AddLine({
+  onAdd,
+  last = false,
+}: {
+  onAdd: (kind: NotebookCell["kind"]) => void;
+  /** Below everything: more room to find it. */
+  last?: boolean;
+}) {
+  return (
+    <div data-no-drag className={cn("group/add relative h-7", last && "h-16")}>
+      <div className="absolute inset-x-0 top-0 flex h-7 items-center gap-2 opacity-0 transition-opacity duration-100 group-hover/add:opacity-100 focus-within:opacity-100">
+        <span aria-hidden className="h-px flex-1 bg-primary/50" />
+        <AddButtons onAdd={onAdd} />
+        <span aria-hidden className="h-px flex-1 bg-primary/50" />
+      </div>
     </div>
   );
 }
