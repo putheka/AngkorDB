@@ -20,6 +20,10 @@ export function remember(memory: FieldMemory, savedId: number, values: FieldValu
   return Object.fromEntries([...others.slice(-(MOST_QUERIES - 1)), [String(savedId), kept]]);
 }
 
+/** Without what `savedId` had. The database gives the number of a deleted query to a later one. */
+export const forget = (memory: FieldMemory, savedId: number): FieldMemory =>
+  Object.fromEntries(Object.entries(memory).filter(([id]) => id !== String(savedId)));
+
 /** Whatever is in storage, reduced to what is really a memory. */
 export function readMemory(value: unknown): FieldMemory {
   if (typeof value !== "object" || value === null || !("bySaved" in value)) return {};

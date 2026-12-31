@@ -12,7 +12,7 @@ import {
   toSend,
   valueOf,
 } from "./fields.ts";
-import { readMemory, remember } from "./memory.ts";
+import { forget, readMemory, remember } from "./memory.ts";
 
 const field = (
   name: string,
@@ -85,6 +85,9 @@ test("the last values are kept per saved query", () => {
   let memory = remember({}, 7, { id: "5", note: null });
   memory = remember(memory, 7, { id: "6" });
   assert.deepEqual(memory, { 7: { id: "6", note: null } });
+  // A deleted query leaves nothing for the one that gets its number.
+  assert.deepEqual(forget(remember(memory, 8, { id: "1" }), 7), { 8: { id: "1" } });
+  assert.deepEqual(remember(forget(memory, 7), 7, { day: "x" }), { 7: { day: "x" } });
   // A document is not worth keeping.
   assert.deepEqual(remember({}, 1, { doc: "x".repeat(5000) }), {});
   for (let i = 100; i < 400; i++) memory = remember(memory, i, { a: "1" });

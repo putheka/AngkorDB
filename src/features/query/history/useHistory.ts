@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 
 import type { HistoryFilter, SavedQueryInput } from "@/bindings";
 import type { Drop } from "@/features/query/history/savedOrigin";
+import { useFieldMemory } from "@/features/query/fields/memoryStore";
 import { commands } from "@/lib/ipc";
 import { useTabsStore } from "@/stores/tabs";
 
@@ -72,6 +73,9 @@ export function useDeleteSavedQuery() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => commands.deleteSavedQuery(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: savedKey }),
+    onSuccess: (_, id) => {
+      useFieldMemory.getState().forget(id);
+      return queryClient.invalidateQueries({ queryKey: savedKey });
+    },
   });
 }

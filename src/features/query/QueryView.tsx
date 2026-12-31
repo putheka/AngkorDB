@@ -410,7 +410,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     notify(`Saved ${saved.name}`, { id: `saved:${saved.id}` });
   };
   const tieTo = ({ id, name, sql }: SavedQuery) => {
-    useFieldMemory.getState().remember(id, fieldValues);
+    useFieldMemory.getState().startWith(id, fieldValues);
     useTabsStore.getState().setSaved(tab.id, { id, name, version: versionOf(sql) });
   };
 
