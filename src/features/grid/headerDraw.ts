@@ -4,6 +4,7 @@
  */
 import type { Rectangle, Theme } from "@glideapps/glide-data-grid";
 
+import { KEY_PATH, LINK_PATH, TYPE_PATHS } from "@/components/icons/paths";
 import type { TypeKind } from "@/features/grid/columnHeader";
 import { cutPlace } from "@/lib/cutText";
 
@@ -15,23 +16,6 @@ export interface HeaderMarks {
   filtered: boolean;
 }
 
-/** Outlines on a 24 × 24 box. */
-export const TYPE_PATHS: Record<TypeKind, string> = {
-  number: "M5 9h15M4 15h15M10 4 8 20M16 4l-2 16",
-  text: "M5 7V5h14v2M9 19h6M12 5v14",
-  boolean: "M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7Zm8 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
-  time: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4v5l3 2",
-  json: "M8 4H7a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1M16 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1",
-  uuid: "M4 6h16v12H4ZM8 10v4M12 10v4M16 10v4",
-  binary: "M5 4h5v6H5ZM14 14h5v6h-5ZM16 4v6M8 14v6",
-  network: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
-  array: "M8 4H5v16h3M16 4h3v16h-3",
-  custom: "M4 12V4h8l8 8-8 8ZM8.5 8.5h.01",
-  other: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z",
-};
-const KEY_PATH = "M7 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm4 4h10m-3 0v4m-3-4v3";
-export const LINK_PATH =
-  "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1";
 const FUNNEL_PATH = "M3 4h18l-7 9v6l-4 2v-8Z";
 
 /** The key of the row is gold whatever the theme. */

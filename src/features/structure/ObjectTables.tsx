@@ -1,5 +1,6 @@
 import { Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
 
+import { IndexSign } from "@/components/icons/signs";
 import type { ConstraintInfo, TableHealth, TableStructure, TriggerInfo } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import type {
@@ -93,6 +94,9 @@ export function IndexesTable({
               )}
             >
               <td className="w-[30%] py-1 pr-2 pl-3 font-medium whitespace-nowrap">
+                <span className="mr-1.5 inline-flex align-[-2px]">
+                  <IndexSign primary={index.primary} unique={index.unique} />
+                </span>
                 {index.name}
                 <span className="ml-1.5">
                   {index.primary && <Badge>primary key</Badge>}
@@ -143,6 +147,9 @@ export function IndexesTable({
         {added.map((index) => (
           <tr key={index.id} className="border-b border-border/50 bg-success-solid/10 align-top">
             <td className="w-[30%] py-1 pr-2 pl-3 font-medium whitespace-nowrap">
+              <span className="mr-1.5 inline-flex align-[-2px]">
+                <IndexSign primary={false} unique={index.unique} />
+              </span>
               {index.name.trim() || (
                 <span className="text-muted-foreground">named by the server</span>
               )}

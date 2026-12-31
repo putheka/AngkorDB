@@ -2,7 +2,7 @@ import type { Completion } from "@codemirror/autocomplete";
 
 import type { SuggestionType } from "@/features/query/completion/suggest";
 import { typeKind } from "@/features/grid/columnHeader";
-import { LINK_PATH, TYPE_PATHS } from "@/features/grid/headerDraw";
+import { LINK_PATH, OBJECT_PATHS, TYPE_PATHS } from "@/components/icons/paths";
 
 /** A completion with what our list shows about it. */
 export interface SqlCompletion extends Completion {
@@ -15,13 +15,13 @@ const isSql = (c: Completion): c is SqlCompletion => "kind" in c;
 
 /** Outlines on a 24 × 24 box, drawn like the ones in the grid's header. */
 const PATHS: Record<Exclude<SuggestionType, "column"> | "keyword" | "saved", string> = {
-  table: "M4 5h16v14H4ZM4 10h16M12 10v9",
-  view: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
-  function: "M4 4h16v16H4ZM9 17c2 0 2.5-1 3-5s1-5 3-5M9.5 11h5",
+  table: OBJECT_PATHS.table,
+  view: OBJECT_PATHS.view,
+  function: OBJECT_PATHS.function,
   schema: "M3 6h6l2 2h10v11H3Z",
   alias: TYPE_PATHS.custom,
   join: LINK_PATH,
-  value: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
+  value: OBJECT_PATHS.enumType,
   saved: "M6 3h12v18l-6-4-6 4Z",
   keyword: "M5 8l4 4-4 4M12 17h7",
 };

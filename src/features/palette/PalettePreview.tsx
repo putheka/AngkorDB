@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { KeyRoundIcon, LinkIcon } from "lucide-react";
 import {
   Suspense,
   useCallback,
@@ -19,13 +18,12 @@ import { EnvTag } from "@/features/connections/EnvTag";
 import { ENVIRONMENTS } from "@/features/connections/environment";
 import { SAFE_MODE_INFO } from "@/features/connections/safeMode";
 import { useConnections } from "@/features/connections/useConnections";
-import { typeKind } from "@/features/grid/columnHeader";
-import { TYPE_PATHS } from "@/features/grid/headerDraw";
 import { ChooseRow, ChosenObject } from "@/features/palette/chosenObject";
 import { PREVIEW_FROM, PREVIEW_WIDTH } from "@/features/palette/place";
 import { objectOf, previewSql, subjectOf, type Subject } from "@/features/palette/preview";
 import { useAllObjects } from "@/features/palette/useAllObjects";
 import { useSavedQueries } from "@/features/query/history/useHistory";
+import { KeySign, LinkSign, TypeIcon } from "@/components/icons/signs";
 import { OBJECT_COLORS, OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import { errorMessage } from "@/lib/errors";
 import { formatBytes, formatRowCount } from "@/lib/format";
@@ -283,18 +281,13 @@ function Columns({
                   column.name === chosen && "bg-primary/15",
                 )}
               >
-                <TypeIcon column={column} />
+                <TypeIcon typeName={column.typeName} typeOid={column.typeOid} />
                 <span className="max-w-[65%] shrink-0 truncate font-medium">{column.name}</span>
-                {column.isPrimaryKey && (
-                  <KeyRoundIcon
-                    aria-label="Primary key"
-                    className="size-3 shrink-0 text-warning-solid"
-                  />
-                )}
+                {column.isPrimaryKey && <KeySign className="size-3" />}
                 {reference && (
-                  <LinkIcon
-                    aria-label={`References ${reference.table}.${reference.column}`}
-                    className="size-3 shrink-0 text-info-solid"
+                  <LinkSign
+                    label={`References ${reference.table}.${reference.column}`}
+                    className="size-3"
                   />
                 )}
                 <span className="ml-auto min-w-0 truncate pl-2 text-muted-foreground">
@@ -316,24 +309,6 @@ function Columns({
         {copied === null ? "" : `Copied ${copied}`}
       </span>
     </>
-  );
-}
-
-/** The sign that its header in the grid has. */
-function TypeIcon({ column }: { column: ColumnInfo }) {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-3.5 shrink-0 text-muted-foreground"
-    >
-      <path d={TYPE_PATHS[typeKind(column.typeName, column.typeOid)]} />
-    </svg>
   );
 }
 

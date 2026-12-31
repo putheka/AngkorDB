@@ -1,9 +1,10 @@
-import { KeyRoundIcon, Link2Icon, RotateCcwIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
+import { Link2Icon, RotateCcwIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
 
 import { useMemo } from "react";
 
 import type { StructureColumn, TableStructure } from "@/bindings";
 import { Button } from "@/components/ui/button";
+import { KeySign, TypeIcon } from "@/components/icons/signs";
 import { EditableCell } from "@/features/structure/edit/EditableCell";
 import { TypeField } from "@/features/structure/edit/TypeField";
 import type {
@@ -147,6 +148,7 @@ function ColumnRow({
       <td className="px-2 py-1 text-right text-muted-foreground tabular-nums">{column.position}</td>
       <td className="px-2 py-1 font-medium whitespace-nowrap">
         <span className="flex items-center gap-1.5">
+          <TypeIcon typeName={typeName} />
           {editing ? (
             <EditableCell
               label={`Name of ${column.name}`}
@@ -158,9 +160,7 @@ function ColumnRow({
           ) : (
             column.name
           )}
-          {column.isPrimaryKey && (
-            <KeyRoundIcon aria-label="Primary key" className="size-3 shrink-0 text-warning" />
-          )}
+          {column.isPrimaryKey && <KeySign className="size-3" />}
           {column.foreignKeys.map((fk) => (
             <button
               key={`${fk.constraint}.${fk.column}`}

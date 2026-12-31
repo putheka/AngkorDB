@@ -1,26 +1,26 @@
-import {
-  EyeIcon,
-  HashIcon,
-  LayersIcon,
-  ListIcon,
-  SquareFunctionIcon,
-  Table2Icon,
-  type LucideIcon,
-} from "lucide-react";
+import { createLucideIcon, type LucideIcon } from "lucide-react";
 
 import type { ObjectKind } from "@/bindings";
+import { OBJECT_PATHS } from "@/components/icons/paths";
 
-/** One icon per kind of database object, for the sidebar and the tabs. */
+const icon = (kind: ObjectKind): LucideIcon =>
+  createLucideIcon({
+    name: `object-${kind}`,
+    size: 24,
+    node: [["path", { d: OBJECT_PATHS[kind], key: kind }]],
+  });
+
+/** One icon per kind of database object: explorer, tabs, command field and diagram. */
 export const OBJECT_ICONS: Record<ObjectKind, LucideIcon> = {
-  table: Table2Icon,
-  partitionedTable: Table2Icon,
-  foreignTable: Table2Icon,
-  view: EyeIcon,
-  materializedView: LayersIcon,
-  function: SquareFunctionIcon,
-  procedure: SquareFunctionIcon,
-  sequence: HashIcon,
-  enumType: ListIcon,
+  table: icon("table"),
+  partitionedTable: icon("partitionedTable"),
+  foreignTable: icon("foreignTable"),
+  view: icon("view"),
+  materializedView: icon("materializedView"),
+  function: icon("function"),
+  procedure: icon("procedure"),
+  sequence: icon("sequence"),
+  enumType: icon("enumType"),
 };
 
 /** And one color, the same in the explorer, the tabs and the command field. */

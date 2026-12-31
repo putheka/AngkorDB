@@ -1,5 +1,5 @@
 import { Handle, Position, useViewportStore, type Node, type NodeProps } from "@xyflow/react";
-import { KeyRoundIcon, LinkIcon, PencilIcon, PlusIcon, Trash2Icon, Undo2Icon } from "lucide-react";
+import { PencilIcon, PlusIcon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { memo, useState } from "react";
 
 import { distanceAt, fitName, type Distance } from "@/features/diagram/distance";
@@ -15,6 +15,7 @@ import {
   type Card,
   type CardColumn,
 } from "@/features/diagram/layout";
+import { KeySign, LinkSign, TypeIcon } from "@/components/icons/signs";
 import { OBJECT_COLORS, OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import { cn } from "@/lib/utils";
 
@@ -139,10 +140,12 @@ function Row({
     >
       <span className="flex w-3.5 shrink-0 justify-center">
         {c.primaryKey ? (
-          <KeyRoundIcon className="size-3 text-warning-solid" aria-label="Primary key" />
+          <KeySign className="size-3" />
         ) : c.foreignKey ? (
-          <LinkIcon className="size-3 text-info-solid" aria-label="Foreign key" />
-        ) : null}
+          <LinkSign className="size-3" />
+        ) : (
+          c.typeName && <TypeIcon typeName={c.typeName} className="size-3 opacity-70" />
+        )}
       </span>
       <span
         className={cn("min-w-0 truncate", c.primaryKey && "font-semibold")}
@@ -264,9 +267,9 @@ function KeysOnly({ title, card, color }: { title: string; card: Card; color: st
           style={{ height: ROW_HEIGHT }}
         >
           {c.primaryKey ? (
-            <KeyRoundIcon className="size-4 shrink-0 text-warning-solid" aria-label="Primary key" />
+            <KeySign className="size-4" />
           ) : c.foreignKey ? (
-            <LinkIcon className="size-4 shrink-0 text-info-solid" aria-label="Foreign key" />
+            <LinkSign className="size-4" />
           ) : null}
           {(c.primaryKey || c.foreignKey) && <span className="truncate">{c.name}</span>}
         </div>
