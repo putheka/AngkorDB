@@ -610,6 +610,10 @@ fn schema_commands_need_an_open_connection() {
             json!({ "connectionId": "nope", "tabId": "query:1" }),
         ),
         (
+            "query_wait",
+            json!({ "connectionId": "nope", "tabId": "query:1" }),
+        ),
+        (
             "commit_query_tab",
             json!({ "connectionId": "nope", "tabId": "query:1" }),
         ),
@@ -1285,6 +1289,81 @@ fn run_query_through_ipc() {
         .unwrap(),
         json!(false)
     );
+}
+
+#[test]
+fn a_query_that_waits_says_for_whom_through_ipc() {
+    if !dev_db_available() {
+        return;
+    }
+    let ipc = setup();
+    let mut form = config("Dev", "localhost", 54329);
+    form["user"] = json!("angkor");
+    form["database"] = json!("angkordb_dev");
+    let saved = ipc
+        .call(
+            "save_connection",
+            json!({ "config": form, "password": { "kind": "set", "value": "angkor" } }),
+        )
+        .unwrap();
+    let id = saved["id"].as_str().unwrap();
+    ipc.call("connect_connection", json!({ "id": id })).unwrap();
+    let wait = |tab: &str| {
+        ipc.call("query_wait", json!({ "connectionId": id, "tabId": tab }))
+            .unwrap()
+    };
+    // A lock of nobody else: other tests run at the same time.
+    let lock = "SELECT pg_advisory_lock(206206)";
+    let run = |tab: &str, sql: &str| {
+        ipc.call(
+            "run_query",
+            json!({ "connectionId": id, "tabId": tab, "sql": sql }),
+        )
+        .unwrap()
+    };
+
+    assert_eq!(wait("never-ran"), json!(null));
+    run("holds", lock);
+    assert_eq!(wait("holds"), json!(null));
+
+    // Gives up by itself, so that a failing test ends too.
+    let args = json!({ "connectionId": id, "tabId": "waits",
+                       "sql": format!("SET lock_timeout = '4s'; {lock}") });
+    let window = ipc.webview.clone();
+    let waiting = std::thread::spawn(move || call(&window, "run_query", args));
+    let mut seen = json!(null);
+    for _ in 0..60 {
+        seen = wait("waits");
+        if !seen.is_null() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(seen["lock"], "ExclusiveLock on advisory", "{seen}");
+    let blockers = seen["blockers"].as_array().unwrap();
+    assert_eq!(blockers.len(), 1);
+    assert_eq!(blockers[0]["tabId"], "holds");
+    assert_eq!(blockers[0]["user"], "angkor");
+    assert_eq!(blockers[0]["state"], "idle");
+    assert!(blockers[0]["pid"].as_u64().unwrap() > 0);
+
+    ipc.call(
+        "cancel_query",
+        json!({ "connectionId": id, "tabId": "waits" }),
+    )
+    .unwrap();
+    let stopped = waiting.join().unwrap().unwrap();
+    assert_eq!(
+        stopped["statements"][1]["outcome"]["error"]["pgCode"],
+        "57014"
+    );
+    assert_eq!(wait("waits"), json!(null));
+    ipc.call(
+        "close_query_tab",
+        json!({ "connectionId": id, "tabId": "waits" }),
+    )
+    .unwrap();
+    assert_eq!(wait("waits"), json!(null));
 }
 
 #[test]

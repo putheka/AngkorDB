@@ -90,6 +90,8 @@ pub struct Session {
     tls: MakeRustlsConnect,
     meta_pool: Pool,
     tabs: Mutex<HashMap<String, (Arc<Client>, Instant)>>,
+    /// The server process of each tab's connection, to find who it waits for while it is busy.
+    pids: std::sync::Mutex<HashMap<String, u32>>,
     health: Arc<Health>,
     /// What each tab's server connection has said (`RAISE NOTICE`, …) since it was last read.
     notices: std::sync::Mutex<HashMap<String, Arc<std::sync::Mutex<Vec<Notice>>>>>,
@@ -254,6 +256,7 @@ impl Session {
             meta_pool,
             health,
             tabs: Mutex::new(HashMap::new()),
+            pids: std::sync::Mutex::new(HashMap::new()),
             notices: std::sync::Mutex::new(HashMap::new()),
             transactions: std::sync::Mutex::new(HashMap::new()),
             lost_transactions: std::sync::Mutex::new(HashSet::new()),
@@ -484,6 +487,14 @@ impl Session {
         if let Some(sql) = config::init_sql(&config) {
             client.batch_execute(&sql).await?;
         }
+        let pid = backend_pid(&client).await;
+        {
+            let mut pids = self.pids.lock().unwrap_or_else(|e| e.into_inner());
+            match pid {
+                Some(pid) => pids.insert(tab_id.to_owned(), pid),
+                None => pids.remove(tab_id),
+            };
+        }
         self.guarded
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -592,7 +603,25 @@ impl Session {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(tab_id);
+        self.pids
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(tab_id);
         self.tabs.lock().await.remove(tab_id);
+    }
+
+    /// The server process of the tab's connection, once it has one.
+    pub fn tab_pid(&self, tab_id: &str) -> Option<u32> {
+        let pids = self.pids.lock().unwrap_or_else(|e| e.into_inner());
+        pids.get(tab_id).copied()
+    }
+
+    /// The query tab whose connection is this server process.
+    pub fn tab_of_pid(&self, pid: u32) -> Option<String> {
+        let pids = self.pids.lock().unwrap_or_else(|e| e.into_inner());
+        pids.iter()
+            .find(|(_, known)| **known == pid)
+            .map(|(tab, _)| tab.clone())
     }
 
     /// Ask the server to cancel whatever the tab is running. Returns `false` if the tab has
@@ -616,11 +645,21 @@ impl Session {
         if let Ok(mut notices) = self.notices.lock() {
             notices.clear();
         }
+        self.pids.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.tabs.lock().await.clear();
         self.meta_pool.close();
         // Let go of the tunnel: it closes with the last session that uses it.
         self.tunnel.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
+}
+
+/// Which server process answers. Only used to say who waits for whom, so failing is no error.
+async fn backend_pid(client: &Client) -> Option<u32> {
+    let row = client
+        .query_one("SELECT pg_backend_pid()", &[])
+        .await
+        .ok()?;
+    u32::try_from(row.get::<_, i32>(0)).ok()
 }
 
 fn current(config: &RwLock<Arc<ConnectionConfig>>) -> Arc<ConnectionConfig> {

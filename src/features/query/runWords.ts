@@ -1,0 +1,39 @@
+/** What is said about a query that takes long (ANG-206). Pure (unit-tested in Node). */
+import type { Blocker, QueryWait } from "@/bindings";
+import { roughly } from "../admin/activity.ts";
+
+/** A query this long is worth calling someone back for. */
+const LONG_MS = 10_000;
+
+/** Whether the end of a run is news: it took long, and nobody is looking at the app. */
+export const isNews = (startedAt: number | null, now: number, looking: boolean): boolean =>
+  !looking && startedAt !== null && now - startedAt >= LONG_MS;
+
+const who = ({ pid, user, application, transactionSecs }: Blocker): string => {
+  if (pid === 0) return "a prepared transaction";
+  const names = [user, application].filter(Boolean).join(", ");
+  const open =
+    transactionSecs === null ? "" : `, with a transaction open for ${roughly(transactionSecs)}`;
+  return `process ${pid}${names && ` (${names})`}${open}`;
+};
+
+/**
+ * `Waiting for process 3902 (app, psql), with a transaction open for 10 min.` `titleOf` names a
+ * tab of this window, for what is held by the person's own query.
+ */
+export function describeQueryWait(
+  { blockers, lock }: QueryWait,
+  titleOf: (tabId: string) => string | undefined,
+): string {
+  const [first, ...rest] = blockers;
+  if (!first) return "";
+  const title = first.tabId === null ? undefined : titleOf(first.tabId);
+  const open =
+    first.transactionSecs === null
+      ? ""
+      : `, with a transaction open for ${roughly(first.transactionSecs)}`;
+  const holder = title === undefined ? who(first) : `your tab “${title}”${open}`;
+  const more =
+    rest.length === 0 ? "" : ` and ${rest.length} ${rest.length === 1 ? "other" : "others"}`;
+  return `Waiting for ${holder}${more}.${lock === null ? "" : ` It needs ${lock}.`}`;
+}

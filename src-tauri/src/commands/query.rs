@@ -2,8 +2,9 @@
 
 use tauri::State;
 
-use crate::db::{explain, fields, query, script};
+use crate::db::{activity, explain, fields, query, script};
 use crate::error::AppResult;
+use crate::models::activity::QueryWait;
 use crate::models::explain::ExplainRun;
 use crate::models::fields::{FieldValue, QueryField};
 use crate::models::query::{
@@ -123,6 +124,26 @@ pub async fn cancel_query(
 ) -> AppResult<bool> {
     let session = state.session(&connection_id).await?;
     session.cancel_tab(&tab_id).await
+}
+
+/// Who holds the lock the tab's query waits for. `None` when it is not waiting for one.
+#[tauri::command]
+#[specta::specta]
+pub async fn query_wait(
+    state: State<'_, AppState>,
+    connection_id: String,
+    tab_id: String,
+) -> AppResult<Option<QueryWait>> {
+    let session = state.session(&connection_id).await?;
+    let Some(pid) = session.tab_pid(&tab_id) else {
+        return Ok(None);
+    };
+    let client = session.meta().await?;
+    let mut wait = activity::waits_for(&client, pid).await?;
+    for blocker in wait.iter_mut().flat_map(|w| &mut w.blockers) {
+        blocker.tab_id = session.tab_of_pid(blocker.pid);
+    }
+    Ok(wait)
 }
 
 /// `COMMIT` the transaction the tab has open, and say where it stands after.

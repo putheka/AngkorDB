@@ -43,6 +43,30 @@ pub struct Activity {
     pub blocks_read: f64,
 }
 
+/// Someone who holds what a query waits for (ANG-206).
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Blocker {
+    /// 0 for a prepared transaction, which no connection holds.
+    pub pid: u32,
+    /// The query tab of this app whose connection it is.
+    pub tab_id: Option<String>,
+    pub user: Option<String>,
+    pub application: Option<String>,
+    pub state: Option<String>,
+    /// How long its transaction has been open.
+    pub transaction_secs: Option<f64>,
+}
+
+/// Why the query of a tab does not get on: it waits for a lock.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct QueryWait {
+    /// `ShareLock on orders`.
+    pub lock: Option<String>,
+    pub blockers: Vec<Blocker>,
+}
+
 /// What to do to a backend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

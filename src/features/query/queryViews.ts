@@ -59,6 +59,10 @@ export interface QueryView {
   running: boolean;
   /** When the current run started (`Date.now()`), for the timer. */
   startedAt: number | null;
+  /** Stop was pressed, and the server has not followed yet. */
+  stopping: boolean;
+  /** How the last run ended while another tab was in front. */
+  unseen: "done" | "failed" | null;
   lastRun: LastRun | null;
   /** What became of each statement, where it is in the text now. */
   marks: Marks;
@@ -93,6 +97,8 @@ export const DEFAULT_QUERY_VIEW: QueryView = {
   editorHeight: 240,
   running: false,
   startedAt: null,
+  stopping: false,
+  unseen: null,
   lastRun: null,
   marks: NO_MARKS,
   resultTab: pickTab([]),

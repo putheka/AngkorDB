@@ -1,0 +1,52 @@
+/// <reference types="node" />
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { Blocker } from "@/bindings";
+import { describeQueryWait, isNews } from "./runWords.ts";
+
+const blocker = (extra: Partial<Blocker> = {}): Blocker => ({
+  pid: 3902,
+  tabId: null,
+  user: "app",
+  application: "psql",
+  state: "idle in transaction",
+  transactionSecs: 640,
+  ...extra,
+});
+const words = (blockers: Blocker[], lock: string | null = null) =>
+  describeQueryWait({ blockers, lock }, (id) => (id === "query:2" ? "Query 2" : undefined));
+
+test("who holds the lock, and for how long", () => {
+  assert.equal(
+    words([blocker()], "ShareLock on orders"),
+    "Waiting for process 3902 (app, psql), with a transaction open for 10 min. It needs ShareLock on orders.",
+  );
+  // A role that may not see others gets their number only.
+  assert.equal(
+    words([blocker({ user: null, application: "", transactionSecs: null })]),
+    "Waiting for process 3902.",
+  );
+  assert.equal(
+    words([blocker({ transactionSecs: null }), blocker(), blocker()]),
+    "Waiting for process 3902 (app, psql) and 2 others.",
+  );
+  assert.equal(words([blocker({ pid: 0 })]), "Waiting for a prepared transaction.");
+  assert.equal(words([]), "");
+});
+
+test("a tab of this window is called by its name", () => {
+  assert.equal(
+    words([blocker({ tabId: "query:2", transactionSecs: 45 })]),
+    "Waiting for your tab “Query 2”, with a transaction open for 45 s.",
+  );
+  // One of another window has no name here.
+  assert.match(words([blocker({ tabId: "query:9" })]), /^Waiting for process 3902/);
+});
+
+test("only a long run that nobody is looking at is news", () => {
+  assert.equal(isNews(0, 10_000, false), true);
+  assert.equal(isNews(0, 9_999, false), false);
+  assert.equal(isNews(0, 60_000, true), false);
+  assert.equal(isNews(null, 60_000, false), false);
+});

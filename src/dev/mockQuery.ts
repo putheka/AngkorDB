@@ -11,6 +11,7 @@ import type {
   FieldValue,
   QueryField,
   QueryRun,
+  QueryWait,
   EstimateOutcome,
   StatementClass,
   WriteEstimate,
@@ -121,6 +122,8 @@ export function statementAt(sql: string, cursor: number): TextRange | null {
 const explained = new Set<string>();
 const cancelled = new Set<string>();
 const knownTabs = new Set<string>();
+/** Since when a tab waits for a lock: `SELECT pg_sleep(20) FROM orders FOR UPDATE`. */
+const waiting = new Map<string, number>();
 /** Each query tab's transaction, as the real server would keep it on the tab's connection. */
 const transactions = new Map<string, TxState>();
 
@@ -182,6 +185,7 @@ async function execute(tabId: string, text: string, at: number): Promise<Stateme
     const sleepFor = /pg_sleep\(\s*(\d+(?:\.\d+)?)\s*\)/i.exec(body);
     if (sleepFor?.[1]) {
       const until = Date.now() + Number(sleepFor[1]) * 1000;
+      if (/for update/i.test(body)) waiting.set(tabId, Date.now());
       while (Date.now() < until) {
         if (cancelled.delete(tabId)) {
           return {
@@ -342,6 +346,7 @@ export function createQueryHandlers(requireOpen: (id: string) => void): Record<s
       const sql = String(args["sql"]);
       knownTabs.add(tabId);
       cancelled.delete(tabId);
+      waiting.delete(tabId);
 
       const started = Date.now();
       const statements: StatementResult[] = [];
@@ -515,6 +520,27 @@ export function createQueryHandlers(requireOpen: (id: string) => void): Record<s
       if (!knownTabs.has(tabId)) return false;
       cancelled.add(tabId);
       return true;
+    },
+
+    /** For another tab with a transaction, else for the one the activity list has. */
+    query_wait: (args): QueryWait | null => {
+      requireOpen(String(args["connectionId"]));
+      const waits = waiting.get(String(args["tabId"]));
+      if (waits === undefined) return null;
+      const own = [...transactions].find(([id, tx]) => tx === "open" && id !== args["tabId"])?.[0];
+      return {
+        lock: "ShareLock on orders",
+        blockers: [
+          {
+            pid: 3902,
+            tabId: own ?? null,
+            user: "app",
+            application: own ? "AngkorDB" : "psql",
+            state: "idle in transaction",
+            transactionSecs: 640 + (Date.now() - waits) / 1000,
+          },
+        ],
+      };
     },
 
     close_query_tab: (args) => {

@@ -152,6 +152,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::query::explain_query,
             commands::query::query_fields,
             commands::query::cancel_query,
+            commands::query::query_wait,
             commands::query::commit_query_tab,
             commands::query::rollback_query_tab,
             commands::query::query_tab_transaction,

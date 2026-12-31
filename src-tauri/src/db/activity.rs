@@ -3,7 +3,7 @@
 use tokio_postgres::Client;
 
 use crate::error::{AppError, AppResult};
-use crate::models::activity::{Activity, Backend, Signal};
+use crate::models::activity::{Activity, Backend, Blocker, QueryWait, Signal};
 
 /// How much of a query is sent: enough to read, not enough to flood the list.
 const QUERY_CHARS: i32 = 4000;
@@ -55,6 +55,42 @@ pub async fn list(client: &Client) -> AppResult<Vec<Backend>> {
             is_self: row.get(13),
         })
         .collect())
+}
+
+const WAIT_SQL: &str = "
+SELECT b.pid,
+       a.usename::text,
+       a.application_name::text,
+       a.state::text,
+       EXTRACT(EPOCH FROM now() - a.xact_start)::float8,
+       (SELECT l.mode || ' on ' || coalesce(l.relation::regclass::text, l.locktype)
+          FROM pg_locks l WHERE l.pid = $1 AND NOT l.granted LIMIT 1)
+  FROM (SELECT DISTINCT unnest(pg_blocking_pids($1)) AS pid) b
+  LEFT JOIN pg_stat_activity a ON a.pid = b.pid
+ ORDER BY b.pid";
+
+/// Who holds the lock that a backend waits for; `None` when it waits for none.
+pub async fn waits_for(client: &Client, backend: u32) -> AppResult<Option<QueryWait>> {
+    let target = i32::try_from(backend)
+        .map_err(|_| AppError::Validation(format!("{backend} is not a process id.")))?;
+    let rows = client.query(WAIT_SQL, &[&target]).await?;
+    let Some(first) = rows.first() else {
+        return Ok(None);
+    };
+    Ok(Some(QueryWait {
+        lock: first.get(5),
+        blockers: rows
+            .iter()
+            .map(|row| Blocker {
+                pid: pid(row.get(0)),
+                tab_id: None,
+                user: row.get(1),
+                application: row.get(2),
+                state: row.get(3),
+                transaction_secs: row.get(4),
+            })
+            .collect(),
+    }))
 }
 
 const SERVER_SQL: &str = "

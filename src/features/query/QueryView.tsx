@@ -35,6 +35,8 @@ import {
 import { tellApart } from "@/features/query/resultNames";
 import { pickTab, resultsOf, resultTitles } from "@/features/query/resultTabs";
 import { ResultsPane } from "@/features/query/ResultsPane";
+import { RunningNote } from "@/features/query/RunningNote";
+import { runEnds, runStarts, stopRun } from "@/features/query/runs";
 import { SqlEditor, type RunMode, type SqlEditorHandle } from "@/features/query/SqlEditor";
 import { dropRun, finishMarks, NO_MARKS, startMarks } from "@/features/query/statementMarks";
 import { canCommit, holdsTransaction, TRANSACTION_LOST } from "@/features/query/transaction";
@@ -171,7 +173,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
       // Return was pressed twice, and the first one is on its way.
       if (busy()) return;
       editor.current?.clearError();
-      update({ running: true, startedAt: Date.now(), runError: null });
+      runStarts(tab.id);
       if (savedId !== undefined && fields.length > 0) {
         const values = Object.fromEntries(fields.map((f) => [f.name, f.value]));
         useFieldMemory.getState().remember(savedId, values);
@@ -185,9 +187,8 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
         const result = await commands.runQuery(connectionId, tab.id, sql, fields);
         // What was run is in the history now.
         void queryClient.invalidateQueries({ queryKey: historyKey });
-        update({
-          running: false,
-          startedAt: null,
+        const failed = result.statements[result.statements.length - 1];
+        runEnds(tab.id, failed?.outcome.kind === "error", {
           lastRun: { id, result, base, sql, fields },
           marks: finishMarks(marks(), id, result.statements),
           resultTab: pickTab(result.statements),
@@ -195,14 +196,11 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
           transactionLost: result.transaction.lost,
         });
         // A failed statement: put the cursor where the server pointed (if the tab is in front).
-        const failed = result.statements[result.statements.length - 1];
         if (failed?.outcome.kind === "error" && failed.outcome.offset !== null) {
           showError(base + failed.outcome.offset, failed.outcome.error, sql);
         }
       } catch (error) {
-        update({
-          running: false,
-          startedAt: null,
+        runEnds(tab.id, true, {
           runError: errorMessage(error),
           marks: dropRun(marks(), id),
         });
@@ -310,7 +308,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
       }
 
       editor.current?.clearError();
-      update({ running: true, startedAt: Date.now(), runError: null });
+      runStarts(tab.id);
       try {
         const result = await commands.explainQuery(
           connectionId,
@@ -328,9 +326,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
           : last.run.outcome.kind === "plan"
             ? last.run
             : last.before;
-        update({
-          running: false,
-          startedAt: null,
+        runEnds(tab.id, result.outcome.kind === "error", {
           plan: { id: nextRunId(), analyze, base: picked.base, run: result, of, before },
           resultTab: { kind: "plan" },
         });
@@ -338,7 +334,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
           showError(picked.base + result.outcome.offset, result.outcome.error, picked.sql);
         }
       } catch (error) {
-        update({ running: false, startedAt: null, runError: errorMessage(error) });
+        runEnds(tab.id, true, { runError: errorMessage(error) });
       }
     },
     [
@@ -376,10 +372,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     [connectionId, tab.id, update],
   );
 
-  const stop = useCallback(
-    () => void commands.cancelQuery(connectionId, tab.id).catch(() => undefined),
-    [connectionId, tab.id],
-  );
+  const stop = useCallback(() => void stopRun(connectionId, tab.id), [connectionId, tab.id]);
 
   const nameAndSave = useCallback(
     (sql: string, tied: boolean, name?: string) => {
@@ -636,7 +629,14 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
                 </Button>
               </div>
             )}
-            <div className="min-h-0 flex-1">
+            <div className="relative min-h-0 flex-1">
+              <RunningNote
+                connectionId={connectionId}
+                tabId={tab.id}
+                startedAt={view.startedAt}
+                stopping={view.stopping}
+                onStop={stop}
+              />
               <ResultsPane
                 run={view.lastRun}
                 pinned={view.pinned}

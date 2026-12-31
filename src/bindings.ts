@@ -374,6 +374,8 @@ export const commands = {
 	queryFields: (connectionId: string, sql: string, options?: InvokeOptions) => __TAURI_INVOKE<QueryField[]>("query_fields", { connectionId, sql }, options),
 	/**  Ask the server to stop what the tab is running. `false` if the tab has no connection yet. */
 	cancelQuery: (connectionId: string, tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_query", { connectionId, tabId }, options),
+	/**  Who holds the lock the tab's query waits for. `None` when it is not waiting for one. */
+	queryWait: (connectionId: string, tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<QueryWait | null>("query_wait", { connectionId, tabId }, options),
 	/**  `COMMIT` the transaction the tab has open, and say where it stands after. */
 	commitQueryTab: (connectionId: string, tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<TransactionStatus>("commit_query_tab", { connectionId, tabId }, options),
 	/**  `ROLLBACK` the transaction the tab has open (the only way out of a failed one). */
@@ -581,6 +583,19 @@ export type BackupRequest = {
 	compression: number | null,
 	/**  Leave out who owns what (`--no-owner`). */
 	noOwner: boolean,
+};
+
+/**  Someone who holds what a query waits for (ANG-206). */
+export type Blocker = {
+	/**  0 for a prepared transaction, which no connection holds. */
+	pid: number,
+	/**  The query tab of this app whose connection it is. */
+	tabId: string | null,
+	user: string | null,
+	application: string | null,
+	state: string | null,
+	/**  How long its transaction has been open. */
+	transactionSecs: number | null,
 };
 
 /**  A constraint, or a unique index. */
@@ -1815,6 +1830,13 @@ export type QueryRun = {
 	durationMs: number,
 	/**  Where the tab's transaction stands after the run. */
 	transaction: TransactionStatus,
+};
+
+/**  Why the query of a tab does not get on: it waits for a lock. */
+export type QueryWait = {
+	/**  `ShareLock on orders`. */
+	lock: string | null,
+	blockers: Blocker[],
 };
 
 export type RefAction = "noAction" | "restrict" | "cascade" | "setNull" | "setDefault";

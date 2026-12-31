@@ -21,7 +21,7 @@ import {
   EllipsisIcon,
 } from "lucide-react";
 import { useIsFetching } from "@tanstack/react-query";
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { ConnectionChip } from "@/components/layout/ConnectionMenu";
 import { Button } from "@/components/ui/button";
@@ -47,6 +47,7 @@ import {
   transactionHint,
   transactionLabel,
 } from "@/features/query/transaction";
+import { Elapsed } from "@/features/query/Elapsed";
 import { useQueryView } from "@/features/query/queryViews";
 import { openSetting } from "@/features/settings/openSetting";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
@@ -194,16 +195,6 @@ function TableActions({ tab }: { tab: TableTab }) {
   );
 }
 
-/** Seconds since a statement started, ticking while it runs. */
-function Elapsed({ since }: { since: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 200);
-    return () => clearInterval(timer);
-  }, []);
-  return <span className="tabular-nums">{Math.max(0, (now - since) / 1000).toFixed(1)} s</span>;
-}
-
 /**
  * What can be done in a SQL tab: run, stop, explain, and the editor's own tools. As with the
  * table, each button runs the command its key runs, so the editor stays the one place that
@@ -227,7 +218,7 @@ function QueryActions({ tab }: { tab: QueryTab }) {
             onClick={() => runCommand("query.stop")}
           >
             <SquareIcon />
-            Stop
+            {view.stopping ? "Stopping…" : "Stop"}
           </Action>
         ) : (
           <Action

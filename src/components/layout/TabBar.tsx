@@ -1,4 +1,4 @@
-import { PlusIcon, XIcon } from "lucide-react";
+import { Loader2Icon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, type KeyboardEvent, type WheelEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsDirty } from "@/features/grid/editing/unsaved";
 import { useQueryViews } from "@/features/query/queryViews";
+import { useRunsFor } from "@/features/query/runs";
 import { holdsTransaction } from "@/features/query/transaction";
 import { OBJECT_COLORS, OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import { TAB_ICONS } from "@/features/tabs/tabIcons";
@@ -27,6 +28,9 @@ import { useSortable } from "@/lib/useSortable";
 import { cn } from "@/lib/utils";
 import { tabTitle, useTabsStore, type Tab } from "@/stores/tabs";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
+
+/** A query that is over by then doesn't make its tab flicker. */
+const SHOW_RUNNING_MS = 400;
 
 /** The open tables and queries. Press to switch, drag to reorder, double-click to keep. */
 export function TabBar() {
@@ -123,6 +127,11 @@ function TabItem({ tab, active }: { tab: Tab; active: boolean }) {
   // A transaction left open holds locks, so it shows on the tab even when the tab is behind.
   const transaction = useQueryViews((s) => s.views[tab.id]?.transaction ?? "idle");
   const inTransaction = tab.kind === "query" && holdsTransaction(transaction);
+  const running = useRunsFor(
+    useQueryViews((s) => s.views[tab.id]?.startedAt ?? null),
+    SHOW_RUNNING_MS,
+  );
+  const unseen = useQueryViews((s) => s.views[tab.id]?.unseen ?? null);
   const count = useTabsStore((s) => s.tabs.length);
   const index = useTabsStore((s) => s.tabs.findIndex((t) => t.id === tab.id));
   const Icon = tab.kind === "table" ? OBJECT_ICONS[tab.objectKind] : TAB_ICONS[tab.kind];
@@ -173,7 +182,25 @@ function TabItem({ tab, active }: { tab: Tab; active: boolean }) {
           )}
         >
           <span className="relative shrink-0">
-            <Icon className={cn("size-4", color)} />
+            {running ? (
+              <Loader2Icon
+                role="img"
+                aria-label="Running"
+                className="size-4 animate-spin text-muted-foreground"
+              />
+            ) : (
+              <Icon className={cn("size-4", color)} />
+            )}
+            {unseen && (
+              <span
+                role="img"
+                aria-label={unseen === "failed" ? "Failed, not seen yet" : "Finished, not seen yet"}
+                className={cn(
+                  "absolute -bottom-0.5 -left-1 size-2 rounded-full ring-2 ring-background",
+                  unseen === "failed" ? "bg-danger-solid" : "bg-success-solid",
+                )}
+              />
+            )}
             {inTransaction && (
               <span
                 role="img"
