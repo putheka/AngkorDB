@@ -52,8 +52,14 @@ export async function findRow(
     key,
   );
   if ("error" in wanted) return wanted;
-  const { count } = await commands.countMatching(connectionId, schema, name, wanted.filters, 1);
-  if (count === 0) {
+  const { count, timedOut } = await commands.countMatching(
+    connectionId,
+    schema,
+    name,
+    wanted.filters,
+    1,
+  );
+  if (count === 0 && !timedOut) {
     const what = wanted.filters.map((f) => `${f.column} ${f.values[0] ?? ""}`).join(", ");
     return { error: `No row with ${what} in ${name}.` };
   }

@@ -19,6 +19,7 @@ const MOST_FLOATING = 0.85;
 export function InspectorFrame({
   label,
   title,
+  heading,
   badge,
   onClose,
   children,
@@ -26,6 +27,8 @@ export function InspectorFrame({
   /** What a screen reader calls the panel. */
   label: string;
   title: string;
+  /** In place of the title. */
+  heading?: ReactNode;
   badge?: ReactNode;
   onClose: () => void;
   children: ReactNode;
@@ -54,7 +57,7 @@ export function InspectorFrame({
         />
         <aside aria-label={label} className="flex min-w-0 flex-1 flex-col panel">
           <header className="flex h-11 shrink-0 items-center gap-2 border-b pr-2 pl-3.5 text-sm">
-            <span className="truncate font-semibold">{title}</span>
+            {heading ?? <span className="truncate font-semibold">{title}</span>}
             {badge}
             <Button
               variant="ghost"

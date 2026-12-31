@@ -1429,6 +1429,8 @@ export type LimitedCount = {
 	count: number,
 	/**  There are more rows than `count`. */
 	capped: boolean,
+	/**  Counting took too long and was stopped: `count` says nothing. */
+	timedOut: boolean,
 };
 
 /**  A PostgreSQL server found on this computer. */

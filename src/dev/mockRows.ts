@@ -221,7 +221,7 @@ export function createRowHandlers(requireOpen: (id: string) => void): Record<str
       const desc = mockDescribeTable(String(args["schema"]), String(args["table"]));
       const found = filtered(desc, args["filters"] as Filter[], null).length;
       const cap = Math.min(Math.max(Number(args["cap"]), 1), MAX_LIMIT);
-      return { count: Math.min(found, cap), capped: found > cap };
+      return { count: Math.min(found, cap), capped: found > cap, timedOut: false };
     },
 
     linked_names: (args): [string, string | null][] => {

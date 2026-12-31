@@ -102,4 +102,6 @@ pub struct LimitedCount {
     pub count: u32,
     /// There are more rows than `count`.
     pub capped: bool,
+    /// Counting took too long and was stopped: `count` says nothing.
+    pub timed_out: bool,
 }

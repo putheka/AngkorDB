@@ -1022,6 +1022,7 @@ fn fetch_and_count_rows_through_ipc() {
         .unwrap();
     assert_eq!(referencing["capped"], json!(true));
     assert_eq!(referencing["count"], json!(2));
+    assert_eq!(referencing["timedOut"], json!(false));
 
     // "Jump to a row" sends what was typed as a filter value: it is a parameter, never SQL.
     let hostile = ipc

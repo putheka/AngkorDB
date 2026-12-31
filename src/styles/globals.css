@@ -435,6 +435,33 @@ html.translucent-sidebar [data-canvas] {
     --closes-to: 1;
   }
 }
+/*
+ * A linked row in the details panel (ANG-208) comes in from the right over the row before, and
+ * Back sends it there again. With less motion it only fades.
+ */
+@utility walk-layer {
+  transition: transform 200ms var(--ease-out);
+  @starting-style {
+    transform: translateX(100%);
+  }
+  &[data-gone] {
+    transform: translateX(100%);
+  }
+  [data-motion="less"] & {
+    transition: opacity 200ms ease;
+    transform: none;
+    @starting-style {
+      opacity: 0;
+      transform: none;
+    }
+    &[data-gone] {
+      opacity: 0;
+    }
+  }
+  [data-input="keys"] & {
+    transition-duration: 0s;
+  }
+}
 /* Right-click menus are there at once, like the ones of macOS, and only fade out. */
 @utility only-fades-out {
   --closes-to: 1;

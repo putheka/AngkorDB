@@ -556,3 +556,36 @@ async fn count_matching_stops_counting_at_the_cap() {
     .unwrap_err();
     assert_eq!(injected.code(), "VALIDATION");
 }
+
+#[tokio::test]
+async fn count_matching_gives_up_on_a_slow_table() {
+    let Some(session) = open_or_skip().await else {
+        return;
+    };
+    let client = session.meta().await.unwrap();
+    client
+        .batch_execute(
+            "DROP SCHEMA IF EXISTS slow_count_test CASCADE; CREATE SCHEMA slow_count_test;
+             CREATE VIEW slow_count_test.slow AS SELECT 1 AS id, pg_sleep(20)::text AS waited",
+        )
+        .await
+        .unwrap();
+    let started = Instant::now();
+    let filters = [filter("waited", FilterOp::IsNotNull, &[])];
+    let slow = count_matching(&client, "slow_count_test", "slow", &filters, 10).await;
+    let took = started.elapsed();
+    // The connection is usable again, without the time limit.
+    let limit = client
+        .query_one("SHOW statement_timeout", &[])
+        .await
+        .map(|row| row.get::<_, String>(0));
+    client
+        .batch_execute("DROP SCHEMA slow_count_test CASCADE")
+        .await
+        .unwrap();
+    let slow = slow.unwrap();
+    assert!(slow.timed_out);
+    assert_eq!((slow.count, slow.capped), (0, false));
+    assert!(took.as_secs() < 8, "{took:?}");
+    assert_ne!(limit.unwrap(), "2s");
+}

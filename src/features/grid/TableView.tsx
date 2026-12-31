@@ -799,20 +799,10 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
             onFilterWhere={(where) => applyFilter(withAlsoWhere(filter, where))}
             foreignKeys={fkGroups}
             incoming={incoming.data ?? []}
-            onFollow={(group) => {
-              const valueOf = (name: string) => {
-                const value = detail.row?.valueOf(name);
-                return value?.kind === "value" ? value.text : null;
-              };
-              void followGroup(group, valueOf).catch(() => undefined);
-            }}
-            onOpenReferencing={(fk, values) =>
-              void openTableWhere(
-                connectionId,
-                fk.schema,
-                fk.table,
-                fk.columns.map((column, i) => ({ column, value: values[i] ?? "" })),
-              ).catch(() => undefined)
+            onOpenTab={(stop) =>
+              void openTableWhere(connectionId, stop.schema, stop.table, stop.conditions).catch(
+                () => undefined,
+              )
             }
           />
         )}

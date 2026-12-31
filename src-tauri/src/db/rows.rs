@@ -14,6 +14,7 @@
 //! Every column is selected as `"col"::text` and decoded as `Option<String>`: one code path
 //! for every type, and values such as `bigint` above 2^53 or `numeric` reach the UI exactly.
 
+use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, Row};
 
@@ -405,6 +406,9 @@ pub async fn count_rows(
     })
 }
 
+/// A count that is only nice to know is given up after this long.
+const COUNT_TIMEOUT_MS: u32 = 2_000;
+
 /// How many rows match `filters`, counting at most `cap`: `SELECT count(*) FROM (… LIMIT cap+1)`.
 /// "Referenced by" uses it for every referencing table of a row, so it must stay cheap even when
 /// a table has no index on the key.
@@ -428,7 +432,29 @@ pub async fn count_matching(
         params,
         has_raw_sql: false,
     };
-    let rows = run(client, &built).await?;
+    let params: Vec<(&(dyn ToSql + Sync), Type)> = built
+        .params
+        .iter()
+        .map(|value| (value as &(dyn ToSql + Sync), Type::TEXT))
+        .collect();
+    client
+        .batch_execute(&format!(
+            "BEGIN READ ONLY; SET LOCAL statement_timeout = {COUNT_TIMEOUT_MS}"
+        ))
+        .await?;
+    let result = client.query_typed(&built.sql, &params).await;
+    // Also after an error: a failed transaction must not leak back into the pool.
+    let _ = client.batch_execute("ROLLBACK").await;
+    let rows = match result {
+        Err(e) if e.code() == Some(&SqlState::QUERY_CANCELED) => {
+            return Ok(LimitedCount {
+                count: 0,
+                capped: false,
+                timed_out: true,
+            });
+        }
+        other => other?,
+    };
     let found: i64 = rows
         .first()
         .ok_or_else(|| AppError::Internal("count(*) returned no row".into()))?
@@ -437,6 +463,7 @@ pub async fn count_matching(
     Ok(LimitedCount {
         count: found.min(cap),
         capped: found > cap,
+        timed_out: false,
     })
 }
 

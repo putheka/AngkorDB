@@ -13,6 +13,17 @@ import { ReferencedBy } from "@/features/grid/detail/ReferencedBy";
 import { groupOf, type ForeignKeyGroup } from "@/features/grid/foreignKeys";
 import type { CellValue } from "@/features/grid/editing/changes";
 import { editorKindOf, isEditableColumn } from "@/features/grid/editing/editorKind";
+import {
+  rowBehind,
+  rowsPointingHere,
+  startWalk,
+  stopName,
+  walkBack,
+  walkOn,
+  type Stop,
+} from "@/features/grid/walk/walk";
+import { WalkLayer } from "@/features/grid/walk/WalkLayer";
+import { WalkPath } from "@/features/grid/walk/WalkPath";
 
 /** The row shown in the panel. */
 export interface DetailRow {
@@ -39,10 +50,8 @@ interface RowDetailPanelProps {
   schema: string;
   foreignKeys: ForeignKeyGroup[];
   incoming: IncomingForeignKey[];
-  /** Open the row a key of this row points at. */
-  onFollow: (group: ForeignKeyGroup) => void;
-  /** Open the rows of another table that point at this row. */
-  onOpenReferencing: (fk: IncomingForeignKey, values: string[]) => void;
+  /** Open the row or the rows that were walked to in a tab of their own. */
+  onOpenTab: (stop: Stop) => void;
   table: string;
   /** Show only the rows for which this SQL is true, on top of the filter there is. */
   onFilterWhere: (where: string) => void;
@@ -65,8 +74,7 @@ export function RowDetailPanel({
   schema,
   foreignKeys,
   incoming,
-  onFollow,
-  onOpenReferencing,
+  onOpenTab,
   table,
   onFilterWhere,
 }: RowDetailPanelProps) {
@@ -85,6 +93,31 @@ export function RowDetailPanel({
     editing && (editing.row === rowKey || staysOpen(editing.column)) ? editing.column : null;
   const [showEmpty, setShowEmpty] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  const [usedByOpen, setUsedByOpen] = useState(false);
+
+  // Going to linked rows (ANG-208) starts anew with another row of the grid.
+  const [walked, setWalked] = useState(() => startWalk(rowKey));
+  const walk = walked.from === rowKey ? walked : startWalk(rowKey);
+  const walking = walk.depth > 0;
+  const stop = walk.steps[walk.depth - 1]?.stop;
+  const goTo = (next: Stop | null) => {
+    if (next) setWalked(walkOn(walk, next));
+  };
+  const goBack = (depth: number) => {
+    setWalked(walkBack(walk, depth));
+    if (depth === 0) {
+      requestAnimationFrame(() => list.current?.focus({ preventScroll: true }));
+    }
+  };
+  const textOf = (name: string) => {
+    const value = row?.valueOf(name);
+    return value?.kind === "value" ? value.text : null;
+  };
+  const homeKey = columns.filter((c) => c.isPrimaryKey).map((c) => textOf(c.name));
+  const homeName =
+    homeKey.length > 0 && !homeKey.includes(null)
+      ? `${table} ${homeKey.join(", ")}`
+      : `${table}, ${row?.title.toLowerCase() ?? ""}`;
 
   // Columns holding nothing fold into one line, unless someone is looking for them.
   const folded = (name: string) =>
@@ -153,167 +186,193 @@ export function RowDetailPanel({
           ? "Details"
           : row.status === "new"
             ? row.title
-            : rowTitle(
-                columns,
-                (name) => {
-                  const value = row.valueOf(name);
-                  return value.kind === "value" ? value.text : null;
-                },
-                row.title,
-              )
+            : rowTitle(columns, textOf, row.title)
+      }
+      heading={
+        stop && (
+          <WalkPath
+            names={[
+              homeName,
+              ...walk.steps.slice(0, walk.depth).map((s) => stopName(s.stop, schema)),
+            ]}
+            onGo={goBack}
+            onOpenTab={() => onOpenTab(stop)}
+          />
+        )
       }
       onClose={onClose}
       badge={
-        <>
-          {row?.status === "new" && (
-            <span className="rounded bg-success-solid/20 px-1.5 text-xs text-success">new</span>
-          )}
-          {row?.status === "deleted" && (
-            <span className="rounded bg-danger-solid/20 px-1.5 text-xs text-danger">
-              to be deleted
-            </span>
-          )}
-        </>
+        !walking && (
+          <>
+            {row?.status === "new" && (
+              <span className="rounded bg-success-solid/20 px-1.5 text-xs text-success">new</span>
+            )}
+            {row?.status === "deleted" && (
+              <span className="rounded bg-danger-solid/20 px-1.5 text-xs text-danger">
+                to be deleted
+              </span>
+            )}
+          </>
+        )
       }
     >
       {row === null ? (
         <p className="p-4 text-sm text-muted-foreground">Select a row to see all its columns.</p>
       ) : (
-        <>
-          <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
-            <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && query !== "") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setQuery("");
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-clip">
+          <div inert={walking} className="flex min-h-0 flex-1 flex-col">
+            <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
+              <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && query !== "") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setQuery("");
+                  }
+                }}
+                placeholder="Find a column"
+                aria-label="Find a column"
+                spellCheck={false}
+                autoComplete="off"
+                className="h-5 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+              />
+              {searching && (
+                <>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {shown.length} of {columns.length}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Clear search"
+                    onClick={() => setQuery("")}
+                  >
+                    <XIcon />
+                  </Button>
+                </>
+              )}
+            </div>
+            <div
+              ref={list}
+              tabIndex={-1}
+              className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto p-2 outline-none"
+            >
+              {searching && shown.length === 0 && (
+                <p className="text-center text-xs text-muted-foreground">
+                  No column matches &ldquo;{query.trim()}&rdquo;.
+                </p>
+              )}
+              {listed.map((column) => {
+                const group = groupOf(foreignKeys, column.name);
+                const filled = group?.pairs.every((p) => row.valueOf(p.column).kind === "value");
+                if (column.name !== editingColumn) {
+                  return (
+                    <ReadField
+                      key={column.name}
+                      column={column}
+                      value={row.valueOf(column.name)}
+                      edited={row.isEdited(column.name)}
+                      onOpen={() => open(column.name)}
+                      follow={
+                        group && filled
+                          ? { table: group.table, go: () => goTo(rowBehind(group, textOf)) }
+                          : undefined
+                      }
+                    />
+                  );
                 }
-              }}
-              placeholder="Find a column"
-              aria-label="Find a column"
-              spellCheck={false}
-              autoComplete="off"
-              className="h-5 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
-            />
-            {searching && (
-              <>
-                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {shown.length} of {columns.length}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Clear search"
-                  onClick={() => setQuery("")}
-                >
-                  <XIcon />
-                </Button>
-              </>
-            )}
-          </div>
-          <div ref={list} className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto p-2">
-            {searching && shown.length === 0 && (
-              <p className="text-center text-xs text-muted-foreground">
-                No column matches &ldquo;{query.trim()}&rdquo;.
-              </p>
-            )}
-            {listed.map((column) => {
-              const group = groupOf(foreignKeys, column.name);
-              const filled = group?.pairs.every((p) => row.valueOf(p.column).kind === "value");
-              if (column.name !== editingColumn) {
-                return (
-                  <ReadField
-                    key={column.name}
+                const field = (
+                  <DetailField
+                    key={`${rowKey}:${column.name}`}
+                    connectionId={connectionId}
                     column={column}
                     value={row.valueOf(column.name)}
                     edited={row.isEdited(column.name)}
-                    onOpen={() => open(column.name)}
-                    follow={
-                      group && filled
-                        ? { table: group.table, go: () => onFollow(group) }
-                        : undefined
-                    }
+                    editable={writable && isEditableColumn(column)}
+                    onChange={(value) => onEdit(column.name, value)}
+                    onRevert={() => onRevert(column.name)}
+                    table={`${connectionId}:${schema}.${table}`}
+                    onFilter={onFilterWhere}
+                    onDone={staysOpen(column.name) ? () => close(column.name) : undefined}
+                    {...(group
+                      ? {
+                          foreignKey: {
+                            group,
+                            canFollow: filled === true,
+                            onFollow: () => goTo(rowBehind(group, textOf)),
+                            onPick: (values: Record<string, string | null>) => {
+                              for (const [name, text] of Object.entries(values)) {
+                                onEdit(
+                                  name,
+                                  text === null ? { kind: "null" } : { kind: "value", text },
+                                );
+                              }
+                            },
+                          },
+                        }
+                      : {})}
                   />
                 );
-              }
-              const field = (
-                <DetailField
-                  key={`${rowKey}:${column.name}`}
-                  connectionId={connectionId}
-                  column={column}
-                  value={row.valueOf(column.name)}
-                  edited={row.isEdited(column.name)}
-                  editable={writable && isEditableColumn(column)}
-                  onChange={(value) => onEdit(column.name, value)}
-                  onRevert={() => onRevert(column.name)}
-                  table={`${connectionId}:${schema}.${table}`}
-                  onFilter={onFilterWhere}
-                  onDone={staysOpen(column.name) ? () => close(column.name) : undefined}
-                  {...(group
-                    ? {
-                        foreignKey: {
-                          group,
-                          canFollow: filled === true,
-                          onFollow: () => onFollow(group),
-                          onPick: (values: Record<string, string | null>) => {
-                            for (const [name, text] of Object.entries(values)) {
-                              onEdit(
-                                name,
-                                text === null ? { kind: "null" } : { kind: "value", text },
-                              );
-                            }
-                          },
-                        },
-                      }
-                    : {})}
-                />
-              );
-              return (
-                <EditorBox
-                  key={`${rowKey}:${column.name}`}
-                  quiet={editing?.row !== rowKey}
-                  onKeyDown={(e) => onEditorKeyDown(e, column.name)}
-                  onBlur={onEditorBlur}
+                return (
+                  <EditorBox
+                    key={`${rowKey}:${column.name}`}
+                    quiet={editing?.row !== rowKey}
+                    onKeyDown={(e) => onEditorKeyDown(e, column.name)}
+                    onBlur={onEditorBlur}
+                  >
+                    {field}
+                  </EditorBox>
+                );
+              })}
+              {emptyCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowEmpty(true)}
+                  className="shrink-0 rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                 >
-                  {field}
-                </EditorBox>
-              );
-            })}
-            {emptyCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowEmpty(true)}
-                className="shrink-0 rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-              >
-                {emptyCount === 1 ? "1 empty field" : `${emptyCount} empty fields`}
-              </button>
-            )}
-            {showEmpty && !searching && row.status !== "new" && (
-              <button
-                type="button"
-                onClick={() => setShowEmpty(false)}
-                className="shrink-0 rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-              >
-                Hide empty fields
-              </button>
-            )}
-            {row.status !== "new" && !searching && (
-              <ReferencedBy
-                connectionId={connectionId}
-                schema={schema}
-                incoming={incoming}
-                valueOf={(name) => {
-                  const value = row.valueOf(name);
-                  return value.kind === "value" ? value.text : null;
-                }}
-                onOpen={onOpenReferencing}
-              />
-            )}
+                  {emptyCount === 1 ? "1 empty field" : `${emptyCount} empty fields`}
+                </button>
+              )}
+              {showEmpty && !searching && row.status !== "new" && (
+                <button
+                  type="button"
+                  onClick={() => setShowEmpty(false)}
+                  className="shrink-0 rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                >
+                  Hide empty fields
+                </button>
+              )}
+              {row.status !== "new" && !searching && (
+                <ReferencedBy
+                  connectionId={connectionId}
+                  schema={schema}
+                  incoming={incoming}
+                  valueOf={textOf}
+                  open={usedByOpen}
+                  onOpenChange={setUsedByOpen}
+                  onOpen={(fk) => goTo(rowsPointingHere(fk, textOf))}
+                />
+              )}
+            </div>
           </div>
-        </>
+          {walk.steps.map((step, i) => (
+            <WalkLayer
+              key={step.id}
+              connectionId={connectionId}
+              stop={step.stop}
+              home={schema}
+              state={i >= walk.depth ? "gone" : i === walk.depth - 1 ? "current" : "behind"}
+              usedByOpen={usedByOpen}
+              onUsedByOpen={setUsedByOpen}
+              onGo={goTo}
+              onBack={() => goBack(walk.depth - 1)}
+              onOpenTab={() => onOpenTab(step.stop)}
+            />
+          ))}
+        </div>
       )}
     </InspectorFrame>
   );

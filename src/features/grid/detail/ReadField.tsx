@@ -30,10 +30,12 @@ export function ReadField({
   column: ColumnInfo;
   value: CellValue;
   edited: boolean;
-  onOpen: () => void;
+  /** Edit it. Without this the value is only read. */
+  onOpen?: (() => void) | undefined;
   /** A foreign key with somewhere to go. */
   follow?: { table: string; go: () => void } | undefined;
 }) {
+  const Value = onOpen ? "button" : "div";
   return (
     <div
       data-field={column.name}
@@ -53,15 +55,19 @@ export function ReadField({
         )}
       </span>
       <span className="flex min-w-0 items-start gap-1">
-        <button
-          type="button"
+        <Value
           data-value
           aria-label={`${column.name}: ${value.kind === "value" ? shownText(column, value.text) : value.kind}`}
-          onClick={() => {
-            // Dragging over the text to copy it is not a request to edit.
-            if (window.getSelection()?.toString()) return;
-            onOpen();
-          }}
+          {...(onOpen
+            ? {
+                type: "button" as const,
+                onClick: () => {
+                  // Dragging over the text to copy it is not a request to edit.
+                  if (window.getSelection()?.toString()) return;
+                  onOpen();
+                },
+              }
+            : {})}
           className="min-w-0 flex-1 cursor-text rounded px-1 py-0.5 text-left select-text focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
         >
           <span
@@ -76,7 +82,7 @@ export function ReadField({
                 ? "NULL"
                 : "DEFAULT"}
           </span>
-        </button>
+        </Value>
         {follow && (
           <button
             type="button"
