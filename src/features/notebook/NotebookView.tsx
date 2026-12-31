@@ -446,7 +446,7 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
             <div
               key={cell.id}
               data-sort={cell.id}
-              className="flex flex-col data-lifted:relative data-lifted:z-20 data-lifted:*:first:bg-background data-lifted:*:first:shadow-lg data-lifted:*:first:ring-1 data-lifted:*:first:ring-border"
+              className="flex flex-col data-lifted:relative data-lifted:z-20 data-lifted:*:first:bg-background data-lifted:*:first:shadow-md data-lifted:*:first:ring-1 data-lifted:*:first:ring-border"
             >
               <NotebookCellView
                 cell={cell}

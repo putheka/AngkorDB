@@ -46,6 +46,9 @@
   --sidebar-accent-foreground: oklch(0.21 0.015 255);
   --sidebar-border: oklch(0.905 0.008 255);
   --sidebar-ring: oklch(0.6 0.13 243);
+  --lift-low: 0 1px 2px rgb(15 23 42 / 0.1);
+  --lift: 0 2px 4px -1px rgb(15 23 42 / 0.08), 0 6px 16px -4px rgb(15 23 42 / 0.16);
+  --lift-high: 0 8px 16px -8px rgb(15 23 42 / 0.16), 0 24px 56px -12px rgb(15 23 42 / 0.32);
   --control-xs: 1.5rem;
   --control-sm: 1.75rem;
   --control: 2rem;
@@ -139,7 +142,28 @@ html.translucent-sidebar [data-canvas] {
   --text-xl--letter-spacing: -0.015em;
 }
 
+/*
+ * Corners by what a thing is (ANG-139). What sits in a corner of something has the outer corner
+ * minus the gap between them.
+ *   rounded     4  a chip, a tag, a key
+ *   rounded-sm  6  an item of a menu, a part of a switch
+ *   rounded-md  8  a small box: a row, a note, a swatch
+ *   rounded-lg 10  a button, a field, a menu
+ *   panel      12  a panel on the canvas
+ *   rounded-xl 14  a dialog, a sheet, the command field
+ *
+ * Shadows only for what floats; panels have none and stand out by their color and their line.
+ *   shadow-sm   lies on its ground: the picked part of a switch, a card in the diagram
+ *   shadow-md   over one place: a menu, a tip, a message
+ *   shadow-2xl  over everything: a dialog, a sheet, the command field
+ *
+ * Space: 8 (`gap-2`) in a group, 20 (`gap-5`) between groups; 4, 12 and 32 where those don't fit.
+ */
 @theme inline {
+  --shadow-*: initial;
+  --shadow-sm: var(--lift-low);
+  --shadow-md: var(--lift);
+  --shadow-2xl: var(--lift-high);
   --color-canvas: var(--canvas);
   --color-kind-table: var(--kind-table);
   --color-kind-view: var(--kind-view);
@@ -204,6 +228,10 @@ html.translucent-sidebar [data-canvas] {
 
 .dark {
   color-scheme: dark;
+  /* A shadow on black needs more of it to be seen at all. */
+  --lift-low: 0 1px 2px rgb(0 0 0 / 0.4);
+  --lift: 0 2px 4px -1px rgb(0 0 0 / 0.4), 0 8px 20px -4px rgb(0 0 0 / 0.55);
+  --lift-high: 0 8px 16px -8px rgb(0 0 0 / 0.5), 0 28px 64px -12px rgb(0 0 0 / 0.75);
   --success: oklch(84.5% 0.143 164.978);
   --warning: oklch(87.9% 0.169 91.605);
   --danger: oklch(80.8% 0.114 19.571);

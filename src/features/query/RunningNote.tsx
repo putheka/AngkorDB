@@ -53,7 +53,7 @@ export function RunningNote({
     <div className="pointer-events-none absolute inset-x-0 top-14 z-10 flex justify-center px-4">
       <div
         role="status"
-        className="pointer-events-auto flex max-w-xl flex-col gap-2 rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg"
+        className="pointer-events-auto flex max-w-xl flex-col gap-2 rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
       >
         <div className="flex items-center gap-2">
           <Loader2Icon aria-hidden className="size-3.5 animate-spin text-muted-foreground" />

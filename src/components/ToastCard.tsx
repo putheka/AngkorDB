@@ -26,7 +26,7 @@ export function ToastCard({ title, failed, description, action, onClose, onHold 
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) onHold(false);
       }}
-      className="flex w-80 max-w-[calc(100vw-2rem)] items-center gap-2.5 rounded-lg border bg-popover py-2 pr-2 pl-3 text-sm text-popover-foreground shadow-lg"
+      className="flex w-80 max-w-[calc(100vw-2rem)] items-center gap-2.5 rounded-lg border bg-popover py-2 pr-2 pl-3 text-sm text-popover-foreground shadow-md"
     >
       {failed ? (
         <XIcon aria-hidden className="size-4 shrink-0 text-destructive" />

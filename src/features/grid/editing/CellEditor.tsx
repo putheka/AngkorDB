@@ -421,7 +421,7 @@ export function CellEditor({
         onBlur={onBlur}
         style={large ? undefined : { ...place, width }}
         className={cn(
-          "fixed z-50 flex flex-col gap-2 rounded-lg border bg-popover p-2 text-popover-foreground shadow-lg outline-none select-text",
+          "fixed z-50 flex flex-col gap-2 rounded-lg border bg-popover p-2 text-popover-foreground shadow-md outline-none select-text",
           large
             ? "inset-0 m-auto h-[min(40rem,calc(100%-3rem))] w-[min(56rem,calc(100%-3rem))] p-3"
             : "overflow-y-auto",

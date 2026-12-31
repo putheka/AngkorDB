@@ -106,7 +106,7 @@ function UpdateCard() {
   }
 
   return (
-    <div className="relative flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-1.5 rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-lg">
+    <div className="relative flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-1.5 rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-md">
       {status.kind !== "downloading" && status.kind !== "ready" && (
         <button
           type="button"

@@ -1750,7 +1750,7 @@ export function DataGrid({
           {!notice && !editor && selectedProblem && (
             <p
               role="status"
-              className="pointer-events-none absolute bottom-3 left-3 max-w-[60%] rounded-md border border-danger-solid/40 bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow"
+              className="pointer-events-none absolute bottom-3 left-3 max-w-[60%] rounded-md border border-danger-solid/40 bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md"
             >
               <span className="font-medium text-danger">{selectedProblem.column}:</span>{" "}
               {selectedProblem.message}
@@ -1759,7 +1759,7 @@ export function DataGrid({
           {notice && (
             <p
               role="status"
-              className="pointer-events-none absolute bottom-3 left-3 rounded-md border bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow"
+              className="pointer-events-none absolute bottom-3 left-3 rounded-md border bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md"
             >
               {notice}
             </p>

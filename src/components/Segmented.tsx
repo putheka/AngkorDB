@@ -40,7 +40,7 @@ export function Segmented<T extends string>({
       if (!chosen || width === 0) return;
       const left = (chosen.offsetLeft / width) * 100;
       const right = 100 - ((chosen.offsetLeft + chosen.offsetWidth) / width) * 100;
-      mark.style.clipPath = `inset(0 ${right}% 0 ${left}% round 4px)`;
+      mark.style.clipPath = `inset(0 ${right}% 0 ${left}% round 6px)`;
     };
     mark.toggleAttribute("data-slide", clicked.current);
     clicked.current = false;
@@ -62,7 +62,7 @@ export function Segmented<T extends string>({
     parts.current?.querySelectorAll("button")[options.indexOf(next)]?.focus();
   };
 
-  const part = "rounded px-2.5 py-0.5 text-xs font-medium whitespace-nowrap";
+  const part = "rounded-sm px-2.5 py-0.5 text-xs font-medium whitespace-nowrap";
   const tabs = role === "tabs";
   return (
     <div className={cn("flex w-fit shrink-0 rounded-md bg-muted/60 p-0.5", className)}>
