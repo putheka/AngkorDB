@@ -44,6 +44,8 @@ pub struct SavedQuery {
     pub name: String,
     /// `""` for none.
     pub folder: String,
+    /// What it is for. `""` for none.
+    pub description: String,
     pub sql: String,
     pub created_at: f64,
 }
@@ -56,5 +58,6 @@ pub struct SavedQueryInput {
     pub connection_id: Option<String>,
     pub name: String,
     pub folder: String,
+    pub description: String,
     pub sql: String,
 }

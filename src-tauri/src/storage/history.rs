@@ -209,20 +209,23 @@ fn changes_something(sql: &str) -> bool {
 /// Bring a file of an older version up to date. What it holds is kept.
 fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {
     let tx = db.transaction()?;
-    let known: Vec<String> = tx
-        .prepare("SELECT name FROM pragma_table_info('history')")?
-        .query_map([], |row| row.get(0))?
-        .collect::<Result<_, _>>()?;
-    for (name, definition) in [
-        ("times", "INTEGER NOT NULL DEFAULT 1"),
-        ("row_count", "INTEGER"),
-        ("more_rows", "INTEGER NOT NULL DEFAULT 0"),
+    for (table, name, definition) in [
+        ("history", "times", "INTEGER NOT NULL DEFAULT 1"),
+        ("history", "row_count", "INTEGER"),
+        ("history", "more_rows", "INTEGER NOT NULL DEFAULT 0"),
         // NULL: not known yet. An older version of the app that opens the file leaves it so too.
-        ("changes", "INTEGER"),
+        ("history", "changes", "INTEGER"),
+        ("saved_queries", "description", "TEXT NOT NULL DEFAULT ''"),
+        ("saved_queries", "position", "INTEGER NOT NULL DEFAULT 0"),
     ] {
-        if !known.iter().any(|column| column == name) {
+        let known: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+            [table, name],
+            |row| row.get(0),
+        )?;
+        if !known {
             tx.execute_batch(&format!(
-                "ALTER TABLE history ADD COLUMN {name} {definition}"
+                "ALTER TABLE {table} ADD COLUMN {name} {definition}"
             ))?;
         }
     }
@@ -237,6 +240,28 @@ fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {
         }
     }
     tx.commit()
+}
+
+const SAVED_COLUMNS: &str = "id, conn_id, name, folder, description, sql, created_at";
+
+/// By name, until something was moved by hand: a position is 0 in a folder that never was sorted.
+const SAVED_ORDER: &str = "folder COLLATE NOCASE, folder, position, name COLLATE NOCASE, id";
+
+/// The position of a query that comes into folder `?2`: after the others if they were sorted.
+const LAST_IN_FOLDER: &str = "(SELECT CASE WHEN COALESCE(MAX(q.position), 0) = 0 THEN 0
+                                           ELSE MAX(q.position) + 1 END
+                                 FROM saved_queries q WHERE q.folder = ?2)";
+
+fn saved_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SavedQuery> {
+    Ok(SavedQuery {
+        id: row.get(0)?,
+        connection_id: row.get(1)?,
+        name: row.get(2)?,
+        folder: row.get(3)?,
+        description: row.get(4)?,
+        sql: row.get(5)?,
+        created_at: row.get::<_, i64>(6)? as f64,
+    })
 }
 
 pub struct HistoryStore {
@@ -439,23 +464,14 @@ impl HistoryStore {
     pub fn saved(&self, connection_id: Option<&str>) -> AppResult<Vec<SavedQuery>> {
         let db = self.lock()?;
         let mut statement = db
-            .prepare(
-                "SELECT id, conn_id, name, folder, sql, created_at FROM saved_queries
+            .prepare(&format!(
+                "SELECT {SAVED_COLUMNS} FROM saved_queries
                   WHERE conn_id IS NULL OR conn_id = ?1 OR ?1 IS NULL
-                  ORDER BY folder COLLATE NOCASE, name COLLATE NOCASE, id",
-            )
+                  ORDER BY {SAVED_ORDER}"
+            ))
             .map_err(storage)?;
         let rows = statement
-            .query_map([connection_id], |row| {
-                Ok(SavedQuery {
-                    id: row.get(0)?,
-                    connection_id: row.get(1)?,
-                    name: row.get(2)?,
-                    folder: row.get(3)?,
-                    sql: row.get(4)?,
-                    created_at: row.get::<_, i64>(5)? as f64,
-                })
-            })
+            .query_map([connection_id], saved_row)
             .map_err(storage)?;
         rows.collect::<Result<_, _>>().map_err(storage)
     }
@@ -470,14 +486,28 @@ impl HistoryStore {
             return Err(AppError::Validation("There is no SQL to save.".into()));
         }
         let folder = input.folder.trim();
+        let description = input.description.trim();
         let db = self.lock()?;
         let id = match input.id {
             Some(id) => {
                 let changed = db
                     .execute(
-                        "UPDATE saved_queries SET name = ?1, folder = ?2, sql = ?3, conn_id = ?4
-                          WHERE id = ?5",
-                        params![name, folder, input.sql, input.connection_id, id],
+                        &format!(
+                            "UPDATE saved_queries
+                                SET name = ?1, sql = ?3, conn_id = ?4, description = ?6,
+                                    position = CASE WHEN folder = ?2 THEN position
+                                                    ELSE {LAST_IN_FOLDER} END,
+                                    folder = ?2
+                              WHERE id = ?5"
+                        ),
+                        params![
+                            name,
+                            folder,
+                            input.sql,
+                            input.connection_id,
+                            id,
+                            description
+                        ],
                     )
                     .map_err(storage)?;
                 if changed == 0 {
@@ -487,14 +517,18 @@ impl HistoryStore {
             }
             None => {
                 db.execute(
-                    "INSERT INTO saved_queries (conn_id, name, folder, sql, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    &format!(
+                        "INSERT INTO saved_queries
+                           (conn_id, folder, name, sql, created_at, description, position)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, {LAST_IN_FOLDER})"
+                    ),
                     params![
                         input.connection_id,
-                        name,
                         folder,
+                        name,
                         input.sql,
-                        now_ms() as i64
+                        now_ms() as i64,
+                        description
                     ],
                 )
                 .map_err(storage)?;
@@ -502,20 +536,48 @@ impl HistoryStore {
             }
         };
         db.query_row(
-            "SELECT id, conn_id, name, folder, sql, created_at FROM saved_queries WHERE id = ?1",
+            &format!("SELECT {SAVED_COLUMNS} FROM saved_queries WHERE id = ?1"),
             [id],
-            |row| {
-                Ok(SavedQuery {
-                    id: row.get(0)?,
-                    connection_id: row.get(1)?,
-                    name: row.get(2)?,
-                    folder: row.get(3)?,
-                    sql: row.get(4)?,
-                    created_at: row.get::<_, i64>(5)? as f64,
-                })
-            },
+            saved_row,
         )
         .map_err(storage)
+    }
+
+    /// Put a saved query into `folder`, before another one that is there; at its end for `None`.
+    pub fn move_saved(&self, id: u32, folder: &str, before: Option<u32>) -> AppResult<()> {
+        let folder = folder.trim();
+        let mut db = self.lock()?;
+        let tx = db.transaction().map_err(storage)?;
+        // All of them, also those of connections that aren't open: they keep their places.
+        let mut order: Vec<u32> = tx
+            .prepare(&format!(
+                "SELECT id FROM saved_queries WHERE folder = ?1 AND id <> ?2 ORDER BY {SAVED_ORDER}"
+            ))
+            .and_then(|mut s| {
+                s.query_map(params![folder, id], |row| row.get(0))?
+                    .collect()
+            })
+            .map_err(storage)?;
+        let at = match before {
+            Some(other) => order
+                .iter()
+                .position(|q| *q == other)
+                .ok_or_else(|| AppError::NotFound(format!("saved query {other} in that folder")))?,
+            None => order.len(),
+        };
+        order.insert(at, id);
+        for (position, query) in (1_i64..).zip(&order) {
+            let changed = tx
+                .execute(
+                    "UPDATE saved_queries SET folder = ?1, position = ?2 WHERE id = ?3",
+                    params![folder, position, query],
+                )
+                .map_err(storage)?;
+            if changed == 0 {
+                return Err(AppError::NotFound(format!("saved query {query}")));
+            }
+        }
+        tx.commit().map_err(storage)
     }
 
     pub fn delete_saved(&self, id: u32) -> AppResult<()> {

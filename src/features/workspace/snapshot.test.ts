@@ -127,6 +127,24 @@ test("tabs that can't be trusted are dropped, and the rest still opens", () => {
   assert.equal(workspace?.tabs[1]?.preview, true);
 });
 
+test("a query tab still belongs to its saved query, unless that is damaged", () => {
+  const saved = { id: 4, name: "Orders", version: "8-abc" };
+  const back = (value: unknown) => {
+    const tab = { id: "query:1", kind: "query", number: 1, saved: value };
+    const text = JSON.stringify({
+      ...JSON.parse(serializeWorkspace(captureWorkspace(input))),
+      tabs: [tab],
+    });
+    const [first] = parseWorkspace(text)?.tabs ?? [];
+    assert.equal(first?.id, "query:1");
+    return first?.kind === "query" ? first.saved : null;
+  };
+  assert.deepEqual(back(saved), saved);
+  for (const bad of [null, 4, { ...saved, id: 0 }, { ...saved, name: "" }, { id: 4 }]) {
+    assert.equal(back(bad), undefined);
+  }
+});
+
 test("a diagram or a search tab comes back for its schema, and a tampered one does not", () => {
   const workspace = parseWorkspace(
     JSON.stringify({

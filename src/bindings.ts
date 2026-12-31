@@ -398,6 +398,8 @@ export const commands = {
 	/**  Save a query, or change one that was saved (the input has its `id`). */
 	saveQuery: (input: SavedQueryInput, options?: InvokeOptions) => __TAURI_INVOKE<SavedQuery>("save_query", { input }, options),
 	deleteSavedQuery: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_saved_query", { id }, options),
+	/**  Put a saved query into a folder, before another one there (`None`: at the end). */
+	moveSavedQuery: (id: number, folder: string, before: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_saved_query", { id, folder, before }, options),
 	/**
 	 *  What each statement of `sql` does, so the UI can ask before running the ones that change
 	 *  something. Needs no connection.
@@ -1907,6 +1909,8 @@ export type SavedQuery = {
 	name: string,
 	/**  `""` for none. */
 	folder: string,
+	/**  What it is for. `""` for none. */
+	description: string,
 	sql: string,
 	createdAt: number | null,
 };
@@ -1917,6 +1921,7 @@ export type SavedQueryInput = {
 	connectionId: string | null,
 	name: string,
 	folder: string,
+	description: string,
 	sql: string,
 };
 

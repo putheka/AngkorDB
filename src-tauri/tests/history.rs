@@ -450,6 +450,7 @@ fn input(name: &str, folder: &str, connection: Option<&str>) -> SavedQueryInput 
         connection_id: connection.map(str::to_owned),
         name: name.into(),
         folder: folder.into(),
+        description: String::new(),
         sql: format!("SELECT '{name}'"),
     }
 }
@@ -510,4 +511,69 @@ fn saving_needs_a_name_and_some_sql_and_an_existing_query_to_change() {
     let mut ghost = input("x", "", None);
     ghost.id = Some(999);
     assert!(s.save(&ghost).is_err());
+}
+
+#[test]
+fn saved_queries_are_sorted_by_hand_and_by_name_until_then() {
+    let s = store();
+    let save =
+        |name: &str, folder: &str, connection| s.save(&input(name, folder, connection)).unwrap().id;
+    let names = |connection| -> Vec<String> {
+        let all = s.saved(connection).unwrap();
+        all.into_iter()
+            .map(|q| format!("{}/{}", q.folder, q.name))
+            .collect()
+    };
+    let (c, a) = (save("c", "F", None), save("a", "F", None));
+    let other = save("b", "F", Some("other"));
+    let alone = save("x", "", None);
+    assert_eq!(names(None), ["/x", "F/a", "F/b", "F/c"]);
+
+    // `b` isn't on this connection's list, and keeps its place all the same.
+    s.move_saved(c, "F", Some(a)).unwrap();
+    assert_eq!(names(None), ["/x", "F/c", "F/a", "F/b"]);
+    assert_eq!(names(Some("mine")), ["/x", "F/c", "F/a"]);
+
+    // Into a sorted folder: at the end, when it is saved there as when it is moved there.
+    save("0", "F", None);
+    s.move_saved(alone, " F ", None).unwrap();
+    assert_eq!(names(None), ["F/c", "F/a", "F/b", "F/0", "F/x"]);
+
+    // A change of the text or the name leaves it where it is.
+    let mut change = input("zz", "F", Some("other"));
+    change.id = Some(other);
+    change.description = " What it is for ".into();
+    assert_eq!(s.save(&change).unwrap().description, "What it is for");
+    assert_eq!(names(None), ["F/c", "F/a", "F/zz", "F/0", "F/x"]);
+
+    // Nothing changes when the place isn't there.
+    assert!(s.move_saved(c, "Other", Some(a)).is_err());
+    assert!(s.move_saved(999, "F", None).is_err());
+    assert_eq!(names(None), ["F/c", "F/a", "F/zz", "F/0", "F/x"]);
+}
+
+#[test]
+fn saved_queries_of_an_older_version_are_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("history.sqlite");
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE saved_queries (
+               id INTEGER PRIMARY KEY, conn_id TEXT, name TEXT NOT NULL,
+               folder TEXT NOT NULL DEFAULT '', sql TEXT NOT NULL, created_at INTEGER NOT NULL);
+             INSERT INTO saved_queries VALUES (7, 'a', 'Old', 'Reports', 'SELECT 7', 1700000000000);",
+        )
+        .unwrap();
+    // Opened twice: the second time there is nothing to add.
+    drop(HistoryStore::open(&path).unwrap());
+    let all = HistoryStore::open(&path).unwrap().saved(None).unwrap();
+    assert_eq!(all.len(), 1);
+    let old = &all[0];
+    assert_eq!((old.id, old.name.as_str()), (7, "Old"));
+    assert_eq!(
+        (old.folder.as_str(), old.sql.as_str()),
+        ("Reports", "SELECT 7")
+    );
+    assert_eq!(old.description, "");
 }

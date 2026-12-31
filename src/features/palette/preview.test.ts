@@ -17,6 +17,7 @@ const query: SavedQuery = {
   id: 7,
   connectionId: null,
   name: "Late orders",
+  description: "",
   folder: "",
   sql: "SELECT 1",
   createdAt: null,

@@ -4,6 +4,8 @@ import { appError, type Handler } from "@/dev/mockSupport";
 const MAX_HISTORY = 10_000;
 let history: HistoryEntry[] = [];
 let saved: SavedQuery[] = [];
+/** Where a query was put by hand. */
+const places = new Map<number, number>();
 let nextId = 1;
 
 /** What the Rust side does for every statement a run executes. */
@@ -75,6 +77,7 @@ export function createHistoryHandlers(): Record<string, Handler> {
         .sort(
           (a, b) =>
             a.folder.localeCompare(b.folder, undefined, { sensitivity: "base" }) ||
+            (places.get(a.id) ?? 0) - (places.get(b.id) ?? 0) ||
             a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
             a.id - b.id,
         );
@@ -88,7 +91,13 @@ export function createHistoryHandlers(): Record<string, Handler> {
       if (input.id !== null) {
         const existing = saved.find((q) => q.id === input.id);
         if (!existing) throw appError("NOT_FOUND", `saved query ${input.id}`);
-        Object.assign(existing, { name, folder, sql: input.sql, connectionId: input.connectionId });
+        Object.assign(existing, {
+          name,
+          folder,
+          description: input.description.trim(),
+          sql: input.sql,
+          connectionId: input.connectionId,
+        });
         return { ...existing };
       }
       const created: SavedQuery = {
@@ -96,11 +105,28 @@ export function createHistoryHandlers(): Record<string, Handler> {
         connectionId: input.connectionId,
         name,
         folder,
+        description: input.description.trim(),
         sql: input.sql,
         createdAt: Date.now(),
       };
       saved = [...saved, created];
       return created;
+    },
+    move_saved_query: (args) => {
+      const moved = saved.find((q) => q.id === Number(args["id"]));
+      if (!moved) throw appError("NOT_FOUND", `saved query ${String(args["id"])}`);
+      const folder = String(args["folder"]);
+      const others = saved
+        .filter((q) => q.folder === folder && q !== moved)
+        .sort(
+          (a, b) =>
+            (places.get(a.id) ?? 0) - (places.get(b.id) ?? 0) || a.name.localeCompare(b.name),
+        );
+      const at = others.findIndex((q) => q.id === args["before"]);
+      others.splice(at === -1 ? others.length : at, 0, moved);
+      moved.folder = folder;
+      others.forEach((q, i) => places.set(q.id, i + 1));
+      return null;
     },
     delete_saved_query: (args) => {
       saved = saved.filter((q) => q.id !== Number(args["id"]));

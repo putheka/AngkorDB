@@ -353,6 +353,13 @@ export const COMMANDS: readonly CommandDef[] = [
     title: "Save the query",
     group: "Queries",
     scope: "query",
+    keys: ["Cmd+KeyS"],
+  },
+  {
+    id: "query.saveAs",
+    title: "Save the query as…",
+    group: "Queries",
+    scope: "query",
     keys: ["Shift+Cmd+KeyS"],
   },
   {
@@ -482,6 +489,7 @@ export const MENU_COMMAND_IDS: readonly string[] = [
   "query.analyze",
   "editor.format",
   "query.save",
+  "query.saveAs",
   "nav.back",
   "nav.forward",
   "tabs.next",

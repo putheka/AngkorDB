@@ -1,3 +1,4 @@
+import type { SavedOrigin } from "@/features/query/history/savedOrigin";
 import { create } from "zustand";
 
 import type { ObjectKind } from "@/bindings";
@@ -22,6 +23,8 @@ export interface TableTab extends TabBase {
 export interface QueryTab extends TabBase {
   kind: "query";
   number: number;
+  /** The saved query it was opened from or saved to: its name is the title, and ⌘S updates it. */
+  saved?: SavedOrigin;
 }
 
 /** The process list. There is one per connection. */
@@ -88,7 +91,7 @@ export const tabTitle = (tab: Tab) => {
     case "notebook":
       return tab.path ? titleFromPath(tab.path) : `Untitled ${tab.id.slice("notebook:".length)}`;
     case "query":
-      return `Query ${tab.number}`;
+      return tab.saved?.name ?? `Query ${tab.number}`;
   }
 };
 
@@ -102,7 +105,11 @@ interface TabsState {
    * the place of the current preview; with it (double-click, Enter) the tab stays.
    */
   openTable: (object: { schema: string; name: string; kind: ObjectKind }, pin?: boolean) => void;
-  newQuery: () => void;
+  newQuery: (saved?: SavedOrigin) => void;
+  /** Tie a query tab to a saved query. */
+  setSaved: (id: string, saved: SavedOrigin) => void;
+  /** A saved query has another name now. */
+  renameSaved: (savedId: number, name: string) => void;
   /** Show the process list: focus its tab, or open one. */
   openActivity: () => void;
   /** Show roles and privileges: focus its tab, or open one. */
@@ -166,10 +173,34 @@ export const useTabsStore = create<TabsState>()((set, get) => ({
       return { tabs, activeId: id };
     }),
 
-  newQuery: () =>
+  setSaved: (id, saved) =>
+    set((state) => ({
+      tabs: state.tabs.map((t) => (t.id === id && t.kind === "query" ? { ...t, saved } : t)),
+    })),
+
+  renameSaved: (savedId, name) =>
+    set((state) =>
+      state.tabs.some((t) => t.kind === "query" && t.saved?.id === savedId && t.saved.name !== name)
+        ? {
+            tabs: state.tabs.map((t) =>
+              t.kind === "query" && t.saved?.id === savedId
+                ? { ...t, saved: { ...t.saved, name } }
+                : t,
+            ),
+          }
+        : state,
+    ),
+
+  newQuery: (saved) =>
     set((state) => {
       const number = state.nextQueryNumber;
-      const tab: QueryTab = { id: `query:${number}`, kind: "query", number, preview: false };
+      const tab: QueryTab = {
+        id: `query:${number}`,
+        kind: "query",
+        number,
+        preview: false,
+        ...(saved ? { saved } : {}),
+      };
       return { tabs: [...state.tabs, tab], activeId: tab.id, nextQueryNumber: number + 1 };
     }),
 

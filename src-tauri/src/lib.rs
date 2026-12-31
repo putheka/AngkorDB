@@ -161,6 +161,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::history::list_saved_queries,
             commands::history::save_query,
             commands::history::delete_saved_query,
+            commands::history::move_saved_query,
             commands::safety::classify_sql,
             commands::safety::estimate_writes,
             commands::safety::authenticate_user,

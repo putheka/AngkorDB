@@ -24,6 +24,7 @@ import {
 import { vim } from "@replit/codemirror-vim";
 import { marginField, setMarks, statementMargin } from "@/features/query/statementMargin";
 import type { Marks } from "@/features/query/statementMarks";
+import type { SavedQuery } from "@/bindings";
 import { sqlAutocomplete } from "@/features/query/completion/source";
 import type { SchemaIndex } from "@/features/query/completion/suggest";
 import { editorTheme, highlightStyle } from "@/features/query/editorTheme";
@@ -113,6 +114,8 @@ interface SqlEditorProps {
   onRun: (mode: RunMode) => void;
   /** The schema to complete names from (ANG-30); `null` until it has loaded. */
   completion: SchemaIndex | null;
+  /** Written with `/name`. */
+  savedQueries?: readonly SavedQuery[] | undefined;
   /** The statements' column. Without it there is none (a notebook cell runs as a whole). */
   margin?: EditorMargin;
   /** The text could not be formatted; this says why. */
@@ -141,6 +144,7 @@ export function SqlEditor({
   onSelectionChange,
   onRun,
   completion,
+  savedQueries,
   margin,
   onFormatError,
 }: SqlEditorProps) {
@@ -152,6 +156,7 @@ export function SqlEditor({
     onSelectionChange,
     onRun,
     completion,
+    savedQueries,
     margin,
     onFormatError,
   };
@@ -284,7 +289,10 @@ export function SqlEditor({
         history(),
         bracketMatching(),
         sql({ dialect: PostgreSQL, upperCaseKeywords: false }),
-        sqlAutocomplete(() => callbacks.current.completion),
+        sqlAutocomplete(
+          () => callbacks.current.completion,
+          () => callbacks.current.savedQueries ?? [],
+        ),
         syntaxHighlighting(highlightStyle),
         errorMarks,
         margin

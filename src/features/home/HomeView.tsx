@@ -227,7 +227,7 @@ function Lists({
     label: q.name,
     title: q.sql,
     meta: q.folder,
-    open: () => openSavedQuery(q.sql),
+    open: () => openSavedQuery(q),
   }));
   const notebookItems = notebooks.slice(0, SHOWN).map((n): Item => ({
     key: `notebook:${n.path}`,

@@ -53,6 +53,18 @@ pub fn save_query(state: State<'_, AppState>, input: SavedQueryInput) -> AppResu
     state.history().save(&input)
 }
 
+/// Put a saved query into a folder, before another one there (`None`: at the end).
+#[tauri::command]
+#[specta::specta]
+pub fn move_saved_query(
+    state: State<'_, AppState>,
+    id: u32,
+    folder: String,
+    before: Option<u32>,
+) -> AppResult<()> {
+    state.history().move_saved(id, &folder, before)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn delete_saved_query(state: State<'_, AppState>, id: u32) -> AppResult<()> {

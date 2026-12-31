@@ -12,9 +12,11 @@ import { PostgreSQL, keywordCompletionSource } from "@codemirror/lang-sql";
 import { Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { keymap, type Command, type EditorView } from "@codemirror/view";
 
+import type { SavedQuery } from "@/bindings";
 import { returnAccepts } from "@/features/query/completion/accept";
 import { analyze } from "@/features/query/completion/analyze";
 import { renderIcon, renderOwner, type SqlCompletion } from "@/features/query/completion/render";
+import { slashAt, slashOptions, textFor } from "@/features/query/completion/slash";
 import { suggest, type SchemaIndex, type Suggestion } from "@/features/query/completion/suggest";
 
 /** How the text around the cursor is quoted, so that accepting doesn't quote it twice. */
@@ -45,6 +47,37 @@ function toCompletion(s: Suggestion, quotes: Quotes): SqlCompletion {
     },
   };
 }
+
+/** Saved queries, after a `/` where a statement can begin. */
+function savedSource(getSaved: () => readonly SavedQuery[]): CompletionSource {
+  return (context) => {
+    const text = context.state.doc.toString();
+    const from = slashAt(text, context.pos);
+    if (from === null) return null;
+    const options = slashOptions(getSaved()).map(({ label, folder, note, sql }): SqlCompletion => ({
+      label,
+      displayLabel: label.slice(1),
+      kind: "saved",
+      info: note,
+      ...(folder ? { owner: folder } : {}),
+      apply: (view, _completion, start, to) => {
+        const insert = textFor(sql, view.state.doc.toString(), start);
+        view.dispatch({
+          changes: { from: start, to, insert },
+          selection: { anchor: start + insert.length },
+          userEvent: "input.complete",
+        });
+      },
+    }));
+    return options.length === 0 ? null : { from, options, validFor: /^\/(?:[^\s/*][^/*\n]*)?$/ };
+  };
+}
+
+/** `source`, but not while a `/name` is typed: that is no SQL. */
+const unlessSlash =
+  (source: CompletionSource): CompletionSource =>
+  (context) =>
+    slashAt(context.state.doc.toString(), context.pos) === null ? source(context) : null;
 
 /** Names from the schema: tables after FROM, columns after `alias.`, columns and functions elsewhere. */
 export function schemaSource(getIndex: () => SchemaIndex | null): CompletionSource {
@@ -118,6 +151,10 @@ const walk =
 function acceptOnReturn(view: EditorView): boolean {
   if (completionStatus(view.state) !== "active") return false;
   const { state } = view;
+  // A `/name` is no SQL: whoever types it wants the query.
+  if (slashAt(state.doc.toString(), state.selection.main.head) !== null) {
+    return acceptCompletion(view);
+  }
   const accepts = returnAccepts({
     moved: state.field(moved),
     context: analyze(state.doc.toString(), state.selection.main.head),
@@ -128,12 +165,15 @@ function acceptOnReturn(view: EditorView): boolean {
   return false;
 }
 
-/** The editor extension: our schema-aware source plus the PostgreSQL keywords. */
-export function sqlAutocomplete(getIndex: () => SchemaIndex | null): Extension {
+/** The editor extension: our schema-aware source, the PostgreSQL keywords and saved queries. */
+export function sqlAutocomplete(
+  getIndex: () => SchemaIndex | null,
+  getSaved: () => readonly SavedQuery[],
+): Extension {
   return [
     moved,
     autocompletion({
-      override: [schemaSource(getIndex), keywords],
+      override: [savedSource(getSaved), unlessSlash(schemaSource(getIndex)), unlessSlash(keywords)],
       activateOnTyping: true,
       activateOnTypingDelay: 10,
       maxRenderedOptions: 60,

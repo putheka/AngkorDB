@@ -130,8 +130,10 @@ export function useEntries(connectionId: string): Entry[] {
       kind: "query",
       icon: SquareTerminalIcon,
       label: query.name,
-      ...(query.folder ? { hint: query.folder } : {}),
-      run: () => openSavedQuery(query.sql),
+      ...(query.folder || query.description
+        ? { hint: [query.folder, query.description].filter(Boolean).join(": ") }
+        : {}),
+      run: () => openSavedQuery(query),
     })),
     ...notebooks.map((recent): Entry => ({
       id: `notebook:${recent.path}`,

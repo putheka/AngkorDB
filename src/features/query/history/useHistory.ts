@@ -1,7 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { HistoryFilter, SavedQueryInput } from "@/bindings";
+import type { Drop } from "@/features/query/history/savedOrigin";
 import { commands } from "@/lib/ipc";
+import { useTabsStore } from "@/stores/tabs";
 
 export const HISTORY_PAGE = 200;
 
@@ -49,7 +51,20 @@ export function useSaveQuery() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: SavedQueryInput) => commands.saveQuery(input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: savedKey }),
+    onSuccess: (saved) => {
+      useTabsStore.getState().renameSaved(saved.id, saved.name);
+      return queryClient.invalidateQueries({ queryKey: savedKey });
+    },
+  });
+}
+
+export function useMoveSavedQuery() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, folder, before }: Drop & { id: number }) =>
+      commands.moveSavedQuery(id, folder, before),
+    // Also when it failed: the list then shows what is there.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: savedKey }),
   });
 }
 

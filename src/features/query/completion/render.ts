@@ -6,15 +6,15 @@ import { LINK_PATH, TYPE_PATHS } from "@/features/grid/headerDraw";
 
 /** A completion with what our list shows about it. */
 export interface SqlCompletion extends Completion {
-  kind: SuggestionType;
-  /** The table a column is from. */
+  kind: SuggestionType | "saved";
+  /** The table a column is from, or the folder of a saved query. */
   owner?: string;
 }
 
 const isSql = (c: Completion): c is SqlCompletion => "kind" in c;
 
 /** Outlines on a 24 × 24 box, drawn like the ones in the grid's header. */
-const PATHS: Record<Exclude<SuggestionType, "column"> | "keyword", string> = {
+const PATHS: Record<Exclude<SuggestionType, "column"> | "keyword" | "saved", string> = {
   table: "M4 5h16v14H4ZM4 10h16M12 10v9",
   view: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
   function: "M4 4h16v16H4ZM9 17c2 0 2.5-1 3-5s1-5 3-5M9.5 11h5",
@@ -22,15 +22,17 @@ const PATHS: Record<Exclude<SuggestionType, "column"> | "keyword", string> = {
   alias: TYPE_PATHS.custom,
   join: LINK_PATH,
   value: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
+  saved: "M6 3h12v18l-6-4-6 4Z",
   keyword: "M5 8l4 4-4 4M12 17h7",
 };
 
-const COLORS: Partial<Record<SuggestionType | "keyword", string>> = {
+const COLORS: Partial<Record<SuggestionType | "keyword" | "saved", string>> = {
   table: "var(--kind-table)",
   view: "var(--kind-view)",
   function: "var(--kind-function)",
   value: "var(--kind-type)",
   join: "var(--app-accent)",
+  saved: "var(--kind-query)",
 };
 
 const SVG = "http://www.w3.org/2000/svg";

@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { SavedQuery } from "@/bindings";
 import type { SaveQueryDraft } from "@/features/query/history/saveDraft";
 import { useSaveQuery } from "@/features/query/history/useHistory";
 import { notify } from "@/lib/notify";
@@ -23,12 +24,21 @@ interface Props {
   /** Folders in use, offered as suggestions. */
   folders: string[];
   onClose: () => void;
+  onSaved?: ((query: SavedQuery) => void) | undefined;
 }
 
-/** Name and folder for a saved query. */
-export function SaveQueryDialog({ draft, connectionId, connectionName, folders, onClose }: Props) {
+/** Name, folder and purpose of a saved query. */
+export function SaveQueryDialog({
+  draft,
+  connectionId,
+  connectionName,
+  folders,
+  onClose,
+  onSaved,
+}: Props) {
   const [name, setName] = useState(draft.name);
   const [folder, setFolder] = useState(draft.folder);
+  const [description, setDescription] = useState(draft.description);
   const [forThisConnection, setForThisConnection] = useState(draft.forThisConnection);
   const save = useSaveQuery();
   const editing = draft.id !== null;
@@ -42,10 +52,12 @@ export function SaveQueryDialog({ draft, connectionId, connectionName, folders, 
         connectionId: forThisConnection ? connectionId : null,
         name,
         folder,
+        description,
         sql: draft.sql,
       },
       {
-        onSuccess: () => {
+        onSuccess: (saved) => {
+          onSaved?.(saved);
           onClose();
           notify(`Saved ${name.trim()}`);
         },
@@ -88,6 +100,15 @@ export function SaveQueryDialog({ draft, connectionId, connectionName, folders, 
                 <option key={f} value={f} />
               ))}
             </datalist>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="saved-description">What it is for</Label>
+            <Input
+              id="saved-description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Optional"
+            />
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input

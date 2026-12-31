@@ -12,6 +12,7 @@ import { checkFilter, type CompareSpec } from "../compare/compareSetup.ts";
 import type { ColumnLayout } from "../grid/columns.ts";
 import { sanitizeLayout } from "../grid/columns.ts";
 import { settle, type FilterDraft, type FilterState } from "../grid/filters.ts";
+import type { SavedOrigin } from "../query/history/savedOrigin.ts";
 import type { Section, TableMode } from "../structure/sections.ts";
 
 export const WORKSPACE_VERSION = 1;
@@ -201,7 +202,7 @@ function readTab(value: unknown): Tab | null {
     case "query": {
       const number = int(value["number"], 1, 1_000_000, 0);
       return number > 0 && id === `query:${number}`
-        ? { id, kind: "query", number, preview: false }
+        ? { id, kind: "query", number, preview: false, ...readOrigin(value["saved"]) }
         : null;
     }
     case "activity":
@@ -251,6 +252,18 @@ function readTab(value: unknown): Tab | null {
     default:
       return null;
   }
+}
+
+/** The saved query a tab belongs to, if it says so in full. */
+function readOrigin(value: unknown): { saved?: SavedOrigin } {
+  if (!isObj(value)) return {};
+  // Not `int`: that puts a number in range, and another id is another query.
+  const id = value["id"];
+  const name = str(value["name"]);
+  const version = str(value["version"]);
+  return typeof id === "number" && Number.isInteger(id) && id > 0 && name && version
+    ? { saved: { id, name: name.slice(0, 1000), version } }
+    : {};
 }
 
 function readQuery(value: unknown): SavedQuery | null {

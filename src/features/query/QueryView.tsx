@@ -1,4 +1,4 @@
-import type { AppError } from "@/bindings";
+import type { AppError, SavedQuery } from "@/bindings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 
@@ -9,9 +9,11 @@ import { useWriteApproval } from "@/features/safety/approval";
 import { buildIndex } from "@/features/query/completion/suggest";
 import { HistoryPanel } from "@/features/query/history/HistoryPanel";
 import { suggestName } from "@/features/query/history/historyText";
+import { OverwriteDialog } from "@/features/query/history/OverwriteDialog";
+import { saveStep, versionOf } from "@/features/query/history/savedOrigin";
 import { SaveQueryDialog } from "@/features/query/history/SaveQueryDialog";
 import type { SaveQueryDraft } from "@/features/query/history/saveDraft";
-import { historyKey, useSavedQueries } from "@/features/query/history/useHistory";
+import { historyKey, useSavedQueries, useSaveQuery } from "@/features/query/history/useHistory";
 import {
   nextRunId,
   useQueryView,
@@ -31,7 +33,8 @@ import { suggestFix } from "@/features/query/errorFix";
 import { lazyNamed } from "@/lib/lazyNamed";
 import { cn } from "@/lib/utils";
 import { commands } from "@/lib/ipc";
-import type { QueryTab } from "@/stores/tabs";
+import { notify } from "@/lib/notify";
+import { useTabsStore, type QueryTab } from "@/stores/tabs";
 
 const MIN_EDITOR = 96;
 const MIN_EDITOR_WIDTH = 240;
@@ -48,7 +51,9 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
 
   const { mode: safeMode, name: connectionName, approve } = useWriteApproval(connectionId);
   const queryClient = useQueryClient();
-  const [saving, setSaving] = useState<SaveQueryDraft | null>(null);
+  /** `tied`: what is saved is the text of this tab, which then belongs to it. */
+  const [saving, setSaving] = useState<{ draft: SaveQueryDraft; tied: boolean } | null>(null);
+  const [clash, setClash] = useState<{ query: SavedQuery; sql: string } | null>(null);
   const [exportSql, setExportSql] = useState<string | null>(null);
   const savedQueries = useSavedQueries(connectionId);
   const folders = useMemo(
@@ -245,33 +250,72 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
     [connectionId, tab.id],
   );
 
-  const saveSql = useCallback(
-    (sql: string) =>
+  const nameAndSave = useCallback(
+    (sql: string, tied: boolean, name?: string) => {
+      const text = sql.trim();
+      if (text === "") {
+        update({ runError: "There is no SQL to save: write something in the editor first." });
+        return;
+      }
       setSaving({
-        id: null,
-        name: suggestName(sql),
-        folder: "",
-        sql: sql.trim(),
-        forThisConnection: true,
-      }),
-    [],
+        tied,
+        draft: {
+          id: null,
+          name: name ?? suggestName(text),
+          folder: "",
+          description: "",
+          sql: text,
+          forThisConnection: true,
+        },
+      });
+    },
+    [update],
   );
+  /** From the history: another text than the tab's, so the tab doesn't become it. */
+  const saveSql = useCallback((sql: string) => nameAndSave(sql, false), [nameAndSave]);
 
-  // Save what is selected, or else everything in the editor.
-  const saveQuery = useCallback(() => {
+  /** ⇧⌘S: a new saved query, of the selection or of everything. */
+  const saveQueryAs = useCallback(() => {
     const { text, from, to } = editor.current?.snapshot() ?? { text: "", from: 0, to: 0 };
-    const sql = to > from ? text.slice(from, to) : text;
-    if (!sql.trim()) {
-      update({ runError: "There is no SQL to save: write something in the editor first." });
+    const part = to > from && text.slice(from, to).trim() !== text.trim();
+    nameAndSave(part ? text.slice(from, to) : text, !part);
+  }, [nameAndSave]);
+
+  const saveMutation = useSaveQuery();
+  const origin = tab.saved;
+  const writeBack = async (query: SavedQuery, sql: string) => {
+    const saved = await saveMutation.mutateAsync({ ...query, sql: sql.trim() });
+    tieTo(saved);
+    notify(`Saved ${saved.name}`, { id: `saved:${saved.id}` });
+  };
+  const tieTo = ({ id, name, sql }: SavedQuery) =>
+    useTabsStore.getState().setSaved(tab.id, { id, name, version: versionOf(sql) });
+
+  /** ⌘S: write the saved query this tab came from. The first time it needs a name. */
+  const saveQuery = async () => {
+    const { text } = editor.current?.snapshot() ?? view;
+    if (!origin || text.trim() === "") {
+      saveQueryAs();
       return;
     }
-    saveSql(sql);
-  }, [update, saveSql]);
+    try {
+      // Read now: another tab or window may have changed it since it was opened here.
+      const stored = await commands.listSavedQueries(null);
+      const query = stored.find((q) => q.id === origin.id);
+      const step = saveStep(origin, stored, text);
+      if (step === "ask" && query) setClash({ query, sql: text });
+      else if (step === "write" && query) await writeBack(query, text);
+      else nameAndSave(text, true, origin.name); // it was deleted
+    } catch (error) {
+      update({ runError: errorMessage(error) });
+    }
+  };
 
   // Save the query, and stop what is running: wherever the focus is (the editor included). Run,
   // format and explain are also the editor's own keys; here they are for the menu bar (and for
   // the keys when the focus is elsewhere in the tab).
-  useShortcut("query.save", () => saveQuery());
+  useShortcut("query.save", () => void saveQuery());
+  useShortcut("query.saveAs", () => saveQueryAs());
   useShortcut("editor.run", () => void onRun("current"));
   useShortcut("editor.runAll", () => void onRun("all"));
   useShortcut("editor.format", () => editor.current?.format());
@@ -393,6 +437,7 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
               onSelectionChange={(selection) => update({ selection })}
               onRun={(mode) => void onRun(mode)}
               completion={completion}
+              savedQueries={savedQueries.data}
               margin={{
                 marks: view.marks,
                 onMarksChange: (marks) => update({ marks }),
@@ -489,7 +534,8 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
 
       {saving && (
         <SaveQueryDialog
-          draft={saving}
+          draft={saving.draft}
+          onSaved={saving.tied ? tieTo : undefined}
           connectionId={connectionId}
           connectionName={connectionName}
           folders={folders}
@@ -497,6 +543,22 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
             setSaving(null);
             editor.current?.focus();
           }}
+        />
+      )}
+      {clash && (
+        <OverwriteDialog
+          query={clash.query}
+          onOverwrite={() => {
+            setClash(null);
+            writeBack(clash.query, clash.sql).catch((error: unknown) =>
+              update({ runError: errorMessage(error) }),
+            );
+          }}
+          onSaveAsNew={() => {
+            setClash(null);
+            nameAndSave(clash.sql, true);
+          }}
+          onClose={() => setClash(null)}
         />
       )}
     </div>

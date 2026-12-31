@@ -289,11 +289,7 @@ function QueryActions({ tab }: { tab: QueryTab }) {
         <WorkflowIcon />
         <Label short>Explain</Label>
       </Action>
-      <Action
-        label="Save the query: the selection, or all of it"
-        shortcut="query.save"
-        onClick={() => runCommand("query.save")}
-      >
+      <Action label="Save the query" shortcut="query.save" onClick={() => runCommand("query.save")}>
         <BookmarkPlusIcon />
         <Label short>Save</Label>
       </Action>

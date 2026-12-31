@@ -1809,19 +1809,21 @@ fn history_and_saved_queries_through_ipc() {
         .call(
             "save_query",
             json!({ "input": { "id": null, "connectionId": "c1", "name": "Orders",
-                               "folder": "Reports", "sql": "SELECT * FROM orders" } }),
+                               "folder": "Reports", "description": "All of them",
+                               "sql": "SELECT * FROM orders" } }),
         )
         .unwrap();
     assert!(saved["id"].is_u64());
     assert_eq!(saved["connectionId"], "c1");
     assert_eq!(saved["folder"], "Reports");
+    assert_eq!(saved["description"], "All of them");
     assert!(saved["createdAt"].is_number());
 
     let renamed = ipc
         .call(
             "save_query",
             json!({ "input": { "id": saved["id"], "connectionId": null, "name": "Orders 2",
-                               "folder": "", "sql": "SELECT 2" } }),
+                               "folder": "", "description": "", "sql": "SELECT 2" } }),
         )
         .unwrap();
     assert_eq!(renamed["connectionId"], Value::Null);
@@ -1836,10 +1838,23 @@ fn history_and_saved_queries_through_ipc() {
         .call(
             "save_query",
             json!({ "input": { "id": null, "connectionId": null, "name": " ",
-                               "folder": "", "sql": "SELECT 1" } }),
+                               "folder": "", "description": "", "sql": "SELECT 1" } }),
         )
         .unwrap_err();
     assert_eq!(invalid["code"], "VALIDATION");
+
+    ipc.call(
+        "move_saved_query",
+        json!({ "id": saved["id"], "folder": "Reports", "before": null }),
+    )
+    .unwrap();
+    let gone = ipc
+        .call(
+            "move_saved_query",
+            json!({ "id": 999, "folder": "", "before": null }),
+        )
+        .unwrap_err();
+    assert_eq!(gone["code"], "NOT_FOUND");
 
     ipc.call("delete_saved_query", json!({ "id": saved["id"] }))
         .unwrap();

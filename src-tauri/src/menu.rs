@@ -184,7 +184,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item(app, "query.analyze", "Explain Analyze")?,
             &sep()?,
             &item(app, "editor.format", "Format")?,
-            &item(app, "query.save", "Save Query…")?,
+            &item(app, "query.save", "Save Query")?,
+            &item(app, "query.saveAs", "Save Query As…")?,
         ],
     )?;
 
