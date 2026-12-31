@@ -11,10 +11,12 @@ interface JsonRawProps {
   text: string;
   onChange: (text: string) => void;
   readOnly: boolean;
+  /** It is all there is to edit: it takes the focus, and Tab goes on to the buttons. */
+  forCell?: boolean;
 }
 
 /** CodeMirror with JSON highlighting. The text lives here while typing; `text` changes from outside replace it. */
-export function JsonRaw({ text, onChange, readOnly }: JsonRawProps) {
+export function JsonRaw({ text, onChange, readOnly, forCell = false }: JsonRawProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const latest = useRef(onChange);
@@ -39,7 +41,7 @@ export function JsonRaw({ text, onChange, readOnly }: JsonRawProps) {
           EditorView.lineWrapping,
           EditorState.readOnly.of(readOnly),
           EditorView.editable.of(!readOnly),
-          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+          keymap.of([...defaultKeymap, ...historyKeymap, ...(forCell ? [] : [indentWithTab])]),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) latest.current(update.state.doc.toString());
           }),
@@ -47,13 +49,14 @@ export function JsonRaw({ text, onChange, readOnly }: JsonRawProps) {
       }),
     });
     view.current = editor;
+    if (forCell) editor.focus();
     return () => {
       editor.destroy();
       view.current = null;
     };
     // Created once; later text comes in through the effect below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readOnly]);
+  }, [readOnly, forCell]);
 
   // Text that changed from outside (Format, Minify, a tree edit, Revert).
   useEffect(() => {

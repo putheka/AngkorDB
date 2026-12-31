@@ -15,14 +15,16 @@ function localIsoWithOffset(d: Date): string {
   return `${localDate(d)}T${localTime(d)}${sign}${hours}:${minutes}`;
 }
 
-/** The text for "now" in a temporal column. */
-export function nowFor(kind: EditorKind): string {
-  const now = new Date();
-  if (kind === "date") return localDate(now);
-  if (kind === "time") return localTime(now);
-  if (kind === "timestamp") return `${localDate(now)} ${localTime(now)}`;
-  return localIsoWithOffset(now);
+/** `moment` as text for a temporal column, on this Mac's clock. */
+export function textOfMoment(kind: EditorKind, moment: Date): string {
+  if (kind === "date") return localDate(moment);
+  if (kind === "time") return localTime(moment);
+  if (kind === "timestamp") return `${localDate(moment)} ${localTime(moment)}`;
+  return localIsoWithOffset(moment);
 }
+
+/** The text for "now" in a temporal column. */
+export const nowFor = (kind: EditorKind): string => textOfMoment(kind, new Date());
 
 /** The text a native picker's value stands for. */
 export function fromPicker(kind: EditorKind, value: string): string {

@@ -377,6 +377,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
               if (group) await followGroup(group, (name) => textOf(g, name));
             },
             targetOf: (column: string) => groupOf(fkGroups, column)?.table,
+            groupOf: (column: string) => groupOf(fkGroups, column),
             pointsSomewhere: (g: number, column: string) =>
               groupOf(fkGroups, column)?.pairs.every((p) => textOf(g, p.column) !== null) ?? false,
             cardFor: (g: number, column: string, byKey: boolean, onOpen: () => void) => {

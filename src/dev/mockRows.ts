@@ -99,10 +99,16 @@ function compare(c: ColumnInfo, a: string, b: string): number {
 }
 
 function likeRegex(pattern: string, flags: string): RegExp {
-  const body = pattern
-    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    .replace(/%/g, ".*")
-    .replace(/_/g, ".");
+  // `\\%` and `\\_` are the characters themselves.
+  const body = pattern.replace(/\\(.)|%|_|[.*+?^${}()|[\]]/g, (part, escaped?: string) =>
+    escaped !== undefined
+      ? escaped.replace(/[.*+?^${}()|[\]\\]/, "\\$&")
+      : part === "%"
+        ? ".*"
+        : part === "_"
+          ? "."
+          : `\\${part}`,
+  );
   return new RegExp(`^${body}$`, flags);
 }
 

@@ -19,6 +19,7 @@ import { JsonEditor } from "@/features/grid/detail/JsonEditor";
 import type { ForeignKeyGroup } from "@/features/grid/foreignKeys";
 import type { CellValue } from "@/features/grid/editing/changes";
 import { checkValue } from "@/features/grid/editing/checkValue";
+import { describeMoment, isDateKind, settle } from "@/features/grid/editing/dateWords";
 import { editorKindOf, normalize } from "@/features/grid/editing/editorKind";
 import { commands } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
@@ -213,6 +214,10 @@ function TextField({
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const text = draft ?? current;
+  const [opened, setOpened] = useState(() => new Date());
+  // `tomorrow`, and the time zone of a moment, as in the grid.
+  const settled = (now: Date) => (isDateKind(kind) ? settle(kind, text, current, now) : text);
+  const said = draft !== null && isDateKind(kind) ? describeMoment(kind, settled(opened)) : null;
 
   const commit = () => {
     if (draft === null) return;
@@ -221,9 +226,10 @@ function TextField({
       setError(null);
       return;
     }
-    const problem = validateText?.(draft) ?? checkValue(kind, column, draft);
+    const next = settled(new Date());
+    const problem = validateText?.(next) ?? checkValue(kind, column, next);
     if (problem) return setError(problem);
-    onChange({ kind: "value", text: normalize(kind, draft) });
+    onChange({ kind: "value", text: normalize(kind, next) });
     setDraft(null);
     setError(null);
   };
@@ -239,7 +245,10 @@ function TextField({
     spellCheck: false,
     "aria-label": column.name,
     "aria-invalid": error !== null,
-    onChange: (e: { target: { value: string } }) => setDraft(e.target.value),
+    onChange: (e: { target: { value: string } }) => {
+      if (draft === null) setOpened(new Date());
+      setDraft(e.target.value);
+    },
     onBlur: commit,
     className: cn(
       "text-xs placeholder:italic",
@@ -278,6 +287,7 @@ function TextField({
           {error}
         </p>
       )}
+      {!error && said && <p className="text-xs text-muted-foreground">{said}</p>}
       {!error && value.kind === "value" && (hint || text.length > 200) && (
         <p className="text-xs text-muted-foreground tabular-nums">
           {hint ? hint(text) : `${text.length.toLocaleString("en-US")} characters`}

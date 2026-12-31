@@ -52,6 +52,8 @@ import {
 import { CellEditor, type Bounds } from "@/features/grid/editing/CellEditor";
 import type { CellValue, NewRow } from "@/features/grid/editing/changes";
 import { editorKindOf, isEditableColumn } from "@/features/grid/editing/editorKind";
+import { nextBoolean } from "@/features/grid/editing/editorRules";
+import type { ForeignKeyGroup } from "@/features/grid/foreignKeys";
 import { problemKey } from "@/features/grid/editing/problems";
 import { MONO_FONT, useChipColors, useGridTheme, type ChipColors } from "@/features/grid/gridTheme";
 import { chipTone, isStatusColumn, type ChipTone } from "@/features/grid/chips";
@@ -278,6 +280,8 @@ export interface ForeignKeyNavigation {
   onFollow: (row: number, column: string) => Promise<void>;
   /** Where the key leads, for the menu: `users`. */
   targetOf: (column: string) => string | undefined;
+  /** The whole key a column is part of. */
+  groupOf: (column: string) => ForeignKeyGroup | undefined;
   /** Whether the key of `row` has a value (all of them, for a key of several columns). */
   pointsSomewhere: (row: number, column: string) => boolean;
   /** A card with the row that the key of `row` points at. */
@@ -931,11 +935,14 @@ export function DataGrid({
     return true;
   };
 
+  /** The editor covers the window: the grid behind it may scroll or be resized. */
+  const editorIsLarge = useRef(false);
   const startEdit = (col: number, g: number, typed?: string) => {
     if (!editing || !editableInfo(col) || refuseDeleted(g)) return;
     const bounds = grid.current?.getBounds(col, g);
     if (!bounds) return;
     setQuick(false);
+    editorIsLarge.current = false;
     setEditor({ col, row: g, typed, bounds });
   };
 
@@ -1018,6 +1025,17 @@ export function DataGrid({
       }
     }
     if (card) closeCard();
+    // On a yes / no there is nothing more to look at: Space goes to the next value.
+    if (e.key === " " && plain) {
+      const [col, row] = selection.current?.cell ?? [-1, -1];
+      const info = editing && editableInfo(col);
+      if (info && editorKindOf(info) === "bool" && !isDeletedRow(row)) {
+        e.cancel();
+        e.preventDefault();
+        stageValue(col, row, nextBoolean(currentValue(row, col), info.nullable));
+        return;
+      }
+    }
     if (e.key === " " && plain) {
       e.cancel();
       e.preventDefault();
@@ -1481,7 +1499,7 @@ export function DataGrid({
               hideTip();
               closeCard();
               if (quick) setMoved((n) => n + 1);
-              if (editor) setEditor(null);
+              if (editor && !editorIsLarge.current) setEditor(null);
             }}
             onColumnMoved={onColumnMoved}
             onHeaderClicked={onHeaderClicked}
@@ -1500,6 +1518,16 @@ export function DataGrid({
               current={currentValue(editor.row, editor.col)}
               typed={editor.typed}
               bounds={editor.bounds}
+              group={foreignKeys?.groupOf(visible[editor.col]?.column.name ?? "")}
+              onLarge={() => {
+                editorIsLarge.current = true;
+              }}
+              onCommitKey={(values) => {
+                const target = targetAt(editor.row);
+                // One step, so one ⌘Z takes back every column of the key.
+                if (target) editing.onPasteOver([{ target, values }]);
+                closeEditor();
+              }}
               onCommit={(value) => {
                 stageValue(editor.col, editor.row, value);
                 closeEditor();

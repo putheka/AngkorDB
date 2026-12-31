@@ -25,6 +25,8 @@ const FIXED_KEYS: { keys: string; what: string }[] = [
     keys: "Space",
     what: "Quick look: the whole value of the selected cell, or the row it links to",
   },
+  { keys: "Space", what: "On a true / false cell: true, false, NULL" },
+  { keys: "⌥↩", what: "A larger editor for a long text or JSON cell" },
   { keys: "⌫", what: "Clear the selected cells (⌘⌫ sets NULL)" },
   { keys: "⌘↩", what: "Save a long text or JSON cell" },
   { keys: "⌘C ⌘V ⌘X ⌘Z", what: "Copy, paste, cut and undo (macOS)" },
