@@ -22,6 +22,7 @@ export function readScope(scope: Scope, text: string): { scope: Scope; query: st
 export type Kind =
   | "object"
   | "tab"
+  | "bookmark"
   | "query"
   | "notebook"
   | "command"
@@ -35,6 +36,7 @@ export type Kind =
 const ORDER: readonly Kind[] = [
   "object",
   "tab",
+  "bookmark",
   "query",
   "notebook",
   "command",

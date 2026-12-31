@@ -1,4 +1,5 @@
 import {
+  BookmarkIcon,
   DatabaseIcon,
   FolderIcon,
   NotebookTextIcon,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 
 import type { DbObject } from "@/bindings";
+import { openBookmark } from "@/features/bookmarks/actions";
 import { useConnections } from "@/features/connections/useConnections";
 import { showInDiagram } from "@/features/diagram/focus";
 import { useTableViews } from "@/features/grid/tableViews";
@@ -28,6 +30,7 @@ import { useCurrentSchema, useDatabases } from "@/features/sidebar/useSchema";
 import { TAB_ICONS } from "@/features/tabs/tabIcons";
 import { pickNotebookFile } from "@/lib/pickFile";
 import { useBackupDialog } from "@/stores/backupDialog";
+import { useBookmarks } from "@/stores/bookmarks";
 import { useBrowserStore } from "@/stores/browser";
 import { useCompareDialog } from "@/stores/compareDialog";
 import { useGenerateDialog } from "@/stores/generateDialog";
@@ -98,6 +101,7 @@ export function useEntries(connectionId: string): Entry[] {
   const { schema: currentSchema, schemas } = useCurrentSchema(connectionId);
   const { data: connections = [] } = useConnections();
   const savedQueries = useSavedQueries(connectionId);
+  const bookmarks = useBookmarks(connectionId);
   const overrides = useShortcuts((s) => s.overrides);
   const notebooks = useRecentNotebooks((s) => s.list);
   const tabs = useTabsStore((s) => s.tabs);
@@ -113,6 +117,14 @@ export function useEntries(connectionId: string): Entry[] {
         label: tabTitle(tab),
         run: () => useTabsStore.getState().activate(tab.id),
       })),
+    ...bookmarks.map((bookmark): Entry => ({
+      id: `bookmark:${bookmark.id}`,
+      kind: "bookmark",
+      icon: BookmarkIcon,
+      label: bookmark.name,
+      hint: bookmark.table,
+      run: () => openBookmark(connectionId, bookmark),
+    })),
     ...(savedQueries.data ?? []).map((query): Entry => ({
       id: `query:${query.id}`,
       kind: "query",

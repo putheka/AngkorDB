@@ -3,8 +3,8 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 
 import type { RowCount } from "@/bindings";
 import { Button } from "@/components/ui/button";
+import { BookmarkNotice } from "@/features/bookmarks/BookmarkNotice";
 import { findEverywhere } from "@/features/search/searchTabs";
-import type { ColumnLayout } from "@/features/grid/columns";
 import { readOnlyBecause } from "@/features/grid/editing/readOnly";
 import type { GridEditing, RowTarget } from "@/features/grid/DataGrid";
 import { LinkedRowCard } from "@/features/grid/linked/LinkedRowCard";
@@ -63,8 +63,8 @@ import {
   type FilterState,
 } from "@/features/grid/filters";
 import { GridFooter } from "@/features/grid/GridFooter";
-import { layoutKey, useColumnLayouts } from "@/features/grid/columnLayouts";
 import { useRowFocus } from "@/features/grid/rowFocus";
+import { useTableLayout } from "@/features/grid/useTableLayout";
 import { useTableView } from "@/features/grid/tableViews";
 import { notify } from "@/lib/notify";
 import { useWelcome } from "@/stores/welcome";
@@ -121,17 +121,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
   // How long the rows on this page took; the footer shows it.
   const queryMs = rows.data?.ms ?? null;
 
-  // What was saved for this table wins over what the tab had.
-  const key = layoutKey(connectionId, tab.schema, tab.name);
-  const layout = useColumnLayouts((s) => s.layouts[key]) ?? view.layout;
-  const saveLayout = useColumnLayouts((s) => s.save);
-  const onLayoutChange = useCallback(
-    (next: ColumnLayout) => {
-      update({ layout: next });
-      saveLayout(key, next);
-    },
-    [update, saveLayout, key],
-  );
+  const { layout, onLayoutChange } = useTableLayout(connectionId, tab, view, update);
 
   // Staged edits (ANG-22). A table can be edited when its rows can be told apart and the
   // connection allows writes; otherwise the reason is shown instead.
@@ -748,6 +738,7 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
           onAdding={setAdding}
         />
       )}
+      <BookmarkNotice connectionId={connectionId} tab={tab} />
       {readOnly && page && <ReadOnlyBanner why={readOnly} onWayOut={leaveReadOnly} />}
       {pending > 0 && failure !== null && failure !== undefined && (
         <CommitError

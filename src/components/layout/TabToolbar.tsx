@@ -34,6 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { BookmarkMenu } from "@/features/bookmarks/BookmarkMenu";
 import { readOnlyBecause } from "@/features/grid/editing/readOnly";
 import { useWriteApproval } from "@/features/safety/approval";
 import { useSessionStore } from "@/stores/session";
@@ -139,6 +140,8 @@ function TableActions({ tab }: { tab: TableTab }) {
   const fetching = useIsFetching({ queryKey: ["data"] }) > 0;
   const filters = appliedCount(view.filter);
   const filterOpen = canFilter && view.filter.open;
+  // The name of the bookmark needs the room more than these words do.
+  const named = view.bookmarkId !== null;
 
   return (
     <>
@@ -155,9 +158,10 @@ function TableActions({ tab }: { tab: TableTab }) {
         }
       >
         <ListFilterIcon />
-        <Label short>Filter</Label>
+        <Label short={!named}>Filter</Label>
         {filters > 0 && ` (${filters})`}
       </Action>
+      <BookmarkMenu key={tab.id} connectionId={connectionId} tab={tab} />
       {!readOnly && (
         <Action
           label="Add a row"
@@ -166,7 +170,7 @@ function TableActions({ tab }: { tab: TableTab }) {
           onClick={() => runCommand("table.addRow")}
         >
           <PlusIcon />
-          <Label short>Row</Label>
+          <Label short={!named}>Row</Label>
         </Action>
       )}
       <Action
@@ -180,6 +184,8 @@ function TableActions({ tab }: { tab: TableTab }) {
       </Action>
       <Action
         label="Show this table in the schema's diagram"
+        // The first to go when there is no room; it is in the explorer's menu too.
+        className="@max-[27rem]/toolbar:hidden"
         onClick={() => showInDiagram(tab.schema, tab.name)}
       >
         <NetworkIcon />

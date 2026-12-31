@@ -16,6 +16,7 @@ function show(object: DbObject, filters: Filter[]): void {
   useTableViews.getState().update(tabId, {
     mode: "data",
     page: 0,
+    bookmarkId: null,
     filter: {
       ...EMPTY_FILTER,
       open: true,

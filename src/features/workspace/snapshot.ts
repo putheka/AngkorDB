@@ -35,6 +35,8 @@ export interface SavedTable {
   filter: FilterState;
   mode: TableMode;
   section: Section;
+  /** The bookmark the tab is on, if any (ANG-184). */
+  bookmarkId: string | null;
 }
 
 export interface Workspace {
@@ -106,6 +108,7 @@ function pickTable(view: SavedTable): SavedTable {
     filter: view.filter,
     mode: view.mode,
     section: view.section,
+    bookmarkId: view.bookmarkId,
   };
 }
 
@@ -164,6 +167,7 @@ const FILTER_OPS: Record<FilterOp, true> = {
 };
 const isKey = <K extends string>(set: Record<K, true>, value: unknown): value is K =>
   typeof value === "string" && Object.hasOwn(set, value);
+export const isObjectKind = (value: unknown): value is ObjectKind => isKey(OBJECT_KINDS, value);
 
 /** The largest text of one editor that is restored (the file as a whole has its own limit). */
 const MAX_TEXT = 2_000_000;
@@ -267,7 +271,7 @@ function readQuery(value: unknown): SavedQuery | null {
   };
 }
 
-function readSort(value: unknown): SortSpec[] {
+export function readSort(value: unknown): SortSpec[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((entry: unknown) =>
     isObj(entry) &&
@@ -278,7 +282,7 @@ function readSort(value: unknown): SortSpec[] {
   );
 }
 
-function readFilter(value: unknown): FilterState {
+export function readFilter(value: unknown): FilterState {
   const filter = isObj(value) ? value : {};
   const saved: FilterDraft[] = Array.isArray(filter["drafts"])
     ? filter["drafts"].flatMap((d: unknown) =>
@@ -329,6 +333,7 @@ function readTable(value: unknown): SavedTable | null {
     filter: readFilter(value["filter"]),
     mode: value["mode"] === "structure" ? "structure" : "data",
     section: isKey(SECTIONS, value["section"]) ? value["section"] : "columns",
+    bookmarkId: str(value["bookmarkId"]) || null,
   };
 }
 

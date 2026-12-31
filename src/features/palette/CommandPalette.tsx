@@ -244,6 +244,7 @@ type ObjectEntry = { kind: "object"; label: string; object: DbObject };
 
 const KIND_LABEL: Record<Exclude<Kind, "object" | "column">, string> = {
   tab: "open tab",
+  bookmark: "bookmark",
   query: "saved query",
   notebook: "notebook",
   command: "command",
@@ -255,6 +256,7 @@ const KIND_LABEL: Record<Exclude<Kind, "object" | "column">, string> = {
 /** The groups shown before anything is typed. Databases have a scope of their own. */
 const START_GROUPS: { kind: Kind; heading: string }[] = [
   { kind: "tab", heading: "Open tabs" },
+  { kind: "bookmark", heading: "Bookmarks" },
   { kind: "command", heading: "Commands" },
   { kind: "schema", heading: "Schemas" },
   { kind: "connection", heading: "Connections" },

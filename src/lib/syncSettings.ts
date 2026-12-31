@@ -1,11 +1,19 @@
 import { useAppearance } from "@/stores/appearance";
+import { useBookmarkStore } from "@/stores/bookmarks";
 import { useEditorPrefs } from "@/stores/editorPrefs";
 import { useGeneral } from "@/stores/general";
 import { useLayoutStore } from "@/stores/layout";
 import { useShortcuts } from "@/stores/shortcuts";
 
 /** Every store that is kept in `localStorage`, which the settings window and the app share. */
-const SHARED = [useAppearance, useEditorPrefs, useGeneral, useShortcuts, useLayoutStore];
+const SHARED = [
+  useAppearance,
+  useEditorPrefs,
+  useGeneral,
+  useShortcuts,
+  useLayoutStore,
+  useBookmarkStore,
+];
 
 /**
  * When the other window changes a setting, take it in. `localStorage` tells every window but

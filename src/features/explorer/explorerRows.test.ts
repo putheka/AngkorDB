@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ColorTag, ConnectionConfig, DbObject } from "../../bindings.ts";
+import type { Bookmark } from "../bookmarks/bookmark.ts";
 import { buildExplorer, environments, type ExplorerInput } from "./explorerRows.ts";
 
 const connection = (
@@ -47,6 +48,7 @@ const front: NonNullable<ExplorerInput["front"]> = {
   schemas: ["public", "sales"],
   schema: "public",
   objects: [object("orders"), object("customers", "table", 2), object("next_id", "sequence", 3)],
+  bookmarks: [],
   note: null,
 };
 const names = (input: ExplorerInput) =>
@@ -123,4 +125,42 @@ test("says that a schema is loading, failed or empty", () => {
   assert.ok(loading.some((row) => row.type === "note" && row.text === "Loading…"));
   const empty = buildExplorer({ ...base, activeId: "local", front: { ...front, objects: [] } });
   assert.ok(empty.some((row) => row.type === "note" && /empty/.test(row.text)));
+});
+
+const bookmark = (id: string, name: string, table: string, schema = "public"): Bookmark => ({
+  id,
+  name,
+  schema,
+  table,
+  objectKind: "table",
+  filter: { filters: [], rawWhere: null },
+  sort: [],
+  layout: { order: [], hidden: [], widths: {}, pinned: [], named: [] },
+  shown: [],
+});
+
+test("bookmarks are under their table, and found by their own name", () => {
+  const input = {
+    ...base,
+    activeId: "local",
+    front: {
+      ...front,
+      bookmarks: [
+        bookmark("b1", "Unpaid", "orders"),
+        bookmark("b2", "Elsewhere", "orders", "sales"),
+        bookmark("b3", "Of a table that is gone", "old"),
+      ],
+    },
+  };
+  const all = names(input);
+  assert.equal(all[all.indexOf("bookmark:b1") - 1], "table:1");
+  assert.ok(!all.includes("bookmark:b2"));
+  assert.ok(!all.includes("bookmark:b3"));
+
+  const found = buildExplorer({ ...input, query: "unpaid" });
+  const last = found.at(-1);
+  assert.ok(last?.type === "bookmark" && last.apart);
+  assert.equal(last.bookmark.id, "b1");
+  // A table that is found doesn't bring its bookmarks.
+  assert.ok(!names({ ...input, query: "orders" }).includes("bookmark:b1"));
 });

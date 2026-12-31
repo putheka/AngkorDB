@@ -51,6 +51,7 @@ const table: SavedTable = {
   },
   mode: "structure",
   section: "indexes",
+  bookmarkId: "b1",
 };
 
 const input = {

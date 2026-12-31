@@ -286,6 +286,13 @@ export const COMMANDS: readonly CommandDef[] = [
     scope: "table",
     keys: ["Shift+Cmd+KeyF"],
   },
+  {
+    id: "table.bookmark",
+    title: "Bookmark this filter, sort and columns",
+    group: "Tables",
+    scope: "table",
+    keys: ["Cmd+KeyD"],
+  },
   // ⌘F belongs to "Find", which asks the sidebar and the grid in turn.
   {
     id: "grid.find",

@@ -27,6 +27,15 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  deleteBookmark,
+  leaveBookmark,
+  onBookmark,
+  openBookmark,
+  openBookmarkAsSql,
+} from "@/features/bookmarks/actions";
+import { isAbout, type Bookmark } from "@/features/bookmarks/bookmark";
+import { BookmarkDialog } from "@/features/bookmarks/BookmarkDialog";
 import { useConnecting } from "@/features/connections/useConnecting";
 import { useConnections, useDuplicateConnection } from "@/features/connections/useConnections";
 import { buildExplorer, connectionKey, schemaRowKey } from "@/features/explorer/explorerRows";
@@ -34,6 +43,7 @@ import { useExplorer } from "@/features/explorer/explorerStore";
 import type { ExplorerRow } from "@/features/explorer/explorerRows";
 import type { ExplorerDialog } from "@/features/explorer/ObjectDialogs";
 import {
+  BookmarkLine,
   ConnectionLine,
   DatabaseLine,
   EnvironmentRow,
@@ -41,6 +51,7 @@ import {
   SchemaLine,
 } from "@/features/explorer/rows";
 import { lineStartingWith } from "@/features/focus/order";
+import { useTableViews } from "@/features/grid/tableViews";
 import type { ObjectActionId } from "@/features/objects/objectActions";
 import { useObjectActions } from "@/features/objects/useObjectActions";
 import { openSearch } from "@/features/search/searchTabs";
@@ -57,6 +68,7 @@ import {
 } from "@/features/sidebar/useSchema";
 import { blockingError, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
+import { useBookmarks, useBookmarkStore } from "@/stores/bookmarks";
 import { useBackupDialog } from "@/stores/backupDialog";
 import { useCurrentDatabase } from "@/stores/currentDatabase";
 import { useLayoutStore } from "@/stores/layout";
@@ -73,6 +85,7 @@ const HEIGHTS: Record<ExplorerRow["type"], number> = {
   schema: 28,
   group: 28,
   object: 28,
+  bookmark: 26,
   note: 28,
 };
 const LEVELS: Record<ExplorerRow["type"], number> = {
@@ -82,6 +95,7 @@ const LEVELS: Record<ExplorerRow["type"], number> = {
   schema: 3,
   group: 4,
   object: 5,
+  bookmark: 6,
   note: 4,
 };
 
@@ -97,6 +111,7 @@ function nameOf(row: ExplorerRow): string | null {
   if (row.type === "environment" || row.type === "group") return row.label;
   if (row.type === "connection") return row.connection.name;
   if (row.type === "object") return row.object.name;
+  if (row.type === "bookmark") return row.bookmark.name;
   return row.type === "note" ? null : row.name;
 }
 
@@ -122,6 +137,9 @@ export function Explorer() {
   const { schema, schemas, setSchema, query: schemaQuery } = useCurrentSchema(activeId);
   const objects = useObjects(activeId, schema);
   const database = useCurrentDatabase((s) => (activeId ? s.byConnection[activeId] : undefined));
+
+  const bookmarks = useBookmarks(activeId);
+  const [renaming, setRenaming] = useState<Bookmark | null>(null);
 
   const closed = useExplorer((s) => s.closed);
   const { toggle, setOpen } = useExplorer.getState();
@@ -174,6 +192,7 @@ export function Explorer() {
                 schemas: schemas.map((s) => s.name),
                 schema,
                 objects: objects.data ?? [],
+                bookmarks,
                 note: noteText === null ? null : { text: noteText, failed },
               },
         query,
@@ -187,6 +206,7 @@ export function Explorer() {
       schemas,
       schema,
       objects.data,
+      bookmarks,
       noteText,
       failed,
       query,
@@ -198,13 +218,27 @@ export function Explorer() {
   // While filtering, the best match is always selected so Enter opens it.
   const cursorIndex = (() => {
     const at = rows.findIndex((r) => r.key === cursorKey);
-    if (at !== -1 && (!filtering || rows[at]?.type === "object")) return at;
+    if (at !== -1 && (!filtering || rows[at]?.type === "object" || rows[at]?.type === "bookmark"))
+      return at;
     if (!filtering) return -1;
-    const object = rows.findIndex((r) => r.type === "object");
-    return object !== -1 ? object : rows.findIndex((r) => r.type === "connection");
+    // What was looked for before the connection it is in, which is listed above it.
+    for (const type of ["object", "bookmark", "connection"] as const) {
+      const first = rows.findIndex((r) => r.type === type);
+      if (first !== -1) return first;
+    }
+    return -1;
   })();
+  const frontBookmark = useTableViews((s) =>
+    frontTab === null ? null : (s.views[frontTab]?.bookmarkId ?? null),
+  );
+  const bookmarkInFront = rows.some(
+    (row) => row.type === "bookmark" && row.bookmark.id === frontBookmark,
+  );
+  /** The table in front, or the bookmark it is on when that has a line of its own. */
   const isFrontTab = (row: ExplorerRow) =>
-    row.type === "object" && frontTab === tableTabId(row.object.schema, row.object.name);
+    bookmarkInFront
+      ? row.type === "bookmark" && row.bookmark.id === frontBookmark
+      : row.type === "object" && frontTab === tableTabId(row.object.schema, row.object.name);
   const tableInFront = rows.some(isFrontTab);
 
   // The compiler can't memoize this hook's functions; it just skips this component.
@@ -225,6 +259,8 @@ export function Explorer() {
 
   const openObject = (object: DbObject, pin: boolean) => {
     if (isOpenable(object.kind)) {
+      // Its line is the table itself; a bookmark has its own line under it.
+      if (onBookmark(object)) leaveBookmark(object);
       openTable({ schema: object.schema, name: object.name, kind: object.kind }, pin);
       useLayoutStore.getState().closeDrawer();
     } else if (pin && (object.kind === "function" || object.kind === "procedure")) {
@@ -254,6 +290,7 @@ export function Explorer() {
   const press = (row: ExplorerRow) => {
     if (row.type === "environment" || row.type === "group") toggle(row.key);
     else if (row.type === "object") openObject(row.object, true);
+    else if (row.type === "bookmark" && activeId) openBookmark(activeId, row.bookmark);
     else if (row.type === "schema") browse(row.name);
     else if (row.type === "database") switchDatabase();
     else if (row.type === "connection") {
@@ -266,7 +303,7 @@ export function Explorer() {
     const canStop = (row: ExplorerRow | undefined) =>
       row !== undefined &&
       row.type !== "note" &&
-      (!filtering || row.type === "object" || row.type === "connection");
+      (!filtering || ["object", "bookmark", "connection"].includes(row.type));
     let next = cursorIndex === -1 && delta < 0 ? rows.length : cursorIndex;
     do next += delta;
     while (next >= 0 && next < rows.length && !canStop(rows[next]));
@@ -511,6 +548,26 @@ export function Explorer() {
             )}
           </p>
         );
+      case "bookmark": {
+        const { bookmark } = row;
+        const on = activeId ?? "";
+        return (
+          <BookmarkLine
+            bookmark={bookmark}
+            indices={row.indices}
+            apart={row.apart}
+            front={isFrontTab(row)}
+            cursor={cursor}
+            onOpen={() => {
+              select();
+              openBookmark(on, bookmark);
+            }}
+            onOpenAsSql={() => openBookmarkAsSql(on, bookmark)}
+            onRename={() => setRenaming(bookmark)}
+            onDelete={() => deleteBookmark(on, bookmark)}
+          />
+        );
+      }
       case "object": {
         const { object } = row;
         return (
@@ -726,6 +783,23 @@ export function Explorer() {
           })}
         </div>
       </div>
+
+      {renaming && activeId && (
+        <BookmarkDialog
+          title="Rename bookmark"
+          verb="Rename"
+          start={renaming.name}
+          taken={bookmarks
+            .filter(
+              (b) =>
+                b.id !== renaming.id &&
+                isAbout(b, { schema: renaming.schema, name: renaming.table }),
+            )
+            .map((b) => b.name)}
+          onSave={(name) => useBookmarkStore.getState().save(activeId, { ...renaming, name })}
+          onClose={() => setRenaming(null)}
+        />
+      )}
     </div>
   );
 }

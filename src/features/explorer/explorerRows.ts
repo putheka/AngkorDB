@@ -1,6 +1,7 @@
 import type { ColorTag, ConnectionConfig, DbObject } from "@/bindings";
 import { fuzzyMatch } from "../../lib/fuzzy.ts";
-import { buildRows, type GroupId, type TreeRow } from "../sidebar/treeRows.ts";
+import { isAbout, type Bookmark } from "../bookmarks/bookmark.ts";
+import { buildRows, isOpenable, type GroupId, type TreeRow } from "../sidebar/treeRows.ts";
 
 /** One line of the explorer. `depth` is how far it is indented (environments are 0). */
 export type ExplorerRow =
@@ -17,7 +18,15 @@ export type ExplorerRow =
   | { type: "schema"; key: string; name: string; current: boolean; expanded: boolean }
   | { type: "note"; key: string; text: string; failed: boolean }
   | (Extract<TreeRow, { type: "group" }> & { key: string })
-  | Extract<TreeRow, { type: "object" }>;
+  | Extract<TreeRow, { type: "object" }>
+  | {
+      type: "bookmark";
+      key: string;
+      bookmark: Bookmark;
+      indices: number[];
+      /** Not under its table, which is named instead: the list is filtered. */
+      apart: boolean;
+    };
 
 export interface ExplorerInput {
   connections: readonly ConnectionConfig[];
@@ -29,6 +38,7 @@ export interface ExplorerInput {
     schemas: readonly string[];
     schema: string | null;
     objects: readonly DbObject[];
+    bookmarks: readonly Bookmark[];
     /** Shown in place of the objects: loading, or why they could not be read. */
     note: { text: string; failed: boolean } | null;
   } | null;
@@ -44,6 +54,7 @@ const CAREFUL: ColorTag[] = ["none", "green", "yellow", "red"];
 
 export const environmentKey = (label: string) => `env:${label}`;
 export const connectionKey = (id: string) => `conn:${id}`;
+export const bookmarkKey = (id: string) => `bookmark:${id}`;
 export const schemaRowKey = (name: string) => `schema:${name}`;
 export const groupKey = (id: GroupId) => `group:${id}`;
 
@@ -106,6 +117,14 @@ export function buildExplorer(input: ExplorerInput): ExplorerRow[] {
   return rows;
 }
 
+const bookmarkRow = (bookmark: Bookmark, indices: number[] = [], apart = false) => ({
+  type: "bookmark" as const,
+  key: bookmarkKey(bookmark.id),
+  bookmark,
+  indices,
+  apart,
+});
+
 function frontRows(
   front: NonNullable<ExplorerInput["front"]>,
   query: string,
@@ -114,11 +133,21 @@ function frontRows(
   const closedGroups = new Set(
     [...closed].flatMap((key) => (key.startsWith("group:") ? [key.slice(6) as GroupId] : [])),
   );
-  const objects = buildRows(front.objects, query, closedGroups).map((row) =>
-    row.type === "group" ? { ...row, key: groupKey(row.id) } : row,
-  );
+  const objects = buildRows(front.objects, query, closedGroups).flatMap((row): ExplorerRow[] => {
+    if (row.type === "group") return [{ ...row, key: groupKey(row.id) }];
+    if (query !== "" || !isOpenable(row.object.kind)) return [row];
+    const own = front.bookmarks.filter((b) => isAbout(b, row.object));
+    return [row, ...own.map((bookmark) => bookmarkRow(bookmark))];
+  });
   // The path to a match is already known; only the matches themselves are news.
-  if (query !== "") return objects;
+  if (query !== "") {
+    const found = front.bookmarks.flatMap((bookmark) => {
+      const match = bookmark.schema === front.schema && fuzzyMatch(query, bookmark.name);
+      return match ? [{ bookmark, ...match }] : [];
+    });
+    found.sort((a, b) => b.score - a.score);
+    return [...objects, ...found.map((f) => bookmarkRow(f.bookmark, f.indices, true))];
+  }
 
   const rows: ExplorerRow[] = [];
   if (front.database !== null) {

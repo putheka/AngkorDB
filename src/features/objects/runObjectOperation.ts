@@ -2,13 +2,14 @@ import type { ObjectOperation } from "@/bindings";
 import { refreshData } from "@/features/grid/useTableData";
 import { commands } from "@/lib/ipc";
 import { queryClient } from "@/lib/queryClient";
+import { useBookmarkStore } from "@/stores/bookmarks";
 import { useBrowserStore } from "@/stores/browser";
 import { tableTabId, useTabsStore } from "@/stores/tabs";
 
 /**
  * Run an operation, then make the app agree with the database: the sidebar and everything under
  * "schema" is read again, and the tab of a table that was renamed or dropped is closed (a
- * renamed one is opened again under its new name).
+ * renamed one is opened again under its new name). Bookmarks follow a new name.
  */
 export async function runObjectOperation(
   connectionId: string,
@@ -19,6 +20,13 @@ export async function runObjectOperation(
     queryClient.invalidateQueries({ queryKey: ["schema", connectionId] }),
     refreshData(connectionId),
   ]);
+
+  if (operation.kind === "rename") {
+    const { schema, name, newName } = operation;
+    useBookmarkStore.getState().renamed(connectionId, { schema, name }, { schema, name: newName });
+  } else if (operation.kind === "renameSchema") {
+    useBookmarkStore.getState().renamedSchema(connectionId, operation.name, operation.newName);
+  }
 
   const tabs = useTabsStore.getState();
   if (operation.kind === "rename" || operation.kind === "drop") {

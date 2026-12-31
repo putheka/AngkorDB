@@ -34,6 +34,6 @@ export async function openTableWhere(
   );
   // Following a key back into the table in front changes it in place: keep the way back.
   rememberBeforeChanging(tableTabId(schema, name));
-  useTableViews.getState().update(tableTabId(schema, name), { filter, page: 0 });
+  useTableViews.getState().update(tableTabId(schema, name), { filter, page: 0, bookmarkId: null });
   useTabsStore.getState().openTable({ schema, name, kind: described.kind }, true);
 }

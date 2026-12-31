@@ -22,6 +22,8 @@ export interface TableView {
   mode: TableMode;
   /** Which part of the structure is open. */
   section: Section;
+  /** The bookmark it is on (ANG-184): then the columns are the bookmark's, not the table's. */
+  bookmarkId: string | null;
 }
 
 export const DEFAULT_VIEW: TableView = {
@@ -32,6 +34,7 @@ export const DEFAULT_VIEW: TableView = {
   filter: EMPTY_FILTER,
   mode: "data",
   section: "columns",
+  bookmarkId: null,
 };
 
 /** A table that is opened for the first time: the defaults, with the page size of the settings. */

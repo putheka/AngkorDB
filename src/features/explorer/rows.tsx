@@ -1,5 +1,6 @@
 import {
   ChevronRightIcon,
+  BookmarkIcon,
   ChevronsUpDownIcon,
   DatabaseIcon,
   FolderIcon,
@@ -18,11 +19,13 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import type { Bookmark } from "@/features/bookmarks/bookmark";
 import { ColorDot } from "@/features/connections/ColorDot";
 import { ConnectionIcon } from "@/features/connections/ConnectionIcon";
 import { describeConnection } from "@/features/connections/form";
 import { SAFE_MODE_INFO } from "@/features/connections/safeMode";
 import { pillClass, rowClass } from "@/features/explorer/rowStyle";
+import { Highlighted } from "@/features/sidebar/Highlighted";
 import { cn } from "@/lib/utils";
 
 /** The arrow in front of a line that opens. It is its own target, so it works without selecting. */
@@ -296,5 +299,62 @@ export function GroupLine({
       <span className="min-w-0 truncate">{label}</span>
       <span className={cn(pillClass, "border-transparent bg-transparent")}>{count}</span>
     </div>
+  );
+}
+
+/** A bookmark, under the table it is about. */
+export function BookmarkLine({
+  bookmark,
+  indices,
+  apart,
+  front,
+  cursor,
+  onOpen,
+  onOpenAsSql,
+  onRename,
+  onDelete,
+}: {
+  bookmark: Bookmark;
+  indices: number[];
+  apart: boolean;
+  /** The table in front is on it. */
+  front: boolean;
+  cursor: boolean;
+  onOpen: () => void;
+  onOpenAsSql: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          title={`${bookmark.name}\nBookmark of ${bookmark.table}`}
+          onClick={onOpen}
+          className={rowClass({ front, cursor, className: apart ? "pl-[4.25rem]" : "pl-[5.5rem]" })}
+        >
+          <BookmarkIcon
+            className={cn("size-3.5 shrink-0 text-muted-foreground", front && "fill-current")}
+          />
+          <span className="min-w-0 truncate">
+            <Highlighted text={bookmark.name} indices={indices} />
+          </span>
+          {apart && (
+            <span className="ml-auto max-w-[40%] shrink-0 truncate text-xs text-muted-foreground">
+              {bookmark.table}
+            </span>
+          )}
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={onOpen}>Open</ContextMenuItem>
+        <ContextMenuItem onSelect={onOpenAsSql}>Open as SQL</ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem onSelect={onRename}>Rename…</ContextMenuItem>
+        <ContextMenuItem variant="destructive" onSelect={onDelete}>
+          Delete
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
