@@ -336,6 +336,17 @@ pub fn emit_to<R: Runtime, S: serde::Serialize + Clone>(
     let _ = app.emit_to(label, event, payload);
 }
 
+/// Tell every window what the person asks of all apps: less motion, the accent color and so on.
+pub fn tell_display_options<R: Runtime>(
+    app: &AppHandle<R>,
+    options: angkordb_macos_window::DisplayOptions,
+) {
+    let options = crate::commands::app::DisplayOptions::from(options);
+    for label in app.webview_windows().keys() {
+        emit_to(app, label, DISPLAY_OPTIONS, options.clone());
+    }
+}
+
 /// Bring a window forward.
 pub fn focus<R: Runtime>(app: &AppHandle<R>, label: &str) {
     if let Some(window) = app.get_webview_window(label) {

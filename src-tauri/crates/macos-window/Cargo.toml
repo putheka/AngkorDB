@@ -30,6 +30,9 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
 ] }
 block2 = "0.6"
 
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+
 [lints.rust]
 # Calling into Objective-C is unsafe by nature. Everything unsafe in the project lives here,
 # behind functions that are safe to call.

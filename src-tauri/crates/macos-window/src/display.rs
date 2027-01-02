@@ -7,7 +7,7 @@ pub struct DisplayOptions {
     pub reduce_motion: bool,
     pub reduce_transparency: bool,
     pub increase_contrast: bool,
-    /// Red, green and blue; `None` when macOS has no such color to give.
+    /// Red, green and blue; `None` when the system has no such color to give.
     pub accent: Option<[u8; 3]>,
 }
 
@@ -37,7 +37,33 @@ fn accent() -> Option<[u8; 3]> {
     ])
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Less motion, less see-through and more contrast are told to the page by the web view itself.
+#[cfg(windows)]
+pub fn display_options() -> DisplayOptions {
+    DisplayOptions {
+        accent: windows_registry::CURRENT_USER
+            .open(r"Software\Microsoft\Windows\DWM")
+            .and_then(|key| key.get_u32("AccentColor"))
+            .ok()
+            .map(from_abgr),
+        ..DisplayOptions::default()
+    }
+}
+
+/// Windows writes a color as `0xAABBGGRR`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn from_abgr(color: u32) -> [u8; 3] {
+    let [red, green, blue, _] = color.to_le_bytes();
+    [red, green, blue]
+}
+
+#[test]
+fn a_color_of_windows_is_read_from_its_end() {
+    // The blue that Windows 11 starts with, #0078D4.
+    assert_eq!(from_abgr(0xffd4_7800), [0x00, 0x78, 0xd4]);
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn display_options() -> DisplayOptions {
     DisplayOptions::default()
 }
@@ -76,5 +102,6 @@ pub fn on_display_options_change(handler: impl Fn(DisplayOptions) + 'static) {
     }
 }
 
+/// Elsewhere nothing tells it; the app asks again when one of its windows comes forward.
 #[cfg(not(target_os = "macos"))]
 pub fn on_display_options_change(_handler: impl Fn(DisplayOptions) + 'static) {}

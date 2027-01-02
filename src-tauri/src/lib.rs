@@ -217,10 +217,7 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             angkordb_macos_window::on_display_options_change(move |options| {
-                let options = commands::app::DisplayOptions::from(options);
-                for label in handle.webview_windows().keys() {
-                    windows::emit_to(&handle, label, windows::DISPLAY_OPTIONS, options.clone());
-                }
+                windows::tell_display_options(&handle, options);
             });
             // Settings live in ~/Library/Application Support/com.angkordb.app/.
             let dir = app.path().app_data_dir()?;

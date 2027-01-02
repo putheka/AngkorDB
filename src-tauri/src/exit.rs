@@ -33,6 +33,9 @@ pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
             state.windows().note_focus(label);
             // The menu bar is one for all windows: it shows what this window's page asked for.
             state.show_menu_of(label);
+            // Windows does not tell of another accent color: whoever changed it comes back here.
+            #[cfg(windows)]
+            crate::windows::tell_display_options(app, angkordb_macos_window::display_options());
         }
         RunEvent::WindowEvent {
             label,
