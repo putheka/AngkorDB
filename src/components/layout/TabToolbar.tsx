@@ -79,6 +79,7 @@ function Action({
   pressed,
   disabled,
   variant,
+  join,
   className,
   onClick,
   children,
@@ -89,6 +90,7 @@ function Action({
   disabled?: boolean;
   /** For the one button that is the point of the tab (Run, Stop). */
   variant?: ComponentProps<typeof Button>["variant"];
+  join?: ComponentProps<typeof Button>["join"];
   className?: string;
   onClick: () => void;
   children: ReactNode;
@@ -99,6 +101,7 @@ function Action({
         <Button
           variant={variant ?? (pressed ? "secondary" : "ghost")}
           size="sm"
+          join={join}
           aria-label={label}
           data-shortcut={shortcut}
           className={className}
@@ -214,7 +217,8 @@ function QueryActions({ tab }: { tab: QueryTab }) {
             label="Stop the running statement"
             shortcut="query.stop"
             variant="destructive"
-            className="h-[30px] w-24 rounded-r-none font-semibold"
+            join="left"
+            className="h-[30px] w-24 font-semibold"
             onClick={() => runCommand("query.stop")}
           >
             <SquareIcon />
@@ -225,7 +229,8 @@ function QueryActions({ tab }: { tab: QueryTab }) {
             label="Run the selection or the statement at the cursor"
             shortcut="editor.run"
             variant="default"
-            className="h-[30px] w-24 rounded-r-none font-semibold"
+            join="left"
+            className="h-[30px] w-24 font-semibold"
             onClick={() => runCommand("editor.run")}
           >
             <PlayIcon fill="currentColor" />
@@ -242,7 +247,8 @@ function QueryActions({ tab }: { tab: QueryTab }) {
               aria-label="More ways to run"
               title="More ways to run"
               disabled={running}
-              className="h-[30px] rounded-l-none px-1.5"
+              join="right"
+              className="h-[30px] px-1.5"
             >
               <ChevronDownIcon />
             </Button>

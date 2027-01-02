@@ -256,9 +256,9 @@ function ValueBox({
           />
           <Button
             size="icon-xs"
-            variant="ghost"
+            variant="quiet"
             aria-label={`Pick ${label.toLowerCase()} from a calendar`}
-            className="absolute top-0.5 right-0.5 text-muted-foreground"
+            className="absolute top-0.5 right-0.5"
             onClick={() => calendar.current?.showPicker()}
           >
             <CalendarIcon />

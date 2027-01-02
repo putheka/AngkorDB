@@ -151,9 +151,11 @@ export function Menus() {
                 <CommandShortcut>public</CommandShortcut>
               </CommandItem>
               <CommandItem>users</CommandItem>
+              <CommandItem variant="quiet">Show 3 more</CommandItem>
             </CommandGroup>
             <CommandSeparator />
             <CommandGroup heading="Commands">
+              <CommandItem variant="destructive">Drop…</CommandItem>
               <CommandItem disabled>Not possible here</CommandItem>
             </CommandGroup>
           </CommandList>

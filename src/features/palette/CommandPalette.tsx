@@ -371,7 +371,7 @@ function EverythingResults({
                     const next = group[START_ROWS];
                     if (next) requestAnimationFrame(() => chooseRow(next.id));
                   }}
-                  className="text-muted-foreground"
+                  variant="quiet"
                 >
                   <ChevronDownIcon />
                   Show {more} more

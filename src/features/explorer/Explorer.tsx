@@ -697,7 +697,7 @@ export function Explorer() {
       </div>
 
       <div className="px-2 pb-2">
-        <InputGroup className="h-8 bg-muted/40">
+        <InputGroup className="h-8">
           <InputGroupAddon>
             <SearchIcon />
           </InputGroupAddon>

@@ -58,7 +58,7 @@ export function ColumnPicker({
           title={value}
           onKeyDown={onTriggerKeyDown}
           className={cn(
-            "flex h-7 items-center gap-1.5 rounded-[min(var(--radius-md),10px)] border border-input bg-transparent pr-2 pl-2.5 text-sm transition-colors outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:border-ring dark:bg-input/30 dark:hover:bg-input/50",
+            "flex h-7 items-center gap-1.5 rounded-[min(var(--radius-md),10px)] border border-input bg-muted/40 pr-2 pl-2.5 text-sm transition-colors outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:border-ring dark:bg-input/30 dark:hover:bg-input/50",
             className,
           )}
         >
@@ -106,7 +106,6 @@ export function ColumnPicker({
                     key={column.name}
                     value={column.name}
                     data-checked={column.name === value}
-                    className="data-selected:bg-accent"
                     onSelect={() => {
                       picked.current = true;
                       onChange(column.name);

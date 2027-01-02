@@ -195,18 +195,17 @@ function Field({
       )}
       <Button
         size="xs"
-        variant="ghost"
+        variant={value === null ? "secondary" : "quiet"}
         tabIndex={-1}
         aria-pressed={value === null}
         aria-label={`Set ${field.name} to NULL`}
         title="Set to NULL (⌘⌫)"
         onClick={() => set(null)}
         className={cn(
-          "px-1.5 text-muted-foreground",
+          "px-1.5",
           // Only for the field at hand: one for each would be all there is to see.
           value !== null &&
             "opacity-0 group-focus-within/field:opacity-100 group-hover/field:opacity-100",
-          value === null && "bg-accent text-foreground",
         )}
       >
         NULL

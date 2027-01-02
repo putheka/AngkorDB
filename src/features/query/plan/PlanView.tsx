@@ -373,14 +373,12 @@ function RawPlan({ text, label }: { text: string; label: string }) {
   };
   return (
     <div className="relative min-h-0 flex-1">
-      <Button
-        size="xs"
-        variant="outline"
-        className="absolute top-2 right-4 z-10 bg-background"
-        onClick={copy}
-      >
-        {copied ? <CheckIcon /> : <CopyIcon />} {copied ? "Copied" : "Copy"}
-      </Button>
+      {/* On a ground of its own: the text scrolls under it. */}
+      <div className="absolute top-2 right-4 z-10 rounded-md bg-background">
+        <Button size="xs" variant="outline" onClick={copy}>
+          {copied ? <CheckIcon /> : <CopyIcon />} {copied ? "Copied" : "Copy"}
+        </Button>
+      </div>
       <pre
         aria-label={label}
         tabIndex={0}

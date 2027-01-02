@@ -8,15 +8,21 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
+        default:
+          "bg-primary text-primary-foreground hover:bg-primary/80 data-busy:bg-primary/70 data-busy:hover:bg-primary/70",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+        // A ghost that stays behind what it belongs to: clear, take back, dismiss.
+        quiet:
+          "text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+        // A switch that is on.
+        picked: "border-primary/50 bg-primary/15 text-primary hover:bg-primary/25",
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+          "bg-destructive/10 text-destructive hover:bg-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
@@ -32,10 +38,17 @@ const buttonVariants = cva(
           "size-(--control-sm) rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-(--control-lg)",
       },
+      // Two buttons that are one control: no corners where they meet.
+      join: {
+        none: "",
+        left: "rounded-r-none",
+        right: "rounded-l-none",
+      },
     },
     defaultVariants: {
       variant: "default",
       size: "default",
+      join: "none",
     },
   },
 );
@@ -44,6 +57,7 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  join = "none",
   asChild = false,
   ...props
 }: React.ComponentProps<"button"> &
@@ -57,7 +71,7 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, join, className }))}
       {...props}
     />
   );

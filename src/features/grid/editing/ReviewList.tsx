@@ -114,13 +114,13 @@ function Field({
         </span>
         <Button
           type="button"
-          variant="ghost"
+          variant="quiet"
           size="icon-xs"
           disabled={disabled || untouched}
           aria-label={`Take back ${column} of ${rowName}`}
           title="Take back"
           onClick={onTakeBack}
-          className={cn("-my-0.5 text-muted-foreground", untouched && "invisible")}
+          className={cn("-my-0.5", untouched && "invisible")}
         >
           <Undo2Icon />
         </Button>
@@ -207,11 +207,11 @@ export function ReviewList({
                 <span className="shrink-0 text-muted-foreground">{says}</span>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="quiet"
                   size="xs"
                   disabled={disabled}
                   aria-label={`Take back ${row.name}`}
-                  className="ml-auto text-muted-foreground"
+                  className="ml-auto"
                   onClick={() => {
                     onTakeBackRow(row);
                     keepFocus();

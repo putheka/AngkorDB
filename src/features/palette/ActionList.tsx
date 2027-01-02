@@ -80,7 +80,7 @@ export function ActionList({
                     key={id}
                     value={id}
                     onSelect={() => onRun(id)}
-                    className={cn(destructive && "text-destructive data-selected:text-destructive")}
+                    variant={destructive ? "destructive" : "default"}
                   >
                     <span className="min-w-0 flex-1 truncate">{label}</span>
                     {KEYS[id] && <CommandShortcut>{KEYS[id]}</CommandShortcut>}

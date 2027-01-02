@@ -128,11 +128,11 @@ export function FindBar({
       {hidden.length > 0 && (
         <Button
           type="button"
-          variant="ghost"
+          variant="quiet"
           size="xs"
           title="Show these columns"
           onClick={onShowHidden}
-          className="min-w-0 shrink text-muted-foreground"
+          className="min-w-0 shrink"
         >
           <span className="truncate">{hiddenText(hidden, count > 0)}</span>
         </Button>

@@ -17,13 +17,13 @@ export function ReadOnlyBanner({
   return (
     <div
       role="status"
-      className="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-3 py-1 text-xs text-muted-foreground"
+      className="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-3 py-1 text-xs"
     >
-      <LockIcon className="size-3.5 shrink-0" />
-      <span className="min-w-0 truncate">
+      <LockIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate text-muted-foreground">
         <span className="font-medium text-foreground">Read-only.</span> {reason}
       </span>
-      <Button size="xs" variant="ghost" className="text-foreground" onClick={onWayOut}>
+      <Button size="xs" variant="ghost" onClick={onWayOut}>
         {wayOut.label}
       </Button>
     </div>

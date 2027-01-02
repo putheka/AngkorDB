@@ -204,10 +204,9 @@ export function PasteDialog({
                           <SelectTrigger
                             size="sm"
                             aria-label={`Column for ${named ? `“${named}”` : `field ${i + 1}`}`}
-                            className={cn(
-                              "w-full text-xs font-medium",
-                              target === null && "text-muted-foreground",
-                            )}
+                            // "Left out" reads as nothing chosen.
+                            data-placeholder={target === null ? "" : undefined}
+                            className="w-full text-xs font-medium"
                           >
                             <SelectValue />
                           </SelectTrigger>

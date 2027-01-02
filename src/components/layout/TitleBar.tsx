@@ -6,7 +6,6 @@ import { HistoryArrows } from "@/components/layout/HistoryArrows";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
-import { cn } from "@/lib/utils";
 import { useLayoutStore } from "@/stores/layout";
 import { usePaletteStore } from "@/stores/palette";
 import { useSessionStore } from "@/stores/session";
@@ -82,16 +81,12 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                variant="ghost"
+                variant={detailsOn ? "picked" : "ghost"}
                 size="icon-sm"
                 aria-label="Details"
                 data-shortcut="table.detail"
                 aria-pressed={detailOpen}
                 onClick={() => useLayoutStore.getState().toggleDetail()}
-                className={cn(
-                  detailsOn &&
-                    "border-primary/50 bg-primary/15 text-primary hover:bg-primary/25 hover:text-primary dark:hover:bg-primary/25",
-                )}
               >
                 <PanelRightIcon />
               </Button>

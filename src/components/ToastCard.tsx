@@ -51,13 +51,7 @@ export function ToastCard({ title, failed, description, action, onClose, onHold 
           {action.label}
         </Button>
       )}
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        aria-label="Dismiss"
-        className="text-muted-foreground"
-        onClick={onClose}
-      >
+      <Button size="icon-xs" variant="quiet" aria-label="Dismiss" onClick={onClose}>
         <XIcon />
       </Button>
     </div>

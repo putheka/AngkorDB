@@ -138,7 +138,7 @@ export function ConnectionRow(props: ConnectionRowProps) {
               size="sm"
               variant={waiting ? "secondary" : "default"}
               onClick={waiting ? props.onCancel : props.onConnect}
-              className={cn(connecting && !waiting && "bg-primary/70 hover:bg-primary/70")}
+              data-busy={(connecting && !waiting) || undefined}
             >
               <BusyLabel busy={waiting !== null} working="Cancel">
                 {failure && !connecting ? "Try again" : "Connect"}

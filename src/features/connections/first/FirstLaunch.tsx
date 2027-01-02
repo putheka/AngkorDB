@@ -154,7 +154,7 @@ function Paste({
 
 function Way({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <Button variant="ghost" className="-ml-2.5 text-muted-foreground" onClick={onClick}>
+    <Button variant="quiet" className="-ml-2.5" onClick={onClick}>
       {children}
     </Button>
   );

@@ -86,7 +86,7 @@ export function FileButton(props: {
       variant="outline"
       onClick={() => void browse()}
       title={props.value || props.title || props.label}
-      className={cn("min-w-0 flex-1", name && "text-foreground", props.className)}
+      className={cn("min-w-0 flex-1", props.className)}
     >
       <span className="truncate">{name ?? props.label}</span>
     </Button>

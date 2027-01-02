@@ -122,10 +122,10 @@ function Row({
             {onReset && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="quiet"
                 size="xs"
                 aria-label={`Back to default: ${setting?.label ?? ""}`}
-                className="-my-0.5 h-5 text-xs text-muted-foreground"
+                className="-my-0.5 h-5 text-xs"
                 onClick={onReset}
               >
                 <RotateCcwIcon />

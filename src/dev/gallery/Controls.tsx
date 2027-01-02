@@ -1,4 +1,4 @@
-import { PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
 
 import { BusyLabel } from "@/components/BusyLabel";
@@ -27,15 +27,27 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useText } from "@/dev/gallery/options";
 import { Row, Section } from "@/dev/gallery/sample";
+import { SHOWS } from "@/dev/gallery/shown";
 import { notify } from "@/lib/notify";
 
 type ButtonProps = ComponentProps<typeof Button>;
-const VARIANTS = ["default", "outline", "secondary", "ghost", "destructive", "link"] as const;
+const VARIANTS = [
+  "default",
+  "outline",
+  "secondary",
+  "ghost",
+  "quiet",
+  "picked",
+  "destructive",
+  "link",
+] as const;
 const SIZES = ["xs", "sm", "default", "lg"] as const;
 const ICON_SIZES = ["icon-xs", "icon-sm", "icon", "icon-lg"] as const;
-/** Hover, press and focus are the reader's to try; the rest is drawn. */
-const STATES: [string, ButtonProps][] = [
+const STATES: [string, ButtonProps & { "data-show"?: (typeof SHOWS)[number] }][] = [
   ["rest", {}],
+  ["hover", { "data-show": "hover" }],
+  ["press", { "data-show": "press" }],
+  ["focus", { "data-show": "focus" }],
   ["open", { "aria-expanded": true }],
   ["wrong", { "aria-invalid": true }],
   ["off", { disabled: true }],
@@ -49,7 +61,7 @@ export function Buttons() {
         <Row key={variant} label={variant}>
           {STATES.map(([state, props]) => (
             <Button key={state} variant={variant} className="max-w-full" {...props}>
-              <span className="truncate">{text(`Save (${state})`)}</span>
+              <span className="truncate">{text(state)}</span>
             </Button>
           ))}
           <Button variant={variant} disabled>
@@ -70,6 +82,14 @@ export function Buttons() {
             <PlusIcon />
           </Button>
         ))}
+      </Row>
+      <Row label="Two in one">
+        <div className="flex gap-px">
+          <Button join="left">Run</Button>
+          <Button join="right" aria-label="More ways to run">
+            <ChevronDownIcon />
+          </Button>
+        </div>
       </Row>
       <Row label="Hold for two seconds">
         <span id="gallery-type-label" className="sr-only">
@@ -92,6 +112,15 @@ export function Fields() {
         <Label htmlFor="gallery-input">{text("Name")}</Label>
         <Input id="gallery-input" className="w-48" defaultValue={text("orders")} />
         <Input aria-label="Empty" className="w-48" placeholder={text("Search connections")} />
+        {SHOWS.map((state) => (
+          <Input
+            key={state}
+            aria-label={state}
+            className="w-24"
+            defaultValue={state}
+            data-show={state}
+          />
+        ))}
         <Input aria-label="Wrong" className="w-48" defaultValue="70000" aria-invalid />
         <Input aria-label="Off" className="w-48" defaultValue={text("orders")} disabled />
       </Row>
@@ -152,6 +181,13 @@ export function Choices() {
             </SelectContent>
           </Select>
         ))}
+        {SHOWS.map((state) => (
+          <Select key={state}>
+            <SelectTrigger aria-label={`Order, ${state}`} data-show={state}>
+              <SelectValue placeholder={state} />
+            </SelectTrigger>
+          </Select>
+        ))}
         <Select disabled>
           <SelectTrigger aria-label="Order, off">
             <SelectValue placeholder="Off" />
@@ -177,6 +213,11 @@ export function Choices() {
                 <span className="truncate">{text("General")}</span>
               </TabsTrigger>
               <TabsTrigger value="two">SSL</TabsTrigger>
+              {SHOWS.map((state) => (
+                <TabsTrigger key={state} value={state} data-show={state}>
+                  {state}
+                </TabsTrigger>
+              ))}
               <TabsTrigger value="three" disabled>
                 Off
               </TabsTrigger>

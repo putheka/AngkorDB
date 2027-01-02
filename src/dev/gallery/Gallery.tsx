@@ -8,6 +8,7 @@ import { Buttons, Choices, Fields } from "@/dev/gallery/Controls";
 import { Dialogs, Menus } from "@/dev/gallery/Layers";
 import { Chips, Colors, Empty, Icons, Type } from "@/dev/gallery/Looks";
 import { GalleryContext } from "@/dev/gallery/options";
+import { useShownStates } from "@/dev/gallery/shown";
 import { ENVIRONMENTS } from "@/features/connections/environment";
 import { useAppearance } from "@/stores/appearance";
 
@@ -44,6 +45,7 @@ export function Gallery() {
   const [environment, setEnvironment] = useState<ColorTag>("green");
   const [long, setLong] = useState(false);
   const [still, setStill] = useState(false);
+  useShownStates();
 
   useEffect(() => {
     if (environment === "none") delete document.documentElement.dataset["environment"];
