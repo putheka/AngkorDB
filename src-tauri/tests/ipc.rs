@@ -3917,7 +3917,7 @@ fn connections_move_between_macs_in_a_file_without_secrets() {
         target
             .call(
                 "read_connection_file",
-                json!({ "path": "/nonexistent/x.json" })
+                json!({ "path": dir.path().join("nowhere").join("x.json").display().to_string() })
             )
             .unwrap_err()["message"]
             .as_str()
