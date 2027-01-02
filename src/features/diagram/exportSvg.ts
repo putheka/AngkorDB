@@ -29,8 +29,8 @@ export interface Palette {
 }
 
 export const MARGIN = 32;
-const SANS = `-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif`;
-const MONO = `'SF Mono', ui-monospace, Menlo, Consolas, monospace`;
+const SANS = `-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif`;
+const MONO = `'SF Mono', ui-monospace, Menlo, 'Cascadia Mono', Consolas, monospace`;
 /** Average widths, to cut text that would not fit. SVG can't cut it by itself. */
 const MONO_PX = 6.6;
 const SANS_PX = 6.8;

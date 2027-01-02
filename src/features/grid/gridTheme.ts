@@ -33,8 +33,9 @@ function token(name: string): string {
 }
 
 const FONTS = {
-  system: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
-  mono: '"SF Mono", ui-monospace, Menlo, monospace',
+  system:
+    '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", sans-serif',
+  mono: '"SF Mono", ui-monospace, Menlo, "Cascadia Mono", Consolas, monospace',
 } as const;
 
 /** The font of the columns that are monospace when fonts go by the value. */

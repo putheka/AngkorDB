@@ -2,12 +2,22 @@
  * What the person can set about the SQL editor (ANG-34). The values are checked on the way in,
  * so anything odd in storage falls back to the defaults. No alias imports (unit-tested in Node).
  */
+import { WINDOWS } from "../../lib/platform.ts";
 import type { KeywordCase } from "./format.ts";
 
 export const FONT_CHOICES = {
-  system: { label: "SF Mono", css: '"SF Mono", ui-monospace, Menlo, monospace' },
-  menlo: { label: "Menlo", css: "Menlo, monospace" },
-  monaco: { label: "Monaco", css: "Monaco, Menlo, monospace" },
+  system: {
+    label: WINDOWS ? "Cascadia Mono" : "SF Mono",
+    css: '"SF Mono", ui-monospace, Menlo, "Cascadia Mono", Consolas, monospace',
+  },
+  menlo: {
+    label: WINDOWS ? "Consolas" : "Menlo",
+    css: "Menlo, Consolas, monospace",
+  },
+  monaco: {
+    label: WINDOWS ? "Lucida Console" : "Monaco",
+    css: WINDOWS ? '"Lucida Console", monospace' : "Monaco, Menlo, monospace",
+  },
   courier: { label: "Courier New", css: '"Courier New", Courier, monospace' },
 } as const;
 

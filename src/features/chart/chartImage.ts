@@ -12,7 +12,10 @@ function pictureOf(svg: SVGSVGElement) {
   copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   copy.setAttribute("width", String(width));
   copy.setAttribute("height", String(height));
-  copy.setAttribute("font-family", "-apple-system, 'Helvetica Neue', Arial, sans-serif");
+  copy.setAttribute(
+    "font-family",
+    "-apple-system, 'Segoe UI Variable Text', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
+  );
   for (const name of ["class", "style", "role", "aria-label", "aria-hidden"])
     copy.removeAttribute(name);
   const back = document.createElementNS("http://www.w3.org/2000/svg", "rect");
