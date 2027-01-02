@@ -72,18 +72,10 @@ fn subfolders(parent: &str, prefix: &str, then: &str) -> Vec<PathBuf> {
     found
 }
 
-/// Where the programs usually are, most specific first.
-fn candidate_dirs(chosen: Option<&str>) -> Vec<(PathBuf, &'static str)> {
+/// Where installers put the programs.
+#[cfg(unix)]
+fn system_dirs() -> Vec<(PathBuf, &'static str)> {
     let mut dirs: Vec<(PathBuf, &'static str)> = Vec::new();
-    if let Some(chosen) = chosen.map(str::trim).filter(|c| !c.is_empty()) {
-        let path = PathBuf::from(chosen);
-        let folder = if path.is_dir() {
-            path
-        } else {
-            path.parent().map(Path::to_path_buf).unwrap_or(path)
-        };
-        dirs.push((folder, "Chosen folder"));
-    }
     for dir in subfolders("/opt/homebrew/opt", "postgresql", "bin") {
         dirs.push((dir, "Homebrew"));
     }
@@ -98,11 +90,44 @@ fn candidate_dirs(chosen: Option<&str>) -> Vec<(PathBuf, &'static str)> {
         dirs.push((dir, "EDB installer"));
     }
     dirs.push((PathBuf::from("/usr/local/bin"), "/usr/local/bin"));
+    dirs
+}
+
+/// Where the installer puts the programs, newest first. Only folders that need an administrator
+/// to write in: the Unix paths would be `C:\usr\local\bin` here, which anybody can make.
+#[cfg(windows)]
+fn system_dirs() -> Vec<(PathBuf, &'static str)> {
+    let Some(programs) = std::env::var_os("ProgramFiles") else {
+        return Vec::new();
+    };
+    let parent = PathBuf::from(programs).join("PostgreSQL");
+    subfolders(&parent.to_string_lossy(), "", "bin")
+        .into_iter()
+        .rev()
+        .map(|dir| (dir, "EDB installer"))
+        .collect()
+}
+
+/// Where the programs usually are, most specific first.
+fn candidate_dirs(chosen: Option<&str>) -> Vec<(PathBuf, &'static str)> {
+    let mut dirs: Vec<(PathBuf, &'static str)> = Vec::new();
+    if let Some(chosen) = chosen.map(str::trim).filter(|c| !c.is_empty()) {
+        let path = PathBuf::from(chosen);
+        let folder = if path.is_dir() {
+            path
+        } else {
+            path.parent().map(Path::to_path_buf).unwrap_or(path)
+        };
+        dirs.push((folder, "Chosen folder"));
+    }
+    dirs.extend(system_dirs());
     if let Some(path) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&path) {
             dirs.push((dir, "PATH"));
         }
     }
+    // A relative or empty entry would mean "wherever the app was started": never run from there.
+    dirs.retain(|(dir, _)| dir.is_absolute());
     dirs
 }
 
@@ -1115,6 +1140,16 @@ mod tests {
                 source: "test".into(),
             })
             .collect()
+    }
+
+    #[test]
+    fn programs_are_never_looked_for_in_a_relative_folder() {
+        assert!(!candidate_dirs(None).is_empty());
+        for chosen in [None, Some("bin"), Some("./bin/pg_dump"), Some("")] {
+            for (dir, source) in candidate_dirs(chosen) {
+                assert!(dir.is_absolute(), "{source}: {}", dir.display());
+            }
+        }
     }
 
     #[test]
