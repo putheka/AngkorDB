@@ -8,6 +8,7 @@ on:
       - "src/**"
       - "src-tauri/**"
       - "package-lock.json"
+      - "dev/windows/**"
       - ".github/workflows/windows.yml"
   workflow_dispatch:
 
@@ -52,4 +53,58 @@ jobs:
           name: AngkorDB-Windows-installer
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
+          retention-days: 14
+
+  # Nobody here has a Windows PC: this opens the installed app and keeps pictures of it.
+  look:
+    name: Windows look
+    needs: installer
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: AngkorDB-Windows-installer
+          path: installer
+
+      # A server of its own, for this run only: nobody else can reach it, so it asks no password.
+      - name: Start PostgreSQL with the test data
+        shell: bash
+        run: |
+          export PATH="$(cygpath "$PGBIN"):$PATH"
+          initdb -D "$RUNNER_TEMP/pg" -U angkor -A trust -E UTF8 --locale=C > /dev/null
+          pg_ctl -D "$RUNNER_TEMP/pg" -o "-p 54329 -c listen_addresses=127.0.0.1" -l "$RUNNER_TEMP/pg.log" -w start
+          createdb -h 127.0.0.1 -p 54329 -U angkor angkordb_dev
+          PGCLIENTENCODING=UTF8 psql -h 127.0.0.1 -p 54329 -U angkor -d angkordb_dev -v ON_ERROR_STOP=1 -q -f dev/seed.sql
+
+      - name: Install and start the app
+        shell: pwsh
+        env:
+          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --remote-debugging-port=9222
+        run: |
+          $setup = Get-ChildItem installer/*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/S" -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/AngkorDB" -Filter *.exe | Where-Object Name -NotLike "unins*" | Select-Object -First 1
+          if (-not $exe) { Write-Output "::error title=Windows look::The installer left no app"; exit 1 }
+          $app = Start-Process $exe.FullName -PassThru
+          Start-Sleep 15
+          if ($app.HasExited) { Write-Output "::error title=Windows look::The app closed by itself (exit code $($app.ExitCode))"; exit 1 }
+          Write-Output "::notice title=Windows app::$($exe.Name), $([math]::Round($exe.Length / 1MB, 1)) MB, installer $([math]::Round($setup.Length / 1MB, 1)) MB"
+
+      - name: Look at it
+        shell: bash
+        env:
+          PGPORT: "54329"
+        run: node dev/windows/look.mjs screens
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: AngkorDB-Windows-screenshots
+          path: screens
+          if-no-files-found: ignore
           retention-days: 14
