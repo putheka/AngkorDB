@@ -1,4 +1,5 @@
 /** The backup and restore forms: the requests they become, and what to tell about the tools. */
+import { fileName } from "../../lib/paths.ts";
 import { words } from "../../lib/words.ts";
 import type {
   BackupFormat,
@@ -119,7 +120,7 @@ export const defaultRestoreForm: RestoreForm = {
 
 /** `shop-2026-01-02.dump` → `shop_2026_01_02_restored`: a name for the new database. */
 export function databaseNameOf(path: string): string {
-  const file = path.replace(/\/+$/, "").slice(path.replace(/\/+$/, "").lastIndexOf("/") + 1);
+  const file = fileName(path);
   const stem = file.includes(".") ? file.slice(0, file.lastIndexOf(".")) : file;
   const name = stem
     .toLowerCase()

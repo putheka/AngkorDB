@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ConnectionForm, FormErrors } from "@/features/connections/form";
+import { fileName } from "@/lib/paths";
 import { pickFile } from "@/lib/pickFile";
 import { cn } from "@/lib/utils";
 import { words } from "@/lib/words";
@@ -80,7 +81,7 @@ export function FileButton(props: {
       // No file dialog here (a plain browser).
     }
   }
-  const name = props.value.split("/").filter(Boolean).pop();
+  const name = fileName(props.value) || null;
   return (
     <Button
       type="button"

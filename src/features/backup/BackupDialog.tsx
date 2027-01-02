@@ -32,6 +32,7 @@ import { useDatabases } from "@/features/sidebar/useSchema";
 import { track, useWatchJob } from "@/features/jobs/jobs";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
+import { fileName } from "@/lib/paths";
 import { pickBackup, pickFolder, pickSavePath } from "@/lib/pickFile";
 import { cn } from "@/lib/utils";
 import { words } from "@/lib/words";
@@ -174,7 +175,7 @@ function Body({
         setJobId(id);
       } else {
         const approved = await approve({
-          title: `Restore ${path.slice(path.lastIndexOf("/") + 1)} into ${targetName} on ${connectionName}?`,
+          title: `Restore ${fileName(path)} into ${targetName} on ${connectionName}?`,
           lines: [
             restoreForm.intoNew
               ? `Create the database ${targetName} and restore the backup into it`
@@ -191,7 +192,7 @@ function Body({
         track({
           id,
           kind: "restore",
-          what: `${path.slice(path.lastIndexOf("/") + 1)} into ${targetName}`,
+          what: `${fileName(path)} into ${targetName}`,
           connectionId,
         });
         setJobId(id);

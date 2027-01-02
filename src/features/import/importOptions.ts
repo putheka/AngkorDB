@@ -1,4 +1,5 @@
 /** The import form: what to guess from the file, the mapping, the request, and progress. */
+import { fileName } from "../../lib/paths.ts";
 import type {
   ColumnInfo,
   ColumnMap,
@@ -68,7 +69,7 @@ export function guessFormat(path: string): Pick<ImportForm, "format" | "delimite
 
 /** `/Users/me/Orders 2026.csv` → `orders_2026`: a table name from the file's name. */
 export function tableNameOf(path: string): string {
-  const file = path.slice(path.lastIndexOf("/") + 1);
+  const file = fileName(path);
   const stem = file.includes(".") ? file.slice(0, file.lastIndexOf(".")) : file;
   const name = stem
     .toLowerCase()

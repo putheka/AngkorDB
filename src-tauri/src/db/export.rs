@@ -130,17 +130,28 @@ fn invalid(message: impl Into<String>) -> AppError {
 
 /// The file name for a table: `schema.table.csv`, with nothing in it a file system dislikes.
 fn file_name(schema: &str, table: &str, extension: &str) -> String {
-    let clean: String = format!("{schema}.{table}")
-        .chars()
-        .map(|c| {
-            if matches!(c, '/' | '\\' | ':' | '\0') || c.is_control() {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    format!("{clean}.{extension}")
+    allowed_name(&format!("{schema}.{table}.{extension}"), cfg!(windows))
+}
+
+/// Windows refuses more: some signs, and the names it keeps for devices (`con.users.csv` is one).
+fn allowed_name(name: &str, windows: bool) -> String {
+    let refused = |c: char| {
+        matches!(c, '/' | '\\' | ':' | '\0')
+            || c.is_control()
+            || windows && matches!(c, '<' | '>' | '"' | '|' | '?' | '*')
+    };
+    let clean = name.replace(refused, "_");
+    let first = clean.split('.').next().unwrap_or_default();
+    let first = first.to_ascii_lowercase();
+    let device = matches!(first.as_str(), "con" | "prn" | "aux" | "nul")
+        || first.len() == 4
+            && (first.starts_with("com") || first.starts_with("lpt"))
+            && first.ends_with(|c: char| c.is_ascii_digit());
+    if windows && device {
+        format!("_{clean}")
+    } else {
+        clean
+    }
 }
 
 async fn estimate(client: &Client, schema: &str, table: &str) -> Option<f64> {
@@ -486,5 +497,21 @@ impl Exports {
             .iter()
             .find(|(i, _)| i == id)
             .map(|(_, j)| Arc::clone(j))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_is_named_so_that_windows_takes_it() {
+        assert_eq!(allowed_name("a/b.c:d.csv", false), "a_b.c_d.csv");
+        assert_eq!(allowed_name("odd?.\"t\".csv", false), "odd?.\"t\".csv");
+        assert_eq!(allowed_name("odd?.\"t\".csv", true), "odd_._t_.csv");
+        assert_eq!(allowed_name("con.users.csv", true), "_con.users.csv");
+        assert_eq!(allowed_name("COM1.users.csv", true), "_COM1.users.csv");
+        assert_eq!(allowed_name("comic.users.csv", true), "comic.users.csv");
+        assert_eq!(allowed_name("con.users.csv", false), "con.users.csv");
     }
 }

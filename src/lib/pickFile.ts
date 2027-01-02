@@ -1,3 +1,5 @@
+import { allowedName } from "@/lib/paths";
+
 /** Ask the person for a file with the system's file dialog. `null` when they cancel. */
 export async function pickFile(title: string): Promise<string | null> {
   const { open } = await import("@tauri-apps/plugin-dialog");
@@ -14,7 +16,7 @@ export async function pickSavePath(
   const { save } = await import("@tauri-apps/plugin-dialog");
   return save({
     title,
-    defaultPath: defaultName,
+    defaultPath: allowedName(defaultName),
     filters: [{ name: extension, extensions: [extension] }],
   });
 }

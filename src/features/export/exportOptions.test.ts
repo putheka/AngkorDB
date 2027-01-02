@@ -8,7 +8,6 @@ import {
   defaultExportForm,
   defaultFileName,
   extensionOf,
-  folderOf,
   formProblem,
   progressOf,
   toFormat,
@@ -95,9 +94,4 @@ test("progress is a fraction of the estimate, never full before it is done", () 
     progressOf(status({ state: "cancelled", rows: 5, estimatedRows: 10 })).fraction,
     null,
   );
-});
-
-test("the folder of a path", () => {
-  assert.equal(folderOf("/Users/me/out/users.csv"), "/Users/me/out");
-  assert.equal(folderOf("/users.csv"), "/users.csv");
 });

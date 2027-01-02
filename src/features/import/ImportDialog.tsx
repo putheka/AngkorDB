@@ -37,12 +37,11 @@ import { confirmationMatches, needsTypedConfirmation } from "@/features/objects/
 import { useWriteApproval } from "@/features/safety/approval";
 import { formatBytes } from "@/lib/format";
 import { commands, isAppError } from "@/lib/ipc";
+import { fileName } from "@/lib/paths";
 import { pickDataFile } from "@/lib/pickFile";
 import type { ImportSeed } from "@/stores/importDialog";
 
 const SELECT = "h-7 rounded-md border bg-background px-1.5 text-xs";
-
-const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 interface Props {
   connectionId: string;

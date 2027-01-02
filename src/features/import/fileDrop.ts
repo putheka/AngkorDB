@@ -1,12 +1,14 @@
 /** What dropping files on the window does (pure, so it can be tested). */
+import { fileName } from "../../lib/paths.ts";
 
 /** The extensions the import dialog reads. */
 const IMPORTABLE = ["csv", "tsv", "txt", "json", "ndjson", "jsonl"];
 
 export function isImportable(path: string): boolean {
-  const dot = path.lastIndexOf(".");
+  const name = fileName(path);
+  const dot = name.lastIndexOf(".");
   // `.csv` alone is a hidden file with no extension.
-  return dot > path.lastIndexOf("/") + 1 && IMPORTABLE.includes(path.slice(dot + 1).toLowerCase());
+  return dot > 0 && IMPORTABLE.includes(name.slice(dot + 1).toLowerCase());
 }
 
 /** The file to import out of what was dropped: the first one that can be, and how many were left. */
@@ -60,9 +62,7 @@ export function dropPlace(
 
 /** What letting go will do: `New table from orders.csv`, `Add to users`. */
 export function dropPrompt(place: DropPlace, path: string): string {
-  return place.table === null
-    ? `New table from ${path.slice(path.lastIndexOf("/") + 1)}`
-    : `Add to ${place.table}`;
+  return place.table === null ? `New table from ${fileName(path)}` : `Add to ${place.table}`;
 }
 
 /** The line shown when a drop can't be used. */

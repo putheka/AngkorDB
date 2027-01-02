@@ -132,9 +132,3 @@ export function progressOf(status: ExportStatus): { fraction: number | null; tex
   // An estimate can be off either way: never say it is finished before it is.
   return { fraction: Math.min(0.99, written / guess), text };
 }
-
-/** The folder part of a path, for "Show in Finder" of a file that is not there. */
-export function folderOf(path: string): string {
-  const cut = path.lastIndexOf("/");
-  return cut > 0 ? path.slice(0, cut) : path;
-}

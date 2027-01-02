@@ -7,6 +7,3 @@ export async function revealFile(path: string): Promise<void> {
     // No Finder here.
   }
 }
-
-/** The last part of a path. */
-export const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
