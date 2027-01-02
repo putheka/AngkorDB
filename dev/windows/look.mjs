@@ -143,8 +143,8 @@ async function look() {
       config: {
         id: "",
         name: "Test database",
-        host: "127.0.0.1",
-        port: Number(process.env["PGPORT"] ?? 5432),
+        host: "localhost",
+        port: 54329,
         user: "angkor",
         database: "angkordb_dev",
         sslMode: "disable",
@@ -153,7 +153,8 @@ async function look() {
         safeMode: "off",
         hasPassword: false,
       },
-      password: { kind: "keep" },
+      // Kept in Credential Manager, and read from there to connect.
+      password: { kind: "set", value: "angkor" },
       sshSecret: null,
       sslKeySecret: null,
       sshJumpSecret: null,

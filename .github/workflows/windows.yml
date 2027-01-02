@@ -75,15 +75,9 @@ jobs:
           name: AngkorDB-Windows-installer
           path: installer
 
-      # A server of its own, for this run only: nobody else can reach it, so it asks no password.
       - name: Start PostgreSQL with the test data
         shell: bash
-        run: |
-          export PATH="$(cygpath "$PGBIN"):$PATH"
-          initdb -D "$RUNNER_TEMP/pg" -U angkor -A trust -E UTF8 --locale=C > /dev/null
-          pg_ctl -D "$RUNNER_TEMP/pg" -o "-p 54329 -c listen_addresses=127.0.0.1" -l "$RUNNER_TEMP/pg.log" -w start
-          createdb -h 127.0.0.1 -p 54329 -U angkor angkordb_dev
-          PGCLIENTENCODING=UTF8 psql -h 127.0.0.1 -p 54329 -U angkor -d angkordb_dev -v ON_ERROR_STOP=1 -q -f dev/seed.sql
+        run: bash dev/windows/postgres.sh
 
       - name: Install and start the app
         shell: pwsh
@@ -101,8 +95,6 @@ jobs:
 
       - name: Look at it
         shell: bash
-        env:
-          PGPORT: "54329"
         run: node dev/windows/look.mjs screens
 
       - uses: actions/upload-artifact@v7

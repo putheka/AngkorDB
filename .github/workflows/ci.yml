@@ -146,9 +146,9 @@ jobs:
 
   # Windows compiles other code than Linux and macOS do: this keeps it compiling.
   rust-windows:
-    name: Rust on Windows (clippy)
+    name: Rust on Windows (clippy, tests)
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
@@ -170,13 +170,18 @@ jobs:
       - name: cargo clippy
         shell: bash
         working-directory: src-tauri
-        run: |
-          set -o pipefail
-          cargo clippy --all-targets --keep-going -- -D warnings 2>&1 | tee clippy.log && exit 0
-          sed 's/\x1b\[[0-9;]*m//g' clippy.log \
-            | grep -A 8 -E "^error" | grep -v "^--$" | head -80 \
-            | awk '{ printf "%s%%0A", $0 }' | sed 's/^/::error title=Windows clippy::/'
-          exit 1
+        run: bash ../dev/windows/told.sh "Windows clippy" cargo clippy --all-targets --keep-going -- -D warnings
+
+      - name: Start PostgreSQL with the test data
+        shell: bash
+        run: bash dev/windows/postgres.sh
+
+      # Without ANGKORDB_REQUIRE_DB: the SSH and TLS servers of those tests are Linux containers,
+      # which do not run here. The step above fails when the database itself is missing.
+      - name: cargo test
+        shell: bash
+        working-directory: src-tauri
+        run: bash ../dev/windows/told.sh "Windows tests" cargo test --no-fail-fast
 
   # Full macOS app build. Manual only: macOS minutes cost 10x on private repos.
   # Run it from the Actions tab ("Run workflow"); tagged releases come with ANG-58.

@@ -572,6 +572,7 @@ async fn cancelling_stops_the_export_and_leaves_no_file() {
 }
 
 /// The resident memory of this process, in MB.
+#[cfg(unix)]
 fn rss_mb() -> f64 {
     let out = std::process::Command::new("ps")
         .args(["-o", "rss=", "-p", &std::process::id().to_string()])
@@ -584,6 +585,8 @@ fn rss_mb() -> f64 {
         / 1024.0
 }
 
+// `ps` says how much; Windows has none.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_million_rows_take_no_more_memory_than_a_few() {
     let Some(dev) = open_or_skip().await else {
