@@ -61,6 +61,9 @@ jobs:
     needs: installer
     runs-on: windows-latest
     timeout-minutes: 15
+    # Only for the branch with the pictures, below.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -108,3 +111,19 @@ jobs:
           path: screens
           if-no-files-found: ignore
           retention-days: 14
+
+      # Also on a branch of its own, which holds the last pictures and nothing else: the files of a
+      # run can only be downloaded after signing in. They show the test database.
+      - name: Put the pictures on the branch windows-screens
+        if: always() && github.ref == 'refs/heads/main'
+        shell: bash
+        working-directory: screens
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q -b windows-screens
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Pictures of ${GITHUB_SHA::7}"
+          git push -q --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" windows-screens
