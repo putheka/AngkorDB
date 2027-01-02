@@ -144,6 +144,40 @@ jobs:
             | awk '{ printf "%s%%0A", $0 }' | sed 's/^/::error title=Rust check::/'
           exit 1
 
+  # Windows compiles other code than Linux and macOS do: this keeps it compiling.
+  rust-windows:
+    name: Rust on Windows (clippy)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx vite build
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - name: cargo clippy
+        shell: bash
+        working-directory: src-tauri
+        run: |
+          set -o pipefail
+          cargo clippy --all-targets --keep-going -- -D warnings 2>&1 | tee clippy.log && exit 0
+          sed 's/\x1b\[[0-9;]*m//g' clippy.log \
+            | grep -A 8 -E "^error" | grep -v "^--$" | head -80 \
+            | awk '{ printf "%s%%0A", $0 }' | sed 's/^/::error title=Windows clippy::/'
+          exit 1
+
   # Full macOS app build. Manual only: macOS minutes cost 10x on private repos.
   # Run it from the Actions tab ("Run workflow"); tagged releases come with ANG-58.
   build-macos:

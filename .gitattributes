@@ -1,0 +1,2 @@
+# The same line endings everywhere: Windows would otherwise check the files out with CRLF.
+* text=auto eol=lf

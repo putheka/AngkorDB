@@ -456,6 +456,10 @@ async fn authenticate(
     Ok(())
 }
 
+/// Where the OpenSSH agent of Windows listens.
+#[cfg(windows)]
+const WINDOWS_AGENT: &str = r"\\.\pipe\openssh-ssh-agent";
+
 async fn authenticate_with_agent(
     handle: &mut Handle<Client>,
     ssh: &Hop<'_>,
@@ -466,13 +470,17 @@ async fn authenticate_with_agent(
             "No ssh-agent to ask ({e}). Start one and add your key with ssh-add."
         ))
     };
-    let mut agent = match &setup.agent_socket {
-        Some(socket) => AgentClient::connect_uds(socket)
-            .await
-            .map(AgentClient::dynamic),
-        None => AgentClient::connect_env().await.map(AgentClient::dynamic),
-    }
-    .map_err(|e| no_agent(&e))?;
+    #[cfg(unix)]
+    let connected = match &setup.agent_socket {
+        Some(socket) => AgentClient::connect_uds(socket).await,
+        None => AgentClient::connect_env().await,
+    };
+    #[cfg(windows)]
+    let connected = {
+        let pipe = setup.agent_socket.as_deref();
+        AgentClient::connect_named_pipe(pipe.unwrap_or(Path::new(WINDOWS_AGENT))).await
+    };
+    let mut agent = connected.map_err(|e| no_agent(&e))?.dynamic();
     let identities = agent
         .request_identities()
         .await

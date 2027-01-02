@@ -41,10 +41,22 @@ fn parse_version(output: &str) -> Option<(String, u32)> {
     Some((token.to_owned(), major.parse().ok()?))
 }
 
+#[cfg(unix)]
 fn is_program(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     path.metadata()
         .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+/// On Windows the name says what can be run, not the permissions.
+#[cfg(windows)]
+fn is_program(path: &Path) -> bool {
+    path.is_file()
+}
+
+/// `pg_dump` as the file is called here (`pg_dump.exe` on Windows).
+fn program_file(dir: &Path, name: &str) -> PathBuf {
+    dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
 }
 
 fn subfolders(parent: &str, prefix: &str, then: &str) -> Vec<PathBuf> {
@@ -95,7 +107,9 @@ fn candidate_dirs(chosen: Option<&str>) -> Vec<(PathBuf, &'static str)> {
 }
 
 async fn version_of(dir: &Path) -> Option<(String, u32)> {
-    let run = Command::new(dir.join("pg_dump")).arg("--version").output();
+    let run = Command::new(program_file(dir, "pg_dump"))
+        .arg("--version")
+        .output();
     let output = tokio::time::timeout(Duration::from_secs(5), run)
         .await
         .ok()?
@@ -109,7 +123,10 @@ pub async fn detect(chosen: Option<&str>) -> Vec<PgTools> {
     let mut found: Vec<PgTools> = Vec::new();
     let mut seen: Vec<PathBuf> = Vec::new();
     for (dir, source) in candidate_dirs(chosen) {
-        let (dump, restore) = (dir.join("pg_dump"), dir.join("pg_restore"));
+        let (dump, restore) = (
+            program_file(&dir, "pg_dump"),
+            program_file(&dir, "pg_restore"),
+        );
         if !is_program(&dump) || !is_program(&restore) {
             continue;
         }
@@ -633,7 +650,7 @@ async fn run_program(
     feed: Option<&Path>,
 ) -> AppResult<Exit> {
     let name = program
-        .file_name()
+        .file_stem()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     job.lock().command = shown(&name, args);
     let mut child = Command::new(program)
@@ -920,7 +937,7 @@ pub async fn run_backup(
 
     let outcome = run_program(
         job,
-        &Path::new(&tools.dir).join("pg_dump"),
+        &program_file(Path::new(&tools.dir), "pg_dump"),
         &args,
         &endpoint.env(),
         None,
@@ -993,7 +1010,7 @@ pub async fn run_restore(
     job.lock().output = Some(database.to_owned());
     let outcome = run_program(
         job,
-        &Path::new(&tools.dir).join(program),
+        &program_file(Path::new(&tools.dir), program),
         &args,
         &endpoint.env(),
         (kind == BackupKind::Script).then_some(path.as_path()),

@@ -214,7 +214,8 @@ pub async fn trust_ssh_host(state: State<'_, AppState>, fingerprint: String) -> 
 
 /// Who is signed in to this computer: the user name `psql` takes when none is given.
 fn os_user() -> String {
-    std::env::var("USER").unwrap_or_default()
+    let name = if cfg!(windows) { "USERNAME" } else { "USER" };
+    std::env::var(name).unwrap_or_default()
 }
 
 /// PostgreSQL servers that answer on the usual ports of this computer.
