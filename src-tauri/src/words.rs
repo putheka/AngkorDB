@@ -10,6 +10,8 @@ mod system {
     pub const APPROVAL: &str = "Touch ID";
     /// What the theme follows.
     pub const SYSTEM: &str = "macOS";
+    /// How to get an SSH agent going.
+    pub const START_AGENT: &str = "Start one";
 }
 
 #[cfg(windows)]
@@ -18,6 +20,8 @@ mod system {
     pub const COMPUTER: &str = "this PC";
     pub const APPROVAL: &str = "Windows Hello";
     pub const SYSTEM: &str = "Windows";
+    pub const START_AGENT: &str =
+        "Turn on the service \"OpenSSH Authentication Agent\" in the Services app of Windows";
 }
 
 pub use system::*;

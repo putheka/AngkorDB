@@ -29,6 +29,7 @@ use rustls::{
 };
 use tokio_postgres_rustls::MakeRustlsConnect;
 
+use crate::db::ssh::expand_home;
 use crate::error::{AppError, AppResult};
 use crate::models::connection::{ConnectionConfig, SslMode};
 
@@ -81,15 +82,6 @@ impl TlsOptions {
             client_key: files.and_then(|f| path(&f.client_key)),
             key_passphrase,
         }
-    }
-}
-
-fn expand_home(path: &str) -> PathBuf {
-    match path.strip_prefix("~/") {
-        Some(rest) => std::env::home_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join(rest),
-        None => PathBuf::from(path),
     }
 }
 

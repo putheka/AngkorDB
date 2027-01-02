@@ -26,6 +26,7 @@ use tokio::task::{JoinHandle, JoinSet};
 
 use crate::error::{AppError, AppResult};
 use crate::models::connection::{SshAuth, SshConfig, SshJump};
+use crate::words::START_AGENT;
 
 /// How long to wait for the SSH server to answer and log us in.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -236,8 +237,12 @@ fn preferred_for(host: &str, port: u16, known_hosts: &Path) -> Preferred {
     preferred
 }
 
+/// `~/keys/id` is in the home folder; Windows writes `~\keys\id` as well.
 pub(crate) fn expand_home(path: &str) -> PathBuf {
-    match path.strip_prefix("~/") {
+    let rest = path.strip_prefix("~/");
+    #[cfg(windows)]
+    let rest = rest.or_else(|| path.strip_prefix(r"~\"));
+    match rest {
         Some(rest) => std::env::home_dir()
             .unwrap_or_else(|| PathBuf::from("."))
             .join(rest),
@@ -467,7 +472,7 @@ async fn authenticate_with_agent(
 ) -> AppResult<()> {
     let no_agent = |e: &dyn std::fmt::Display| {
         AppError::Validation(format!(
-            "No ssh-agent to ask ({e}). Start one and add your key with ssh-add."
+            "No ssh-agent to ask ({e}). {START_AGENT} and add your key with ssh-add."
         ))
     };
     #[cfg(unix)]
