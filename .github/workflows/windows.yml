@@ -84,6 +84,11 @@ jobs:
         env:
           WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --remote-debugging-port=9222
         run: |
+          # WebView2 does not listen to the variable above when an administrator starts the app, as
+          # here; what the machine's owner set in the registry counts for everybody.
+          $policy = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item $policy -Force | Out-Null
+          Set-ItemProperty $policy -Name "*" -Value "--remote-debugging-port=9222"
           $setup = Get-ChildItem installer/*.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList "/S" -Wait
           $exe = Get-ChildItem "$env:LOCALAPPDATA/AngkorDB" -Filter *.exe | Where-Object Name -NotLike "unins*" | Select-Object -First 1

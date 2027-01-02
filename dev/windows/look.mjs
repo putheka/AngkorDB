@@ -88,6 +88,18 @@ function wholeScreen(name) {
   }
 }
 
+/** What runs of the app and its web view, and how it was started. */
+function running() {
+  const script = `
+    Get-CimInstance Win32_Process |
+      Where-Object { $_.Name -in 'angkordb.exe', 'msedgewebview2.exe' } |
+      ForEach-Object { "$($_.Name): $($_.CommandLine)" }`;
+  const lines = execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" })
+    .split("\n")
+    .filter((line) => line.startsWith("angkordb") || !line.includes("--type="));
+  return lines.map((line) => line.trim().slice(0, 900)).filter(Boolean);
+}
+
 async function picture(page, name) {
   await sleep(700);
   const { data } = await page.send("Page.captureScreenshot", { format: "png" });
@@ -206,6 +218,7 @@ try {
 } catch (e) {
   failed = true;
   problems.unshift(`stopped: ${e.message}`);
+  problems.push(...running());
   wholeScreen("99-stopped");
 }
 // On the run's page, where no sign-in is needed to read it.
