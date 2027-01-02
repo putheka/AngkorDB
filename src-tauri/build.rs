@@ -30,5 +30,25 @@ fn main() {
     println!("cargo:rerun-if-changed=../.git/refs");
     println!("cargo:rerun-if-changed=tauri.conf.json");
 
-    tauri_build::build();
+    tauri_build::try_build(attributes()).expect("tauri-build");
+}
+
+#[cfg(not(windows))]
+fn attributes() -> tauri_build::Attributes {
+    tauri_build::Attributes::new()
+}
+
+/// Tauri gives its manifest to the app alone, and the test programs then ask for the old common
+/// controls, which lack what the dialogs need: they end before they start. Given to the linker, the
+/// same manifest is in every program.
+#[cfg(windows)]
+fn attributes() -> tauri_build::Attributes {
+    let manifest = std::env::current_dir()
+        .expect("the folder of the crate")
+        .join("windows-app.manifest");
+    println!("cargo:rerun-if-changed=windows-app.manifest");
+    println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
+    println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", manifest.display());
+    tauri_build::Attributes::new()
+        .windows_attributes(tauri_build::WindowsAttributes::new_without_app_manifest())
 }

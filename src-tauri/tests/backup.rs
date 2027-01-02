@@ -149,10 +149,11 @@ async fn the_programs_are_found_with_their_versions_newest_first() {
         assert!(!db_required(), "no pg_dump on this machine");
         return;
     }
+    let program = format!("pg_dump{}", std::env::consts::EXE_SUFFIX);
     assert!(
         found
             .iter()
-            .all(|t| Path::new(&t.dir).join("pg_dump").exists() && t.major >= 9)
+            .all(|t| Path::new(&t.dir).join(&program).exists() && t.major >= 9)
     );
     assert!(found.windows(2).all(|w| w[0].major >= w[1].major));
     assert!(found[0].version.starts_with(&found[0].major.to_string()));
@@ -658,6 +659,7 @@ async fn failures_are_explained_and_leave_nothing_behind() {
     assert!(result.unwrap_err().contains("does not exist"));
 
     // Destinations that can't work, before the program starts.
+    let nowhere = dir.path().join("nonexistent-folder").join("x.dump");
     let request = |path: &str, format| backup_of(Path::new(path), format);
     let (result, status) = backup(
         &tools,
@@ -669,7 +671,7 @@ async fn failures_are_explained_and_leave_nothing_behind() {
     assert_eq!(status.lines, 0.0);
     let (result, _) = backup(
         &tools,
-        &request("/nonexistent-folder/x.dump", BackupFormat::Custom),
+        &request(&nowhere.display().to_string(), BackupFormat::Custom),
         &endpoint("angkordb_dev"),
     )
     .await;

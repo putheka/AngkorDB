@@ -1185,7 +1185,7 @@ mod tests {
         assert_eq!(pick(&found, 1, None).unwrap().major, 14);
         let old = pick(&found, 18, None).unwrap_err().message();
         assert!(
-            old.contains("too old") && old.contains("postgresql@18"),
+            old.contains("too old") && old.contains(&install_postgres(18)),
             "{old}"
         );
         assert!(

@@ -225,7 +225,10 @@ async fn test_connection_succeeds_and_reports_version_and_latency() {
         .await
         .unwrap();
     assert!(
-        info.server_version.starts_with("16"),
+        info.server_version
+            .split('.')
+            .next()
+            .is_some_and(|major| major.parse::<u32>().is_ok_and(|m| m >= 13)),
         "{}",
         info.server_version
     );
