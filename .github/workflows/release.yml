@@ -4,6 +4,9 @@ name: Release
 # DMG, then builds the Windows installer, and puts both in one draft of a GitHub Release. Publish
 # the draft only when both jobs are done. Nothing happens on branches or pull requests.
 #
+# To build a tag again, delete its draft first: the Mac's part of an old latest.json is kept, and its
+# signature would not fit the new file.
+#
 # The Windows installer has no certificate (ANG-265): the release notes say how to open it.
 # The Mac app is ad-hoc signed and not notarized (ANG-57 is not done: no Apple Developer account).
 # People download the DMG from the release page and let macOS open it once (the release notes say
@@ -154,6 +157,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # In a folder of its own: the step above leaves its latest.json here, and gh overwrites none.
+          mkdir published && cd published
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json
           for platform in darwin-aarch64 darwin-x86_64 windows-x86_64; do
             if ! jq -e --arg p "$platform" '.platforms[$p].signature | length > 0' latest.json > /dev/null; then
