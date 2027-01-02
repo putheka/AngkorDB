@@ -143,11 +143,14 @@ fn read_certs(file: &Path, what: &str) -> AppResult<Vec<CertificateDer<'static>>
 }
 
 fn unreadable(file: &Path, what: &str, error: &dyn std::fmt::Display) -> AppError {
-    match error.to_string() {
-        text if text.contains("No such file") || text.contains("not found") => {
-            invalid(format!("There is no {what} at {}.", file.display()))
-        }
-        text => invalid(format!("Can't read the {what} {}: {text}.", file.display())),
+    // Asked of the disk: what the error says is in the words of the system.
+    if file.exists() {
+        invalid(format!(
+            "Can't read the {what} {}: {error}.",
+            file.display()
+        ))
+    } else {
+        invalid(format!("There is no {what} at {}.", file.display()))
     }
 }
 
