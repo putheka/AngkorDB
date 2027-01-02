@@ -402,7 +402,12 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, registry: &WindowRegistry, start: St
             .title("AngkorDB")
             .inner_size(1280.0, 800.0)
             .min_inner_size(720.0, 520.0)
-            .transparent(true);
+            .transparent(cfg!(target_os = "macos"));
+    // The page draws the title bar there, with the three buttons of the window.
+    #[cfg(windows)]
+    {
+        builder = builder.decorations(false);
+    }
     #[cfg(target_os = "macos")]
     {
         builder = builder

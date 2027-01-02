@@ -43,14 +43,14 @@ impl SecretStore for MemorySecrets {
     }
 }
 
-/// macOS login Keychain, as generic passwords.
-#[cfg(target_os = "macos")]
+/// The login Keychain of macOS (as generic passwords), or the Credential Manager of Windows.
+#[cfg(any(target_os = "macos", windows))]
 pub struct KeychainSecrets {
     store: Arc<keyring_core::CredentialStore>,
     service: String,
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 impl KeychainSecrets {
     pub fn new() -> AppResult<Self> {
         Self::with_service(KEYCHAIN_SERVICE)
@@ -58,7 +58,10 @@ impl KeychainSecrets {
 
     /// Use another service name, e.g. in tests so real credentials are never touched.
     pub fn with_service(service: &str) -> AppResult<Self> {
+        #[cfg(target_os = "macos")]
         let store = apple_native_keyring_store::keychain::Store::new().map_err(keychain_error)?;
+        #[cfg(windows)]
+        let store = windows_native_keyring_store::Store::new().map_err(keychain_error)?;
         Ok(Self {
             store,
             service: service.to_owned(),
@@ -72,12 +75,12 @@ impl KeychainSecrets {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn keychain_error(e: keyring_core::Error) -> AppError {
     AppError::Keychain(e.to_string())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 impl SecretStore for KeychainSecrets {
     fn get(&self, id: &str) -> AppResult<Option<String>> {
         match self.entry(id)?.get_password() {
@@ -99,11 +102,11 @@ impl SecretStore for KeychainSecrets {
     }
 }
 
-/// Stand-in on other platforms (CI builds on Linux). The app itself is macOS-only.
-#[cfg(not(target_os = "macos"))]
+/// Stand-in on other platforms (CI builds on Linux, which the app is not made for).
+#[cfg(not(any(target_os = "macos", windows)))]
 pub struct UnavailableSecrets;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 impl SecretStore for UnavailableSecrets {
     fn get(&self, _: &str) -> AppResult<Option<String>> {
         Err(unavailable())
@@ -116,18 +119,18 @@ impl SecretStore for UnavailableSecrets {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn unavailable() -> AppError {
-    AppError::Keychain("it is only there on macOS".into())
+    AppError::Keychain("it is only there on macOS and Windows".into())
 }
 
 /// The secret store the app uses.
 pub fn default_secret_store() -> AppResult<Arc<dyn SecretStore>> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     {
         Ok(Arc::new(KeychainSecrets::new()?))
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         Ok(Arc::new(UnavailableSecrets))
     }
@@ -151,9 +154,10 @@ mod tests {
 
     /// Touches the real login Keychain (under a test-only service name), so it is opt-in:
     /// `cargo test keychain_round_trip -- --ignored`
-    #[cfg(target_os = "macos")]
+    /// The Credential Manager of Windows asks nothing, so there it always runs.
+    #[cfg(any(target_os = "macos", windows))]
     #[test]
-    #[ignore = "uses the real macOS Keychain"]
+    #[cfg_attr(target_os = "macos", ignore = "uses the real macOS Keychain")]
     fn keychain_round_trip() {
         let store = KeychainSecrets::with_service("com.angkordb.app.test").unwrap();
         let id = format!("test-{}", std::process::id());

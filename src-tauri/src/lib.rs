@@ -20,6 +20,7 @@ pub mod settings;
 pub mod state;
 pub mod storage;
 pub mod windows;
+pub mod words;
 
 use std::path::Path;
 
@@ -189,7 +190,14 @@ pub fn run() {
     export_bindings(BINDINGS_PATH).expect("failed to export TypeScript bindings");
 
     let specta = specta_builder::<tauri::Wry>();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // On Windows the menu would be a grey bar inside each window: the button in the title bar has
+    // its items, and the page hears every key itself.
+    #[cfg(not(windows))]
+    let builder = builder
+        .menu(menu::build)
+        .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()));
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         // Updates are downloaded from the GitHub release and checked against the public key in
@@ -206,8 +214,6 @@ pub fn run() {
                 .with_filter(|label| label == MAIN_LABEL || label == settings::SETTINGS_LABEL)
                 .build(),
         )
-        .menu(menu::build)
-        .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
         .setup(|app| {
             let handle = app.handle().clone();
             angkordb_macos_window::on_display_options_change(move |options| {

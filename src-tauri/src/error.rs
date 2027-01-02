@@ -42,7 +42,7 @@ pub enum AppError {
     #[error("Could not read or save the app's own files: {0}")]
     Storage(String),
 
-    #[error("Could not use the Keychain: {0}")]
+    #[error("Could not use {secrets}: {0}", secrets = crate::words::SECRETS)]
     Keychain(String),
 
     #[error("{0}")]

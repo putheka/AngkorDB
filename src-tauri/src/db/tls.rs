@@ -382,7 +382,10 @@ pub fn explain(error: &TlsError) -> Option<String> {
                 "The server's certificate has expired.".to_owned()
             }
             CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. } => {
-                "The server's certificate is not valid yet: check this Mac's clock.".to_owned()
+                format!(
+                    "The server's certificate is not valid yet: check the clock of {}.",
+                    crate::words::COMPUTER
+                )
             }
             CertificateError::Revoked => "The server's certificate has been revoked.".to_owned(),
             other => format!("The server's certificate was refused ({other:?})."),

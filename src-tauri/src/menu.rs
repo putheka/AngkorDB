@@ -51,7 +51,7 @@ fn about<R: Runtime>(app: &AppHandle<R>) -> AboutMetadata<'static> {
         short_version: Some(env!("ANGKORDB_BUILD").to_owned()),
         copyright: Some("Copyright © 2026 Bob. Released under the MIT License.".to_owned()),
         credits: Some(format!(
-            "A native PostgreSQL client for the Mac.\n{REPOSITORY}\nBuild {}",
+            "A native PostgreSQL client.\n{REPOSITORY}\nBuild {}",
             env!("ANGKORDB_BUILD")
         )),
         website: Some(REPOSITORY.to_owned()),
@@ -147,7 +147,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         "Theme",
         true,
         &[
-            &item(app, "app.theme.system", "Match macOS")?,
+            &item(
+                app,
+                "app.theme.system",
+                &format!("Match {}", crate::words::SYSTEM),
+            )?,
             &item(app, "app.theme.light", "Light")?,
             &item(app, "app.theme.dark", "Dark")?,
         ],

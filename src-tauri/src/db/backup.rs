@@ -23,6 +23,7 @@ use crate::models::backup::{
     BackupFormat, BackupRequest, PgTools, RestoreRequest, RestoreTarget, ToolState, ToolStatus,
 };
 use crate::models::connection::{ConnectionConfig, SslMode};
+use crate::words::install_postgres;
 
 /// Lines of output kept.
 const LOG_LINES: usize = 500;
@@ -210,16 +211,18 @@ pub fn pick<'a>(
         };
     }
     if tools.is_empty() {
-        return Err(invalid(
-            "pg_dump and pg_restore were not found. Install PostgreSQL (brew install postgresql@17) or choose the folder they are in.",
-        ));
+        return Err(invalid(format!(
+            "pg_dump and pg_restore were not found. Install PostgreSQL ({}) or choose the folder they are in.",
+            install_postgres(17)
+        )));
     }
     // The closest to the server that is not older: a newer program than the server is fine, but
     // the nearer the version the fewer surprises (`tools` is newest first).
     tools.iter().rev().find(usable).ok_or_else(|| {
         invalid(format!(
-            "The newest pg_dump here is {} but the server is PostgreSQL {server_major}: it is too old to back it up. Install a newer one (brew install postgresql@{server_major}).",
-            tools[0].version
+            "The newest pg_dump here is {} but the server is PostgreSQL {server_major}: it is too old to back it up. Install a newer one ({}).",
+            tools[0].version,
+            install_postgres(server_major)
         ))
     })
 }
