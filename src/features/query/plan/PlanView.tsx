@@ -288,7 +288,7 @@ function NodeRow({
                 <span className="ml-1.5 text-muted-foreground">{node.relationship}</span>
               )}
             {node.heat === "hottest" && (
-              <span className="ml-2 rounded-full bg-destructive px-1.5 py-px text-2xs font-medium text-white">
+              <span className="ml-2 rounded-full bg-destructive px-1.5 py-px text-2xs font-medium whitespace-nowrap text-white">
                 {plan.basis === "time" ? "slowest" : "most expensive"}
               </span>
             )}
