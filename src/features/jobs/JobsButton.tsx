@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useConnections } from "@/features/connections/useConnections";
 import { type Job, overall, titleOf } from "@/features/jobs/jobModel";
 import { dismiss, nextStep, stop, useJobs } from "@/features/jobs/jobs";
+import { useTaskbarProgress } from "@/features/jobs/taskbar";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
@@ -13,8 +14,9 @@ export function JobsButton() {
   const jobs = useJobs((s) => s.jobs);
   const open = useJobs((s) => s.open);
   const setOpen = useJobs((s) => s.setOpen);
-  if (jobs.length === 0) return null;
   const running = jobs.filter((job) => job.state === "running").length;
+  useTaskbarProgress(running > 0 ? overall(jobs) : undefined);
+  if (jobs.length === 0) return null;
   const failed = jobs.filter((job) => job.state === "failed").length;
   const label =
     running > 0
