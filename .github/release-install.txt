@@ -1,4 +1,4 @@
-## Install
+## Install on a Mac
 
 1. Download `AngkorDB_<version>_universal.dmg` below, open it and drag AngkorDB to Applications.
 2. The first time, macOS says it can't verify the app (it is not notarized by Apple). Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to AngkorDB.

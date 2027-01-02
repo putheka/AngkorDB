@@ -1,0 +1,7 @@
+
+## Install on Windows (beta)
+
+1. Download `AngkorDB_<version>_x64-setup.exe` below and open it. It installs for you alone and asks for no administrator.
+2. Windows says "Windows protected your PC", because the app has no certificate. Click **More info**, then **Run anyway**.
+
+Later updates install from inside the app (the **…** menu, **Check for updates**).

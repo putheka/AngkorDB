@@ -1,9 +1,11 @@
 name: Release
 
 # Pushing a tag like v0.1.0 builds a universal (Apple Silicon + Intel) AngkorDB.app, wraps it in a
-# DMG and publishes it as a GitHub Release. Nothing happens on branches or pull requests.
+# DMG, then builds the Windows installer, and puts both in one draft of a GitHub Release. Publish
+# the draft only when both jobs are done. Nothing happens on branches or pull requests.
 #
-# The release is ad-hoc signed and not notarized (ANG-57 is not done: no Apple Developer account).
+# The Windows installer has no certificate (ANG-265): the release notes say how to open it.
+# The Mac app is ad-hoc signed and not notarized (ANG-57 is not done: no Apple Developer account).
 # People download the DMG from the release page and let macOS open it once (the release notes say
 # how). If Developer ID secrets are added later, the same workflow signs and notarizes:
 #   APPLE_CERTIFICATE (base64 of the Developer ID Application .p12), APPLE_CERTIFICATE_PASSWORD,
@@ -100,6 +102,7 @@ jobs:
           if [ -z "$APPLE_SIGNING_IDENTITY" ]; then
             cat .github/release-install.txt >> notes.md
           fi
+          cat .github/release-install-windows.txt >> notes.md
           gh release edit "$TAG" --notes-file notes.md
 
       - name: Say whether it is signed
@@ -107,3 +110,54 @@ jobs:
           if [ -z "$APPLE_SIGNING_IDENTITY" ]; then
             echo "::notice::Ad-hoc signed, not notarized: the release notes explain how to open it."
           fi
+
+  # After the Mac, never beside it: both write latest.json, which tells the installed apps about the
+  # update. This one reads what the Mac job wrote and adds Windows to it.
+  windows:
+    name: Build and add the Windows installer
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Build and upload
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ env.TAG }}
+          releaseName: AngkorDB ${{ env.TAG }}
+          releaseDraft: true
+          prerelease: false
+
+      - name: The update is there for the Mac and for Windows
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json
+          for platform in darwin-aarch64 darwin-x86_64 windows-x86_64; do
+            if ! jq -e --arg p "$platform" '.platforms[$p].signature | length > 0' latest.json > /dev/null; then
+              echo "::error::latest.json has no signed update for $platform"
+              exit 1
+            fi
+          done
