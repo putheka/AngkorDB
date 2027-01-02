@@ -52,6 +52,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             commands::app::app_info,
             commands::app::display_options,
             commands::app::set_unsaved_changes,
+            commands::app::unsaved_elsewhere,
             commands::app::quit_app,
             commands::app::close_window,
             commands::app::open_window,

@@ -72,6 +72,14 @@ pub fn set_unsaved_changes(
     state.set_unsaved_changes(&label, count, running.unwrap_or(0));
 }
 
+/// Does another window have unsaved edits or running jobs? Installing an update ends the app without
+/// the question that quitting asks, so the page asks this first.
+#[tauri::command]
+#[specta::specta]
+pub fn unsaved_elsewhere(state: State<'_, AppState>, label: String) -> bool {
+    state.windows().unsaved_elsewhere(&label)
+}
+
 /// Go on quitting. Called by the page of a window once the person has decided about its unsaved
 /// edits; other windows with edits are asked next, then the app exits.
 #[tauri::command]

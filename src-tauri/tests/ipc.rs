@@ -1744,6 +1744,23 @@ fn unsaved_changes_are_remembered_and_drive_the_window_hooks() {
     )
     .unwrap();
     assert_eq!(state.unsaved_changes(), 5);
+    let elsewhere = |label: &str| {
+        ipc.call("unsaved_elsewhere", json!({ "label": label }))
+            .unwrap()
+    };
+    assert_eq!(elsewhere("main"), json!(true));
+    ipc.call(
+        "set_unsaved_changes",
+        json!({ "label": "window-2", "count": 0 }),
+    )
+    .unwrap();
+    assert_eq!(elsewhere("main"), json!(false));
+    assert_eq!(elsewhere("window-2"), json!(true));
+    ipc.call(
+        "set_unsaved_changes",
+        json!({ "label": "window-2", "count": 2 }),
+    )
+    .unwrap();
     ipc.call("quit_app", json!({ "label": "main" })).unwrap();
     ipc.call("close_window", json!({ "label": "window-2" }))
         .unwrap();

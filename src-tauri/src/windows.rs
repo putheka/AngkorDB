@@ -90,6 +90,11 @@ impl WindowRegistry {
         self.with(|i| i.windows.values().map(|w| w.unsaved).sum())
     }
 
+    /// Does a window other than `label` have something to lose?
+    pub fn unsaved_elsewhere(&self, label: &str) -> bool {
+        self.with(|i| i.windows.iter().any(|(l, w)| l != label && w.unsaved > 0))
+    }
+
     /// Let `label` have `connection`, unless another window has it.
     pub fn claim(&self, label: &str, connection: &str) -> Claim {
         self.with(|i| {

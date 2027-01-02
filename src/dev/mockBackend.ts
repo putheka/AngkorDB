@@ -369,6 +369,7 @@ const handlers: Record<string, Handler> = {
     (window as unknown as { __unsavedChanges?: number }).__unsavedChanges = Number(args["count"]);
     return null;
   },
+  unsaved_elsewhere: () => false,
   quit_app: () => null,
   // Windows only exist in the native app: in a browser the one page holds every connection.
   close_window: () => null,

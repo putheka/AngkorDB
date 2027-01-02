@@ -31,6 +31,11 @@ export const commands = {
 	 */
 	setUnsavedChanges: (label: string, count: number, running: number | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_unsaved_changes", { label, count, running }, options),
 	/**
+	 *  Does another window have unsaved edits or running jobs? Installing an update ends the app without
+	 *  the question that quitting asks, so the page asks this first.
+	 */
+	unsavedElsewhere: (label: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("unsaved_elsewhere", { label }, options),
+	/**
 	 *  Go on quitting. Called by the page of a window once the person has decided about its unsaved
 	 *  edits; other windows with edits are asked next, then the app exits.
 	 */

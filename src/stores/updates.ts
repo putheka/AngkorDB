@@ -7,6 +7,10 @@ import {
   updateErrorMessage,
   type UpdateStatus,
 } from "@/features/updates/updateState";
+import { guardUnsaved } from "@/features/closing/guard";
+import { commands } from "@/lib/ipc";
+import { windowLabel } from "@/lib/windowEvents";
+import { useSessionStore } from "@/stores/session";
 
 interface UpdatesState {
   status: UpdateStatus;
@@ -19,6 +23,11 @@ interface UpdatesState {
 
 /** The update found by the last check: the plugin's object isn't state a screen should hold. */
 let found: Update | null = null;
+/** The one whose file is here already: saying "not now" does not cost a second download. */
+let fetched: Update | null = null;
+
+const BUSY_ELSEWHERE =
+  "Another window has unsaved changes or something running. Finish there, then check for updates again.";
 
 export const useUpdates = create<UpdatesState>()((set, get) => ({
   status: { kind: "idle" },
@@ -28,7 +37,9 @@ export const useUpdates = create<UpdatesState>()((set, get) => ({
     if (now === "checking" || now === "downloading") return;
     set({ status: { kind: "checking", manual } });
     try {
-      found = await check();
+      // The same version again is the same file.
+      const latest = await check();
+      if (latest?.version !== found?.version) found = latest;
       if (found) {
         set({ status: { kind: "available", version: found.version, notes: found.body ?? null } });
       } else {
@@ -50,9 +61,23 @@ export const useUpdates = create<UpdatesState>()((set, get) => ({
       status: { kind: "downloading", version: status.version, downloaded: 0, total: null },
     });
     try {
-      await found.downloadAndInstall((event) =>
-        set((state) => ({ status: afterDownloadEvent(state.status, event) })),
-      );
+      if (fetched !== found) {
+        await found.download((event) =>
+          set((state) => ({ status: afterDownloadEvent(state.status, event) })),
+        );
+        fetched = found;
+      }
+      // The app is about to end, on Windows within the install, and nothing else asks then.
+      if (await commands.unsavedElsewhere(windowLabel())) {
+        set({ status: { kind: "error", message: BUSY_ELSEWHERE } });
+        return;
+      }
+      const connectionId = useSessionStore.getState().activeConnectionId;
+      if (!(await guardUnsaved(connectionId, "restart", undefined, "all"))) {
+        set({ status });
+        return;
+      }
+      await found.install();
       set({ status: { kind: "ready", version: status.version } });
       await relaunch();
     } catch (error) {
