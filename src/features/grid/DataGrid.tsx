@@ -98,6 +98,7 @@ import { PasteDialog } from "@/features/grid/clipboard/PasteDialog";
 import { shortcutLabel } from "@/features/shortcuts/labels";
 import { useShortcutGroup } from "@/features/shortcuts/registry";
 import { gridMetrics } from "@/features/appearance/prefs";
+import { keyText } from "@/features/shortcuts/keys";
 import { errorMessage } from "@/lib/errors";
 import { spokenCell } from "@/lib/spoken";
 import { notify } from "@/lib/notify";
@@ -1946,7 +1947,7 @@ export function DataGrid({
                 <>
                   <ContextMenuItem onSelect={() => follow(menu.column, menu.row)}>
                     Go to {foreignKeys.targetOf(menuColumn.column.name) ?? "referenced row"}
-                    <ContextMenuShortcut>⌘-click</ContextMenuShortcut>
+                    <ContextMenuShortcut>{keyText("⌘-click")}</ContextMenuShortcut>
                   </ContextMenuItem>
                   <ContextMenuSeparator />
                 </>
@@ -1955,7 +1956,7 @@ export function DataGrid({
               <>
                 <ContextMenuItem onSelect={() => editing.onDuplicate(targetsFor(menu.row))}>
                   Duplicate row
-                  <ContextMenuShortcut>⌘D</ContextMenuShortcut>
+                  <ContextMenuShortcut>{keyText("⌘D")}</ContextMenuShortcut>
                 </ContextMenuItem>
                 <ContextMenuItem onSelect={() => editing.onDelete(targetsFor(menu.row))}>
                   {menuIsNew
@@ -1963,7 +1964,7 @@ export function DataGrid({
                     : deleted.has(menuPageRow)
                       ? "Keep row (undo delete)"
                       : "Delete row"}
-                  <ContextMenuShortcut>⌫</ContextMenuShortcut>
+                  <ContextMenuShortcut>{keyText("⌫")}</ContextMenuShortcut>
                 </ContextMenuItem>
                 <ContextMenuSeparator />
               </>
@@ -2006,7 +2007,7 @@ export function DataGrid({
                     }}
                   >
                     {label}
-                    {format === "tsv" && <ContextMenuShortcut>⌘C</ContextMenuShortcut>}
+                    {format === "tsv" && <ContextMenuShortcut>{keyText("⌘C")}</ContextMenuShortcut>}
                     {format === "update" && !copyTarget?.keyColumns && (
                       <ContextMenuShortcut>needs a key</ContextMenuShortcut>
                     )}
@@ -2030,7 +2031,7 @@ export function DataGrid({
                 onSelect={() =>
                   void navigator.clipboard.readText().then(
                     (text) => pasteText(text, true),
-                    () => setNotice("Allow pasting, or paste with ⌘V."),
+                    () => setNotice(keyText("Allow pasting, or paste with ⌘V.")),
                   )
                 }
               >

@@ -32,6 +32,7 @@ import { useLinkedRows } from "@/features/grid/editing/editors/useLinkedRows";
 import { YesNo } from "@/features/grid/editing/editors/YesNo";
 import { nowFor } from "@/features/grid/editing/moments";
 import type { ForeignKeyGroup } from "@/features/grid/foreignKeys";
+import { keyText } from "@/features/shortcuts/keys";
 import { commands } from "@/lib/ipc";
 import { formatJson, tryParseJson } from "@/lib/json";
 import { cn } from "@/lib/utils";
@@ -366,8 +367,8 @@ export function CellEditor({
     wait: "esc cancel",
     date: kind === "time" ? "↵ save · esc cancel" : "↵ save · ↓ calendar · esc cancel",
     line: "↵ save · esc cancel",
-    lines: kind === "json" ? "⌘↵ save · esc cancel" : "↵ save · ⇧↵ new line · esc cancel",
-    large: "⌘↵ save · esc cancel",
+    lines: keyText(kind === "json" ? "⌘↵ save · esc cancel" : "↵ save · ⇧↵ new line · esc cancel"),
+    large: keyText("⌘↵ save · esc cancel"),
   }[body];
 
   const field = {
@@ -437,8 +438,8 @@ export function CellEditor({
             <Button
               size="icon-xs"
               variant="ghost"
-              aria-label="Larger editor (⌥↵)"
-              title="Larger editor (⌥↵)"
+              aria-label={keyText("Larger editor (⌥↵)")}
+              title={keyText("Larger editor (⌥↵)")}
               onClick={grow}
             >
               <Maximize2Icon />
@@ -523,7 +524,7 @@ export function CellEditor({
             {error === null && warned === text && (
               <span className="text-muted-foreground">
                 {" "}
-                Press {large || kind === "json" ? "⌘↵" : "↵"} again to keep it anyway.
+                Press {keyText(large || kind === "json" ? "⌘↵" : "↵")} again to keep it anyway.
               </span>
             )}
           </p>
@@ -535,7 +536,9 @@ export function CellEditor({
             variant="ghost"
             disabled={!column.nullable}
             title={
-              column.nullable ? `Set NULL${large ? "" : " (⌘⌫)"}` : `${column.name} can't be NULL`
+              column.nullable
+                ? `Set NULL${large ? "" : keyText(" (⌘⌫)")}`
+                : `${column.name} can't be NULL`
             }
             onClick={setNull}
           >

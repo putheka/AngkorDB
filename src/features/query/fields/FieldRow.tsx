@@ -21,6 +21,7 @@ import {
   valueOf,
   type FieldValues,
 } from "@/features/query/fields/fields";
+import { keyText } from "@/features/shortcuts/keys";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -199,7 +200,7 @@ function Field({
         tabIndex={-1}
         aria-pressed={value === null}
         aria-label={`Set ${field.name} to NULL`}
-        title="Set to NULL (⌘⌫)"
+        title={keyText("Set to NULL (⌘⌫)")}
         onClick={() => set(null)}
         className={cn(
           "px-1.5",

@@ -41,6 +41,7 @@ import { useAllObjects } from "@/features/palette/useAllObjects";
 import { boosts, startOrder, type Use } from "@/features/palette/usage";
 import { useUsage } from "@/features/palette/usageStore";
 import { entriesAbout, LIKELY, useEntries, type Entry } from "@/features/palette/useEntries";
+import { keyText } from "@/features/shortcuts/keys";
 import { Highlighted } from "@/features/sidebar/Highlighted";
 import { OBJECT_COLORS, OBJECT_ICONS } from "@/features/sidebar/objectIcons";
 import { isOpenable } from "@/features/sidebar/treeRows";
@@ -223,7 +224,7 @@ function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: stri
               ))}
             </span>
           ) : (
-            query === "" && <span className="ml-auto">⌫ search everything</span>
+            query === "" && <span className="ml-auto">{keyText("⌫ search everything")}</span>
           )}
         </div>
       </PreviewedCommand>
@@ -246,7 +247,7 @@ function Keys() {
     <>
       <span>↵ open</span>
       <span>⇥ actions</span>
-      <span>{isOpenable(object.kind) ? "⌥↵ structure" : "⌘↵ new query"}</span>
+      <span>{keyText(isOpenable(object.kind) ? "⌥↵ structure" : "⌘↵ new query")}</span>
     </>
   );
 }

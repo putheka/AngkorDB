@@ -13,7 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { bindingsOf, findCommands } from "@/features/shortcuts/bindings";
 import { COMMANDS, GROUP_ORDER, type CommandDef } from "@/features/shortcuts/commands";
-import { chordIdOf, displayChord } from "@/features/shortcuts/keys";
+import { chordIdOf, displayChord, keyText } from "@/features/shortcuts/keys";
 import { cn } from "@/lib/utils";
 import { useShortcuts } from "@/stores/shortcuts";
 
@@ -29,7 +29,7 @@ const FIXED_KEYS: { keys: string; what: string }[] = [
   { keys: "⌥↩", what: "A larger editor for a long text or JSON cell" },
   { keys: "⌫", what: "Clear the selected cells (⌘⌫ sets NULL)" },
   { keys: "⌘↩", what: "Save a long text or JSON cell" },
-  { keys: "⌘C ⌘V ⌘X ⌘Z", what: "Copy, paste, cut and undo (macOS)" },
+  { keys: "⌘C ⌘V ⌘X ⌘Z", what: "Copy, paste, cut and undo" },
 ];
 
 type Pending =
@@ -213,10 +213,10 @@ export function ShortcutsPanel({
             <h3 className="pb-1 text-xs font-medium text-muted-foreground">Fixed keys</h3>
             <ul className="divide-y">
               {FIXED_KEYS.map((fixed) => (
-                <li key={fixed.what} className="flex items-center gap-2 py-1.5 text-sm">
-                  <span className="min-w-0 flex-1 truncate">{fixed.what}</span>
+                <li key={keyText(fixed.what)} className="flex items-center gap-2 py-1.5 text-sm">
+                  <span className="min-w-0 flex-1 truncate">{keyText(fixed.what)}</span>
                   <kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans text-xs">
-                    {fixed.keys}
+                    {keyText(fixed.keys)}
                   </kbd>
                 </li>
               ))}

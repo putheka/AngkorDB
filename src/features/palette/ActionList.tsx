@@ -12,13 +12,14 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import type { ObjectActionId, ObjectActionItem } from "@/features/objects/objectActions";
+import { keyText } from "@/features/shortcuts/keys";
 import { cn } from "@/lib/utils";
 
 /** The keys that do it from the results, without coming here. */
 const KEYS: Partial<Record<ObjectActionId, string>> = {
   open: "↵",
-  structure: "⌥↵",
-  query: "⌘↵",
+  structure: keyText("⌥↵"),
+  query: keyText("⌘↵"),
 };
 
 /** What can be done with the chosen result (Tab). ← goes back to the results. */

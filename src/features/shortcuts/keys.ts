@@ -187,6 +187,38 @@ export function displayChord(chordText: string, windows = WINDOWS): string {
   return `${chord.ctrl ? "⌃" : ""}${chord.alt ? "⌥" : ""}${chord.shift ? "⇧" : ""}${chord.cmd ? "⌘" : ""}${keyLabel(chord.code, false)}`;
 }
 
+const SIGN_NAMES: Record<string, string> = {
+  "⌘": "Ctrl",
+  "⌃": "Ctrl",
+  "⌥": "Alt",
+  "⇧": "Shift",
+  "⌫": "Backspace",
+  "⌦": "Del",
+  "↩": "Enter",
+  "⎋": "Esc",
+};
+const MODIFIER_ORDER = ["⌘", "⌃", "⌥", "⇧"];
+
+/**
+ * A text with keys in it as a Mac writes them ("Save (⌘S)"), for the system the app runs on
+ * ("Save (Ctrl+S)"). ↵ stays: it is printed on the keyboards of both.
+ */
+export function keyText(text: string, windows = WINDOWS): string {
+  if (!windows) return text;
+  return text
+    .replace(/\bReturn\b/g, "Enter")
+    .replace(
+      /([⌘⌃⌥⇧]*)([⌫⌦↩↵⎋]|(?<=[⌘⌃⌥⇧])(?:-?[a-z]+|[A-Z][a-z]*|[0-9]))|[⌘⌃⌥⇧]/g,
+      (all: string, signs = "", key = "") =>
+        key === ""
+          ? (SIGN_NAMES[all] ?? all)
+          : [
+              ...MODIFIER_ORDER.filter((sign) => signs.includes(sign)).map((s) => SIGN_NAMES[s]),
+              SIGN_NAMES[key] ?? key.replace(/^-/, ""),
+            ].join("+"),
+    );
+}
+
 const CM_KEYS: Record<string, string> = {
   Period: ".",
   Comma: ",",

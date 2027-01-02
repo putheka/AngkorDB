@@ -30,6 +30,7 @@ import { runObjectOperation } from "@/features/objects/runObjectOperation";
 import { quotingHint, suggestColumn } from "@/features/objects/suggestColumn";
 import { SqlText } from "@/features/query/SqlText";
 import { useWriteApproval } from "@/features/safety/approval";
+import { keyText } from "@/features/shortcuts/keys";
 import { useObjects } from "@/features/sidebar/useSchema";
 import { nextEditId } from "@/features/structure/edit/structureEditStore";
 import { TypeField } from "@/features/structure/edit/TypeField";
@@ -172,7 +173,7 @@ export function CreateTableDialog({ connectionId, schema, onClose }: Props) {
         <DialogHeader>
           <DialogTitle>New table in {schema}</DialogTitle>
           <DialogDescription>
-            Return adds the next column, ⌘Return creates the table.
+            {keyText("Return adds the next column, ⌘Return creates the table.")}
           </DialogDescription>
         </DialogHeader>
 

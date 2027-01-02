@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/context-menu";
 import { typeKind } from "@/features/grid/columnHeader";
 import { arityOf, cellConditions, describeCondition } from "@/features/grid/filters";
+import { keyText } from "@/features/shortcuts/keys";
 
 /** The cell menu's ways to filter by what the cell holds, "is this" first. */
 export function CellFilters({
@@ -33,7 +34,7 @@ export function CellFilters({
     <>
       <ContextMenuItem onSelect={() => onFilterBy(column.name, is, valuesFor(is))}>
         <span className="max-w-56 truncate">Filter: {words(is)}</span>
-        <ContextMenuShortcut>⌥-click</ContextMenuShortcut>
+        <ContextMenuShortcut>{keyText("⌥-click")}</ContextMenuShortcut>
       </ContextMenuItem>
       <ContextMenuSub>
         <ContextMenuSubTrigger>Filter by</ContextMenuSubTrigger>

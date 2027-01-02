@@ -6,6 +6,7 @@ import type { ForeignKeyGroup } from "@/features/grid/foreignKeys";
 import { linkedRow } from "@/features/grid/linked/linkedRow";
 import { formatTemporal } from "@/features/grid/temporal";
 import { dataKey } from "@/features/grid/useTableData";
+import { keyText } from "@/features/shortcuts/keys";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { useGeneral } from "@/stores/general";
@@ -71,7 +72,11 @@ export function LinkedRowCard({
         {row !== null && !linked.isError && (
           <Button type="button" variant="ghost" size="xs" className="shrink-0" onClick={onOpen}>
             Open
-            {byKey ? <kbd className="text-2xs opacity-60">↩</kbd> : <ArrowUpRightIcon />}
+            {byKey ? (
+              <kbd className="text-2xs opacity-60">{keyText("↩")}</kbd>
+            ) : (
+              <ArrowUpRightIcon />
+            )}
           </Button>
         )}
       </div>

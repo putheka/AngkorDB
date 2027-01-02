@@ -44,6 +44,7 @@ import {
 import { useQueryView, useQueryViews } from "@/features/query/queryViews";
 import { approveChangingSql } from "@/features/safety/approveSql";
 import { useWriteApproval } from "@/features/safety/approval";
+import { keyText } from "@/features/shortcuts/keys";
 import { shortcutLabel } from "@/features/shortcuts/labels";
 import { useShortcut, useShortcutGroup } from "@/features/shortcuts/registry";
 import { errorMessage } from "@/lib/errors";
@@ -357,7 +358,13 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
         >
           <FileDownIcon /> Export
         </Button>
-        <Button type="button" size="sm" disabled={doc.saving} onClick={save} title="Save (⌘S)">
+        <Button
+          type="button"
+          size="sm"
+          disabled={doc.saving}
+          onClick={save}
+          title={keyText("Save (⌘S)")}
+        >
           {doc.saving ? <Loader2Icon className="animate-spin" /> : <SaveIcon />} Save
         </Button>
       </div>

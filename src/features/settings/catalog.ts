@@ -3,6 +3,7 @@
  * for it with. The settings window, its search and ⌘K all read this list. Pure; no alias imports
  * (unit-tested in Node).
  */
+import { keyText } from "../shortcuts/keys.ts";
 
 export const SECTIONS = [
   { id: "general", label: "General" },
@@ -57,7 +58,7 @@ export const SETTINGS = [
   {
     id: "general.shortcutHints",
     section: "general",
-    label: "Hold ⌘ to see shortcuts",
+    label: keyText("Hold ⌘ to see shortcuts"),
     hint: "Held on its own for a moment, it shows the keys of what works on this screen.",
     words: "keyboard keys command labels hints help",
   },

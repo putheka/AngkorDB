@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -17,6 +18,7 @@ import {
   displayChord,
   formatChordId,
   isBrowserKey,
+  keyText,
   normalizeChord,
   parseChord,
   toCodeMirrorKey,
@@ -311,4 +313,38 @@ test("the web view of Windows may not load the page again, and a Mac is left alo
 
 test("the menu of Windows gets Ctrl", () => {
   assert.equal(toMenuAccelerator("Shift+Cmd+KeyE", true), "Ctrl+Shift+E");
+});
+
+test("keys written into a text follow the system", () => {
+  const shown = {
+    "Save (⌘S)": "Save (Ctrl+S)",
+    "⌘↵ save · esc cancel": "Ctrl+↵ save · esc cancel",
+    "↵ save · ⇧↵ new line": "↵ save · Shift+↵ new line",
+    "Set NULL (⌘⌫)": "Set NULL (Ctrl+Backspace)",
+    "⌥-click": "Alt+click",
+    "Hold ⌘ to see shortcuts": "Hold Ctrl to see shortcuts",
+    "⌘C ⌘V": "Ctrl+C Ctrl+V",
+    "Return adds the next column, ⌘Return creates the table.":
+      "Enter adds the next column, Ctrl+Enter creates the table.",
+    "Nothing here": "Nothing here",
+  };
+  for (const [mac, windows] of Object.entries(shown)) {
+    assert.equal(keyText(mac, true), windows);
+    assert.equal(keyText(mac, false), mac);
+  }
+});
+
+// A sign typed into the interface without `keyText` would be shown on Windows as it is.
+test("no Mac key sign is typed into the interface without keyText", () => {
+  const typed = readdirSync("src", { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/.test(file) && !/\.test\.ts$|^dev\/|shortcuts\/keys\.ts$/.test(file))
+    .flatMap((file) => {
+      const code = readFileSync(`src/${file}`, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|\s)\/\/.*$/gm, "")
+        .replace(/keyText\((?:[^()]|\([^()]*\))*\)/g, "");
+      return /[⌘⌥⇧⌃⌫⌦↩⎋]/.test(code) ? [file] : [];
+    });
+  // This one goes through `keyText` where the list is drawn.
+  assert.deepEqual(typed, ["features/shortcuts/ShortcutsDialog.tsx"]);
 });
