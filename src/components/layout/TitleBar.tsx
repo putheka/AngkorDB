@@ -1,19 +1,19 @@
-import { PanelLeftIcon, PanelRightIcon, SearchIcon } from "lucide-react";
+import { PanelLeftIcon, PanelRightIcon } from "lucide-react";
 
 import { AngkorMark } from "@/components/brand/AngkorMark";
 import { AppMenu } from "@/components/layout/AppMenu";
 import { HistoryArrows } from "@/components/layout/HistoryArrows";
+import { PathField } from "@/components/layout/PathField";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { useLayoutStore } from "@/stores/layout";
-import { usePaletteStore } from "@/stores/palette";
 import { useSessionStore } from "@/stores/session";
 import { useTabsStore } from "@/stores/tabs";
 
 /**
  * The window's own bar, in the overlay title bar: what is about the window, never about a tab.
- * The two panels, the search field and the menu of the app.
+ * The two panels, the path with the search, and the menu of the app.
  */
 export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }) {
   const connected = useSessionStore((s) => s.activeConnectionId !== null);
@@ -25,7 +25,7 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
     // The leading space clears the macOS traffic lights.
     <header
       data-tauri-drag-region
-      className="grid h-11 shrink-0 grid-cols-[1fr_minmax(0,26rem)_1fr] items-center gap-3 pr-2.5 pl-20 text-muted-foreground"
+      className="grid h-11 shrink-0 grid-cols-[1fr_minmax(0,min(38rem,56vw))_1fr] items-center gap-3 pr-2.5 pl-20 text-muted-foreground"
     >
       <div data-tauri-drag-region className="flex min-w-0 items-center gap-2.5">
         {explorer !== "none" && (
@@ -57,20 +57,7 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
       {connected ? (
         <div className="flex min-w-0 items-center gap-1">
           <HistoryArrows />
-          <button
-            type="button"
-            // The search opens on top of this field (PaletteFrame).
-            data-search-field
-            data-shortcut="app.commands"
-            onClick={() => usePaletteStore.getState().open("all")}
-            className="flex h-7 w-full items-center gap-2 rounded-lg border bg-background px-2.5 text-left text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <SearchIcon className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">Search</span>
-            <span className="shrink-0 text-2xs">
-              <Shortcut id="app.commands" />
-            </span>
-          </button>
+          <PathField />
         </div>
       ) : (
         <span data-tauri-drag-region />

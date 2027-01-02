@@ -1,7 +1,6 @@
 import {
   ActivityIcon,
   CheckIcon,
-  ChevronDownIcon,
   DatabaseIcon,
   LockIcon,
   PlugZapIcon,
@@ -20,21 +19,18 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ColorDot } from "@/features/connections/ColorDot";
 import { EnvTag } from "@/features/connections/EnvTag";
-import { isCareful } from "@/features/connections/environment";
 import { useLink } from "@/features/connections/link/linkStore";
-import { SAFE_MODE_INFO } from "@/features/connections/safeMode";
 import { useConnections } from "@/features/connections/useConnections";
+import { useFrontConnection } from "@/features/connections/useFrontConnection";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { cn } from "@/lib/utils";
-import { useCurrentDatabase } from "@/stores/currentDatabase";
 import { usePaletteStore } from "@/stores/palette";
 import { useSessionStore } from "@/stores/session";
 import { useTabsStore } from "@/stores/tabs";
 
 /** Nothing can be written on this connection: said in words, beside where it runs. */
-function ReadOnlyTag({ className }: { className?: string }) {
+export function ReadOnlyTag({ className }: { className?: string }) {
   return (
     <span className={cn("flex shrink-0 items-center gap-1 text-foreground", className)}>
       <LockIcon className="size-3" />
@@ -47,7 +43,7 @@ function ReadOnlyTag({ className }: { className?: string }) {
  * The menu of everything about the connection: the others that are open, server activity, roles,
  * another database, disconnect. `children` is the button that opens it.
  */
-function ConnectionMenu({ children }: { children: ReactNode }) {
+export function ConnectionMenu({ children }: { children: ReactNode }) {
   const activeId = useSessionStore((s) => s.activeConnectionId);
   const openIds = useSessionStore((s) => s.openIds);
   const { data: connections = [] } = useConnections();
@@ -100,55 +96,6 @@ function ConnectionMenu({ children }: { children: ReactNode }) {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-function useFrontConnection() {
-  const activeId = useSessionStore((s) => s.activeConnectionId);
-  const { data: connections = [] } = useConnections();
-  const database = useCurrentDatabase((s) => (activeId ? s.byConnection[activeId] : undefined));
-  const connection = connections.find((c) => c.id === activeId);
-  return connection ? { connection, database: database ?? connection.database } : null;
-}
-
-/**
- * Where this tab runs: the server and the database, at the end of the tab's toolbar. A connection
- * to be careful with (production) has a red edge, so it can't be mistaken for a local one.
- */
-export function ConnectionChip() {
-  const front = useFrontConnection();
-  if (!front) return null;
-  const { connection, database } = front;
-  const safe = SAFE_MODE_INFO[connection.safeMode];
-  const SafeIcon = safe.icon;
-  return (
-    <ConnectionMenu>
-      <button
-        type="button"
-        aria-label={`${connection.name}, ${database}${connection.safeMode === "read-only" ? ", read only" : ""}. Connection menu`}
-        className={cn(
-          "flex h-7 max-w-72 min-w-0 shrink items-center gap-1.5 rounded-lg border bg-muted/40 px-2.5 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
-          isCareful(connection) && "border-danger-solid/50",
-        )}
-      >
-        <ColorDot color={connection.color} className="size-2" />
-        <span className="truncate text-muted-foreground @max-[52rem]/toolbar:hidden">
-          {connection.name}
-        </span>
-        <DatabaseIcon className="size-3.5 shrink-0 text-muted-foreground @max-[30rem]/toolbar:hidden" />
-        <span className="truncate">{database}</span>
-        {connection.safeMode === "read-only" ? (
-          <ReadOnlyTag />
-        ) : (
-          connection.safeMode !== "off" && (
-            <span title={`Safe mode: ${safe.label}`} className="shrink-0 text-muted-foreground">
-              <SafeIcon className="size-3.5" />
-            </span>
-          )
-        )}
-        <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
-      </button>
-    </ConnectionMenu>
   );
 }
 

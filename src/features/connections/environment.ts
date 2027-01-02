@@ -17,8 +17,8 @@ export function environmentTag(connection: {
 }
 
 /**
- * A connection to be careful with: the colour red says so (production). The toolbar draws a red
- * line under itself while it is in front.
+ * A connection to be careful with: the colour red says so (production). The path in the title bar
+ * has a red edge while it is in front.
  */
 export const isCareful = (connection: { color: ColorTag }): boolean => connection.color === "red";
 

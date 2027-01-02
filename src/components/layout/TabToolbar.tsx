@@ -23,7 +23,6 @@ import {
 import { useIsFetching } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
 
-import { ConnectionChip } from "@/components/layout/ConnectionMenu";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -388,8 +387,6 @@ export function TabToolbar() {
       className="@container/toolbar flex h-11 shrink-0 items-center gap-1 border-b px-2 text-xs font-medium"
     >
       {tab.kind === "table" ? <TableActions tab={tab} /> : <QueryActions tab={tab} />}
-      <span className="min-w-2 flex-1" />
-      <ConnectionChip />
     </div>
   );
 }

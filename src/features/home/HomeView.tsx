@@ -19,7 +19,6 @@ import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { formatBytes, formatCompact } from "@/lib/format";
 import { commands } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
-import { useCurrentDatabase } from "@/stores/currentDatabase";
 import { useImportDialog } from "@/stores/importDialog";
 import { useObjectDialog } from "@/stores/objectDialog";
 import { useSessionStore } from "@/stores/session";
@@ -48,7 +47,6 @@ const objectIcon = (kind: ObjectKind) => {
 
 /** What the main pane shows while no tab is open: the ways back to work (ANG-153). */
 export function HomeView({ connectionId }: { connectionId: string }) {
-  const database = useCurrentDatabase((s) => s.byConnection[connectionId]);
   const version = useSessionStore((s) => s.versions[connectionId]);
   const { mode } = useWriteApproval(connectionId);
   const { schema } = useCurrentSchema(connectionId);
@@ -82,7 +80,7 @@ export function HomeView({ connectionId }: { connectionId: string }) {
       <div className="mx-auto flex max-w-4xl flex-col gap-6 px-8 py-8">
         <header className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="truncate text-xl font-semibold">{database ?? "Home"}</h1>
+            <h1 className="truncate text-xl font-semibold">Home</h1>
             <p className="h-5 truncate text-sm text-muted-foreground">{facts.join(", ")}</p>
           </div>
           <Button variant="secondary" onClick={newQuery}>
