@@ -1084,10 +1084,12 @@ fn type_prerequisites<'a>(
             }
             "d" => {
                 type_prerequisites(client, base_type, seen, extensions, out, schemas).await?;
+                // Only checks: from PostgreSQL 17 on, NOT NULL is listed here as well.
                 let checks = client
                     .query(
                         "SELECT quote_ident(conname), pg_get_constraintdef(oid, true)
-                           FROM pg_constraint WHERE contypid = $1 ORDER BY conname",
+                           FROM pg_constraint WHERE contypid = $1 AND contype = 'c'
+                          ORDER BY conname",
                         &[&oid],
                     )
                     .await?;
