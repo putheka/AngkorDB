@@ -117,7 +117,7 @@ Only changing the UI? `npm run dev` runs it at `localhost:1420` with sample data
 <summary><b>Make a release</b></summary>
 
 1. Set the same version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
-2. Push a tag like `v0.4.0`. The [Release workflow](.github/workflows/release.yml) builds a universal DMG as a draft.
+2. Push a tag like `v0.5.0`. The [Release workflow](.github/workflows/release.yml) builds a universal DMG as a draft.
 3. Test the draft, then publish it. Publishing offers the update to every installed app.
 
 </details>
