@@ -8,6 +8,7 @@ import type {
   SshAuth,
   SslMode,
 } from "@/bindings";
+import { words } from "../../lib/words.ts";
 
 /** Form state: everything is a string so inputs stay editable while half-typed. */
 export interface ConnectionForm {
@@ -139,7 +140,7 @@ export const SSL_MODES: { value: SslMode; label: string }[] = [
 export const SAFE_MODES: { value: SafeMode; label: string }[] = [
   { value: "off", label: "Off: reads and writes" },
   { value: "confirm", label: "Confirm: ask before saving or running changes" },
-  { value: "touch-id", label: "Touch ID: ask for Touch ID or your Mac password" },
+  { value: "touch-id", label: words("Touch ID: ask for Touch ID or your Mac password") },
   { value: "read-only", label: "Read-only: the server refuses writes" },
 ];
 

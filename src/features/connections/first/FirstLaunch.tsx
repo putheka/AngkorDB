@@ -18,6 +18,7 @@ import {
 import { useSaveConnection } from "@/features/connections/useConnections";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
+import { words } from "@/lib/words";
 import { useGeneral } from "@/stores/general";
 import { useSessionStore } from "@/stores/session";
 import { useWelcome } from "@/stores/welcome";
@@ -178,7 +179,7 @@ function LocalServers({ onPick }: { onPick: (found: ParsedConnectionUrl) => void
       key={port}
       onClick={() =>
         onPick({
-          name: servers.data.length > 1 ? `This Mac, port ${port}` : "This Mac",
+          name: servers.data.length > 1 ? words(`This Mac, port ${port}`) : words("This Mac"),
           host: "localhost",
           port,
           user,
@@ -189,7 +190,7 @@ function LocalServers({ onPick }: { onPick: (found: ParsedConnectionUrl) => void
         })
       }
     >
-      Use the server on this Mac (port {port})
+      Use the server on {words("this Mac")} (port {port})
     </Way>
   ));
 }
@@ -264,7 +265,7 @@ function Found({
         {!askPassword && (
           <>
             <dt className="text-muted-foreground">Password</dt>
-            <dd>Goes to your Keychain, nowhere else</dd>
+            <dd>{words("Goes to your Keychain, nowhere else")}</dd>
           </>
         )}
       </dl>
@@ -277,7 +278,7 @@ function Found({
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Kept in your Keychain"
+            placeholder={words("Kept in your Keychain")}
             autoComplete="new-password"
           />
         </div>

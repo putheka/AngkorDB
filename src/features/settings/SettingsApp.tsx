@@ -16,7 +16,7 @@ import {
   readTarget,
   sectionLabel,
   SECTIONS,
-  SETTINGS,
+  SETTINGS_HERE,
   type SectionId,
   type Setting,
   type SettingId,
@@ -193,7 +193,7 @@ export function SettingsApp() {
               ) : (
                 <Settings
                   section={section}
-                  settings={SETTINGS.filter((s) => s.section === section)}
+                  settings={SETTINGS_HERE.filter((s) => s.section === section)}
                 />
               )}
             </>

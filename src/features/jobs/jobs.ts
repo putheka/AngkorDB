@@ -22,6 +22,7 @@ import { errorMessage } from "@/lib/errors";
 import { notify } from "@/lib/notify";
 import { queryClient } from "@/lib/queryClient";
 import { revealFile } from "@/lib/revealFile";
+import { words } from "@/lib/words";
 import { useCurrentDatabase } from "@/stores/currentDatabase";
 import { useSessionStore } from "@/stores/session";
 import { useTabsStore } from "@/stores/tabs";
@@ -209,7 +210,7 @@ function ended(job: Job) {
 export function nextStep(job: Job): { label: string; run: () => void } | null {
   const { files, table, tabId } = job;
   const [file] = files;
-  if (file) return { label: "Show in Finder", run: () => void revealFile(file) };
+  if (file) return { label: words("Show in Finder"), run: () => void revealFile(file) };
   if (tabId !== undefined) {
     const tabs = useTabsStore.getState();
     if (!tabs.tabs.some((tab) => tab.id === tabId)) return null;

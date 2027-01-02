@@ -2,6 +2,7 @@
  * What is typed in a date box (ANG-193): words like `tomorrow` and `+3d`, days picked in the
  * calendar, and which time zone a moment is in. Pure (unit-tested in Node).
  */
+import { words } from "../../../lib/words.ts";
 import type { EditorKind } from "./editorKind.ts";
 import { textOfMoment } from "./moments.ts";
 
@@ -212,10 +213,10 @@ export function describeMoment(
   const moment = new Date(utc.getTime() - offset * 60_000);
   const here = offsetHere(moment);
   const said = `${date(utc)}, ${clock(utc)} in ${zoneName(offset)}`;
-  if (here === offset) return `${said}, this Mac's time zone.`;
+  if (here === offset) return words(`${said}, this Mac's time zone.`);
   const local = new Date(moment.getTime() + here * 60_000);
   const sameDay = date(local) === date(utc);
-  return `${said}. On this Mac that is ${sameDay ? "" : `${date(local)}, `}${clock(local)}.`;
+  return `${said}. ${words("On this Mac")} that is ${sameDay ? "" : `${date(local)}, `}${clock(local)}.`;
 }
 
 /** The weeks of a month, Monday or another day first; `null` where another month's day is. */

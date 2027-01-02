@@ -1,4 +1,5 @@
 /** The folded parts of the connection form, and what each says while closed. Pure (tested in Node). */
+import { words } from "../../../lib/words.ts";
 import { formatDuration } from "../../../lib/format.ts";
 import { emptyForm, SSL_MODES, timeoutMs, type ConnectionForm, type FormErrors } from "../form.ts";
 import type { SafeMode } from "../../../bindings.ts";
@@ -69,7 +70,7 @@ export function sshSummary(form: ConnectionForm): PartSummary {
 const SAFE: Record<SafeMode, string> = {
   off: "Reads and writes",
   confirm: "Asks before changes",
-  "touch-id": "Touch ID before changes",
+  "touch-id": words("Touch ID before changes"),
   "read-only": "Read-only",
 };
 

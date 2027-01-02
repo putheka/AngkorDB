@@ -8,6 +8,10 @@ import { setStatementRunner } from "@/dev/mockQuery";
 import { sleep } from "@/dev/mockSupport";
 import { installDemoData } from "@/dev/demo/data";
 import { DEMO_CONNECTIONS, demoHandlers, runDemoStatement } from "@/dev/demo/server";
+import { WINDOWS } from "@/lib/platform";
+
+// The buttons of a Mac window; on Windows the app draws its own.
+if (WINDOWS) document.querySelector(".lights")?.remove();
 
 const QUERY = `-- Which Buddhist temples are the busiest?
 SELECT t.name, t.khmer_name, count(*) AS visits

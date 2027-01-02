@@ -1,4 +1,5 @@
 import type { ConnectionConfig, ConnectStage } from "@/bindings";
+import { words } from "../../lib/words.ts";
 
 /** What opening this connection is waiting for, for the person who is waiting too. */
 export function waitingFor(
@@ -7,7 +8,7 @@ export function waitingFor(
 ): string {
   switch (stage) {
     case "secrets":
-      return "Reading the password from the Keychain…";
+      return words("Reading the password from the Keychain…");
     case "ssh": {
       const ssh = connection.ssh;
       if (!ssh) return "Logging in to the SSH server…";
@@ -17,7 +18,7 @@ export function waitingFor(
     case "database":
       // A folder with the server's socket in it has no port worth reading.
       return connection.host.startsWith("/")
-        ? "Waiting for the server on this Mac…"
+        ? words("Waiting for the server on this Mac…")
         : `Waiting for ${connection.host}:${connection.port}…`;
     default:
       return "Connecting…";

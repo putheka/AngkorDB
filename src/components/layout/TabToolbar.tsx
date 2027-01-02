@@ -53,6 +53,7 @@ import { Shortcut } from "@/features/shortcuts/Shortcut";
 import { runCommand, useIsAvailable } from "@/features/shortcuts/registry";
 import { TableModeSwitch } from "@/features/structure/TableModeSwitch";
 import { showInDiagram } from "@/features/diagram/focus";
+import { WINDOWS } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useTabsStore, type QueryTab, type TableTab } from "@/stores/tabs";
 
@@ -202,6 +203,9 @@ function TableActions({ tab }: { tab: TableTab }) {
  * table, each button runs the command its key runs, so the editor stays the one place that
  * does the work.
  */
+/** Room for Run with its keys, which are longer on Windows. */
+const RUN_WIDTH = WINDOWS ? "w-32" : "w-24";
+
 function QueryActions({ tab }: { tab: QueryTab }) {
   const { view, update } = useQueryView(tab.id);
   const horizontal = view.layout === "right";
@@ -217,7 +221,7 @@ function QueryActions({ tab }: { tab: QueryTab }) {
             shortcut="query.stop"
             variant="destructive"
             join="left"
-            className="h-[30px] w-24 font-semibold"
+            className={cn("h-[30px] font-semibold", RUN_WIDTH)}
             onClick={() => runCommand("query.stop")}
           >
             <SquareIcon />
@@ -229,7 +233,7 @@ function QueryActions({ tab }: { tab: QueryTab }) {
             shortcut="editor.run"
             variant="default"
             join="left"
-            className="h-[30px] w-24 font-semibold"
+            className={cn("h-[30px] font-semibold", RUN_WIDTH)}
             onClick={() => runCommand("editor.run")}
           >
             <PlayIcon fill="currentColor" />

@@ -34,6 +34,7 @@ import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { pickBackup, pickFolder, pickSavePath } from "@/lib/pickFile";
 import { cn } from "@/lib/utils";
+import { words } from "@/lib/words";
 import { readToolsDir, useBackupDialog, writeToolsDir } from "@/stores/backupDialog";
 import { useSessionStore } from "@/stores/session";
 
@@ -212,8 +213,8 @@ function Body({
         <DialogTitle>Back up and restore</DialogTitle>
         <DialogDescription>
           Uses <span className="font-mono">pg_dump</span> and{" "}
-          <span className="font-mono">pg_restore</span> from this Mac. The password is passed in the
-          environment, never on a command line.
+          <span className="font-mono">pg_restore</span> from {words("this Mac")}. The password is
+          passed in the environment, never on a command line.
         </DialogDescription>
       </DialogHeader>
 

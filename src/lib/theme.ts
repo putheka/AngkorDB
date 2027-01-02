@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { resolveDark } from "@/features/appearance/prefs";
 import { displayOptions, startDisplayOptions, systemAccent } from "@/lib/displayOptions";
 import { inNativeApp } from "@/lib/native";
+import { WINDOWS } from "@/lib/platform";
 import { useAppearance } from "@/stores/appearance";
 
 /**
@@ -24,7 +25,7 @@ export function startAppearance(): () => void {
     // Without the native window behind it there is nothing to see through to.
     root.classList.toggle(
       "translucent-sidebar",
-      prefs.translucentSidebar && inNativeApp() && !displayOptions().reduceTransparency,
+      prefs.translucentSidebar && !WINDOWS && inNativeApp() && !displayOptions().reduceTransparency,
     );
     root.dataset["density"] = prefs.density;
     root.dataset["tint"] = prefs.tint;

@@ -3,6 +3,7 @@
  * keys. The handlers are not here; the screen that does the work registers one while it is open
  * (`useShortcut`). Pure; no alias imports (unit-tested in Node).
  */
+import { words } from "../../lib/words.ts";
 import { WINDOWS } from "../../lib/platform.ts";
 
 /**
@@ -119,6 +120,16 @@ const ALL: readonly CommandDef[] = [
     keys: ["Shift+Cmd+Slash"],
   },
 
+  // Only on Windows, which has no menu bar.
+  {
+    id: "app.menu",
+    title: "Open the menu",
+    group: "General",
+    scope: "app",
+    keys: [],
+    windows: ["F10"],
+    hidden: true,
+  },
   {
     id: "app.checkUpdates",
     title: "Check for updates",
@@ -188,7 +199,7 @@ const ALL: readonly CommandDef[] = [
   },
   {
     id: "app.theme.system",
-    title: "Match macOS appearance",
+    title: words("Match macOS appearance"),
     group: "View",
     scope: "app",
     keys: [],
@@ -534,9 +545,9 @@ const ALL: readonly CommandDef[] = [
   },
 ];
 
-/** The commands with the default keys of a system. */
+/** The commands with the default keys of a system. Without a menu bar (Windows) none is fixed. */
 export const commandsFor = (windows: boolean): readonly CommandDef[] =>
-  ALL.map((c) => (windows && c.windows ? { ...c, keys: c.windows } : c));
+  windows ? ALL.map((c) => ({ ...c, keys: c.windows ?? c.keys, fixed: false })) : ALL;
 
 export const COMMANDS = commandsFor(WINDOWS);
 

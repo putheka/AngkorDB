@@ -43,6 +43,7 @@ import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { pickFolder } from "@/lib/pickFile";
 import { cn } from "@/lib/utils";
+import { words } from "@/lib/words";
 import { useAppearance } from "@/stores/appearance";
 import { readToolsDir, writeToolsDir } from "@/stores/backupDialog";
 import { useEditorPrefs } from "@/stores/editorPrefs";
@@ -54,11 +55,11 @@ interface Option<T> {
 }
 
 const MODE_LABELS: Record<AppearanceMode, string> = {
-  system: "Match macOS",
+  system: words("Match macOS"),
   light: "Light",
   dark: "Dark",
 };
-const ACCENT_LABELS: Record<Accent, string> = { app: "AngkorDB blue", macos: "Match macOS" };
+const ACCENT_LABELS: Record<Accent, string> = { app: "AngkorDB blue", macos: words("Match macOS") };
 const TINT_LABELS: Record<Tint, string> = { off: "Off", soft: "Soft", full: "Full" };
 const DENSITY_LABELS: Record<Density, string> = {
   compact: "Compact",
@@ -309,7 +310,7 @@ function PgTools() {
       hint={
         dir
           ? `Looking in ${dir} first.`
-          : "Found automatically: Homebrew, Postgres.app, the EDB installer, PATH."
+          : words("Found automatically: Homebrew, Postgres.app, the EDB installer, PATH.")
       }
       onReset={dir === null ? undefined : () => lookIn(null)}
       below={

@@ -67,6 +67,7 @@ import { notify } from "@/lib/notify";
 import { fileName, revealFile } from "@/lib/revealFile";
 import { commands } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
+import { words } from "@/lib/words";
 import { diagramTabId, useTabsStore } from "@/stores/tabs";
 
 const MINIMAP = { width: 140, height: 100 };
@@ -689,7 +690,7 @@ function ExportButton({
       }
       setState({ kind: "idle" });
       notify(`Saved ${fileName(file)}`, {
-        action: { label: "Show in Finder", onClick: () => void revealFile(file) },
+        action: { label: words("Show in Finder"), onClick: () => void revealFile(file) },
       });
     } catch (e) {
       setState({ kind: "failed", text: errorMessage(e) });

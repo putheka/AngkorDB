@@ -291,7 +291,6 @@ const RESERVED_ON_WINDOWS = new Set([
   "Cmd+KeyY",
   "Shift+Cmd+KeyZ",
   "Cmd+KeyA",
-  "Cmd+Comma", // settings
   "Alt+F4", // close the window
   "Alt+Space", // the window's own menu
   "Cmd+Escape", // the Start menu

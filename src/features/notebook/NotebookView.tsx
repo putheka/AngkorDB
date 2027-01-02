@@ -55,6 +55,7 @@ import { pickSavePath } from "@/lib/pickFile";
 import { queryClient } from "@/lib/queryClient";
 import { useSortable } from "@/lib/useSortable";
 import { cn } from "@/lib/utils";
+import { words } from "@/lib/words";
 import type { NotebookTab } from "@/stores/tabs";
 
 /** A notebook: Markdown and SQL cells, each SQL cell with the result it last gave. */
@@ -287,7 +288,7 @@ export function NotebookView({ connectionId, tab }: { connectionId: string; tab:
       await commands.saveNotebookMarkdown(path, notebookToMarkdown(book));
       patch(tab.id, { notice: null });
       notify(`Exported ${fileName(path)}`, {
-        action: { label: "Show in Finder", onClick: () => void revealFile(path) },
+        action: { label: words("Show in Finder"), onClick: () => void revealFile(path) },
       });
     } catch (error) {
       patch(tab.id, { notice: `Not exported: ${errorMessage(error)}` });

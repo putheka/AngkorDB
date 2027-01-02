@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { words } from "@/lib/words";
 import { useSessionStore } from "@/stores/session";
 
 /**
@@ -34,7 +35,7 @@ export function HostKeyDialog() {
             <ShieldQuestionIcon className="size-5" /> Trust this SSH server?
           </DialogTitle>
           <DialogDescription>
-            “{connection.name}” goes through an SSH server this Mac has not seen before.
+            “{connection.name}” goes through an SSH server {words("this Mac")} has not seen before.
           </DialogDescription>
         </DialogHeader>
         <HostKeyDetails summary={stop.summary} fingerprint={stop.fingerprint} />

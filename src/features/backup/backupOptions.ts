@@ -1,4 +1,5 @@
 /** The backup and restore forms: the requests they become, and what to tell about the tools. */
+import { words } from "../../lib/words.ts";
 import type {
   BackupFormat,
   BackupRequest,
@@ -168,8 +169,9 @@ export function toolsAdvice(
   if (tools.length === 0) {
     return {
       tool: null,
-      warning:
+      warning: words(
         "pg_dump and pg_restore were not found. Install PostgreSQL (brew install postgresql@17) or choose the folder they are in.",
+      ),
     };
   }
   if (!Number.isFinite(server)) return { tool: tools[0] ?? null, warning: null };
@@ -178,7 +180,9 @@ export function toolsAdvice(
   if (suited) return { tool: suited, warning: null };
   return {
     tool: tools[0] ?? null,
-    warning: `The newest pg_dump here is ${tools[0]?.version} but the server is PostgreSQL ${server}: it is too old to back it up. Install a newer one (brew install postgresql@${server}).`,
+    warning: words(
+      `The newest pg_dump here is ${tools[0]?.version} but the server is PostgreSQL ${server}: it is too old to back it up. Install a newer one (brew install postgresql@${server}).`,
+    ),
   };
 }
 

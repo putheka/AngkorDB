@@ -29,6 +29,7 @@ import { commands } from "@/lib/ipc";
 import { pickFolder, pickSavePath } from "@/lib/pickFile";
 import { revealFile } from "@/lib/revealFile";
 import { cn } from "@/lib/utils";
+import { words } from "@/lib/words";
 
 /** What the dialog starts from. */
 export type ExportSeed =
@@ -409,7 +410,7 @@ export function ExportDialog({ connectionId, seed, onClose }: Props) {
                     onClick={() => void revealFile(file)}
                     className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                   >
-                    Show in Finder
+                    {words("Show in Finder")}
                   </button>
                 </li>
               ))}

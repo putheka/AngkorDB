@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import type { ConnectionForm, FormErrors } from "@/features/connections/form";
 import { pickFile } from "@/lib/pickFile";
 import { cn } from "@/lib/utils";
+import { words } from "@/lib/words";
 
 /** Fields to change, or how to change the form as it is then (after waiting for something). */
 export type FormPatch =
@@ -118,7 +119,7 @@ export function SecretInput(props: {
           removing
             ? `The saved ${noun} will be removed`
             : props.saved
-              ? "Saved in Keychain. Type to replace"
+              ? words("Saved in Keychain. Type to replace")
               : props.placeholder
         }
         autoComplete="new-password"

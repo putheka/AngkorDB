@@ -41,6 +41,7 @@ import { TestResult } from "@/features/connections/TestResult";
 import { useSaveConnection } from "@/features/connections/useConnections";
 import { errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
+import { words } from "@/lib/words";
 import { useGeneral } from "@/stores/general";
 
 interface ConnectionDialogProps {
@@ -232,7 +233,7 @@ function ConnectionFormBody({
       <DialogHeader>
         <DialogTitle>{connection ? "Edit connection" : "New connection"}</DialogTitle>
         <DialogDescription>
-          PostgreSQL. Passwords are stored in the macOS Keychain, never in a file.
+          PostgreSQL. Passwords are stored in {words("the macOS Keychain")}, never in a file.
         </DialogDescription>
       </DialogHeader>
 

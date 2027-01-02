@@ -44,7 +44,7 @@ import { clearSearchHistory } from "@/features/palette/usageStore";
 import { openSavedQuery } from "@/features/query/history/openSavedQuery";
 import { useSavedQueries } from "@/features/query/history/useHistory";
 import { openSearch } from "@/features/search/searchTabs";
-import { sectionLabel, SETTINGS } from "@/features/settings/catalog";
+import { sectionLabel, SETTINGS_HERE } from "@/features/settings/catalog";
 import { openSetting } from "@/features/settings/openSetting";
 import { COMMANDS } from "@/features/shortcuts/commands";
 import { shortcutLabel } from "@/features/shortcuts/labels";
@@ -306,7 +306,7 @@ export function useEntries(connectionId: string): Entry[] {
       ...command(`command:${c.id}`, c.title, () => void runCommand(c.id)),
       shortcut: shortcutLabel(c.id, overrides),
     })),
-    ...SETTINGS.map((s): Entry => ({
+    ...SETTINGS_HERE.map((s): Entry => ({
       id: `setting:${s.id}`,
       kind: "setting",
       icon: Settings2Icon,

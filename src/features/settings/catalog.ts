@@ -3,6 +3,8 @@
  * for it with. The settings window, its search and ⌘K all read this list. Pure; no alias imports
  * (unit-tested in Node).
  */
+import { WINDOWS } from "../../lib/platform.ts";
+import { words } from "../../lib/words.ts";
 import { keyText } from "../shortcuts/keys.ts";
 
 export const SECTIONS = [
@@ -45,13 +47,15 @@ export const SETTINGS = [
     id: "general.checkForUpdates",
     section: "general",
     label: "Check for updates",
-    hint: "Looks for a new version a few seconds after the app starts. AngkorDB ▸ Check for Updates does it any time.",
+    hint: words(
+      "Looks for a new version a few seconds after the app starts. AngkorDB ▸ Check for Updates does it any time.",
+    ),
     words: "version upgrade automatic network internet",
   },
   {
     id: "general.findLocalServers",
     section: "general",
-    label: "Look for servers on this Mac",
+    label: words("Look for servers on this Mac"),
     hint: "On the start screen, at the usual ports of PostgreSQL. Never signs in, and never looks at other computers.",
     words: "local localhost docker homebrew postgres port 5432 find discover",
   },
@@ -72,14 +76,16 @@ export const SETTINGS = [
     id: "appearance.mode",
     section: "look",
     label: "Appearance",
-    hint: "Match macOS follows it as it changes, with no restart.",
+    hint: words("Match macOS follows it as it changes, with no restart."),
     words: "dark light theme night day color colour mode system match macos",
   },
   {
     id: "appearance.accent",
     section: "look",
     label: "Accent color",
-    hint: "Of buttons, links and what is selected. Match macOS takes its hue, not its brightness, so text stays readable.",
+    hint: words(
+      "Of buttons, links and what is selected. Match macOS takes its hue, not its brightness, so text stays readable.",
+    ),
     words: "accent colour blue macos system highlight theme",
   },
   {
@@ -219,10 +225,18 @@ export const SETTINGS = [
     id: "general.defaultSafeMode",
     section: "safety",
     label: "Safe mode of a new connection",
-    hint: "What a connection starts with. Each connection keeps its own. Touch ID asks for Touch ID or your Mac password.",
+    hint: words(
+      "What a connection starts with. Each connection keeps its own. Touch ID asks for Touch ID or your Mac password.",
+    ),
     words: "read-only readonly confirm touch id protect production security password writes",
   },
 ] as const satisfies readonly Entry[];
+
+/** Windows has no blur behind the window to let through. */
+const ONLY_ON_MAC: readonly string[] = ["appearance.translucentSidebar"];
+
+/** The settings this system has. */
+export const SETTINGS_HERE = SETTINGS.filter((s) => !WINDOWS || !ONLY_ON_MAC.includes(s.id));
 
 export type SettingId = (typeof SETTINGS)[number]["id"];
 export type Setting = Entry & { id: SettingId };
@@ -236,7 +250,7 @@ export const sectionLabel = (id: SectionId): string =>
 export function findSettings(query: string): Setting[] {
   const wanted = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (wanted.length === 0) return [];
-  return SETTINGS.filter((setting: Setting) => {
+  return SETTINGS_HERE.filter((setting: Setting) => {
     const text = [setting.label, sectionLabel(setting.section), setting.hint, setting.words]
       .join(" ")
       .toLowerCase();

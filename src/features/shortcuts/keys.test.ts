@@ -292,7 +292,7 @@ test("on Windows every default can be pressed, is allowed, and clashes with no o
     for (const key of c.keys) {
       assert.equal(parseChord(key)?.ctrl, false, `${c.id} needs ⌃, which Windows has not`);
       assert.equal(normalizeChord(key), key, c.id);
-      if (!c.fixed) assert.equal(whyNotAllowed(key, true), null, c.id);
+      assert.equal(whyNotAllowed(key, true), null, c.id);
       assert.deepEqual(
         findConflicts(WIN, {}, c.id, key).map((other) => other.id),
         findConflicts(commandsFor(false), {}, c.id, key).map((other) => other.id),

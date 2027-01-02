@@ -26,6 +26,7 @@ import { refreshConnections } from "@/features/connections/useConnections";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
 import { pickConnectionFile, pickSavePath } from "@/lib/pickFile";
+import { words } from "@/lib/words";
 
 interface Props {
   mode: "export" | "import";
@@ -142,7 +143,9 @@ export function ConnectionFileDialog({ mode, connections, onClose }: Props) {
           </DialogTitle>
           <DialogDescription>
             {mode === "export"
-              ? "The settings of the connections you choose, to open on another Mac. Passwords are never in the file."
+              ? words(
+                  "The settings of the connections you choose, to open on another Mac. Passwords are never in the file.",
+                )
               : "Add connections from a file. It has no passwords: type them here, or the first connect asks."}
           </DialogDescription>
         </DialogHeader>
@@ -251,7 +254,7 @@ export function ConnectionFileDialog({ mode, connections, onClose }: Props) {
               <p className="text-xs text-muted-foreground">
                 A file decides where your passwords are sent. Only type them for a file you trust,
                 and read the servers listed under each connection first. Paths of key and
-                certificate files are copied as they are: check them on this Mac.
+                certificate files are copied as they are: check them on {words("this Mac")}.
               </p>
             )}
           </div>

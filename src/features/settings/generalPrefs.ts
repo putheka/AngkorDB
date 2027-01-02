@@ -4,6 +4,7 @@
  * Checked on the way in, so anything odd in storage falls back to the defaults. No alias imports
  * (unit-tested in Node).
  */
+import { words } from "../../lib/words.ts";
 
 export const PAGE_SIZES = [100, 500, 1000] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
@@ -31,7 +32,7 @@ export type DateFormat = "database" | "iso" | "locale";
 export const DATE_FORMATS: Record<DateFormat, string> = {
   database: "As the database prints it",
   iso: "ISO 8601",
-  locale: "As macOS writes dates",
+  locale: words("As macOS writes dates"),
 };
 
 /** Which clock a `timestamptz` is shown in: the one it came in, UTC, or this Mac's. */
@@ -39,14 +40,14 @@ export type TimeZoneDisplay = "database" | "utc" | "local";
 export const TIME_ZONES: Record<TimeZoneDisplay, string> = {
   database: "As the database sends it",
   utc: "UTC",
-  local: "This Mac's time zone",
+  local: words("This Mac's time zone"),
 };
 
 export type DefaultSafeMode = "off" | "confirm" | "touch-id" | "read-only";
 export const SAFE_MODE_CHOICES: Record<DefaultSafeMode, string> = {
   off: "Off: reads and writes",
   confirm: "Confirm: ask before saving or running changes",
-  "touch-id": "Touch ID: ask for Touch ID or your Mac password",
+  "touch-id": words("Touch ID: ask for Touch ID or your Mac password"),
   "read-only": "Read-only: the server refuses writes",
 };
 

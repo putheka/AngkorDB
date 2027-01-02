@@ -4,9 +4,12 @@ import { AngkorMark } from "@/components/brand/AngkorMark";
 import { AppMenu } from "@/components/layout/AppMenu";
 import { HistoryArrows } from "@/components/layout/HistoryArrows";
 import { PathField } from "@/components/layout/PathField";
+import { WindowControls } from "@/components/layout/WindowControls";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
+import { WINDOWS } from "@/lib/platform";
+import { cn } from "@/lib/utils";
 import { useLayoutStore } from "@/stores/layout";
 import { useSessionStore } from "@/stores/session";
 import { useTabsStore } from "@/stores/tabs";
@@ -22,10 +25,13 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
   const detailsOn = detailOpen && onTable;
 
   return (
-    // The leading space clears the macOS traffic lights.
+    // The leading space clears the buttons of a Mac window; on Windows they are at the other end.
     <header
       data-tauri-drag-region
-      className="grid h-11 shrink-0 grid-cols-[1fr_minmax(0,min(38rem,56vw))_1fr] items-center gap-3 pr-2.5 pl-20 text-muted-foreground"
+      className={cn(
+        "grid h-11 shrink-0 grid-cols-[1fr_minmax(0,min(38rem,56vw))_1fr] items-center gap-3 pr-2.5 text-muted-foreground",
+        WINDOWS ? "pl-3" : "pl-20",
+      )}
     >
       <div data-tauri-drag-region className="flex min-w-0 items-center gap-2.5">
         {explorer !== "none" && (
@@ -84,6 +90,7 @@ export function TitleBar({ explorer }: { explorer: "shown" | "hidden" | "none" }
           </Tooltip>
         )}
         <AppMenu />
+        {WINDOWS && <WindowControls />}
       </div>
     </header>
   );
