@@ -8,7 +8,7 @@ import { use, useEffect, useRef, useSyncExternalStore } from "react";
 
 import { commandsByChord } from "@/features/shortcuts/bindings";
 import { COMMANDS, MEMBERS } from "@/features/shortcuts/commands";
-import { chordIdOf } from "@/features/shortcuts/keys";
+import { chordIdOf, isBrowserKey } from "@/features/shortcuts/keys";
 import { HalfFocus } from "@/lib/halfFocus";
 import { useShortcuts } from "@/stores/shortcuts";
 
@@ -95,6 +95,7 @@ export function dispatchKey(event: KeyboardEvent): boolean {
   if (event.defaultPrevented || event.isComposing) return false;
   const chord = chordIdOf(event);
   if (!chord) return false;
+  if (isBrowserKey(chord)) event.preventDefault();
   const wanted = commandsByChord(COMMANDS, useShortcuts.getState().overrides).get(chord);
   if (!wanted) return false;
   const ids = new Set(wanted.map((c) => c.id));

@@ -5,7 +5,11 @@
  * A chord is `Cmd+Shift+KeyP`: modifiers in a fixed order (Ctrl, Alt, Shift, Cmd), then the
  * physical key as `KeyboardEvent.code`. `code` rather than `key`, so that a shortcut is the same
  * place on every keyboard layout (⇧[ types `{` on a US layout and something else elsewhere).
+ *
+ * `Cmd` is the main key of the system: ⌘ on a Mac, Ctrl on Windows. So one list of shortcuts
+ * serves both, and `Ctrl` (⌃) is only there on a Mac.
  */
+import { WINDOWS } from "../../lib/platform.ts";
 
 export interface Chord {
   ctrl: boolean;
@@ -23,6 +27,7 @@ export interface KeyLike {
   altKey: boolean;
   shiftKey: boolean;
   metaKey: boolean;
+  getModifierState?: (key: string) => boolean;
 }
 
 const MODIFIER_CODES = new Set([
@@ -83,8 +88,20 @@ export function normalizeChord(text: string): string | null {
 }
 
 /** The chord a key press makes; `null` for a modifier on its own (nothing to bind yet). */
-export function chordOf(event: KeyLike): Chord | null {
+export function chordOf(event: KeyLike, windows = WINDOWS): Chord | null {
   if (!event.code || event.code === "Unidentified" || MODIFIER_CODES.has(event.code)) return null;
+  if (windows) {
+    // The Windows key is the system's. AltGr says it is Ctrl+Alt, but types: AltGr+E is € on a
+    // German keyboard.
+    if (event.metaKey || event.getModifierState?.("AltGraph")) return null;
+    return {
+      ctrl: false,
+      alt: event.altKey,
+      shift: event.shiftKey,
+      cmd: event.ctrlKey,
+      code: event.code,
+    };
+  }
   return {
     ctrl: event.ctrlKey,
     alt: event.altKey,
@@ -94,8 +111,8 @@ export function chordOf(event: KeyLike): Chord | null {
   };
 }
 
-export const chordIdOf = (event: KeyLike): string | null => {
-  const chord = chordOf(event);
+export const chordIdOf = (event: KeyLike, windows = WINDOWS): string | null => {
+  const chord = chordOf(event, windows);
   return chord ? formatChordId(chord) : null;
 };
 
@@ -128,19 +145,46 @@ const SYMBOLS: Record<string, string> = {
   End: "↘",
 };
 
+/** What Windows writes where a Mac has a sign of its own. */
+const WINDOWS_NAMES: Record<string, string> = {
+  Enter: "Enter",
+  NumpadEnter: "Num Enter",
+  Backspace: "Backspace",
+  Delete: "Del",
+  Tab: "Tab",
+  Escape: "Esc",
+  PageUp: "PgUp",
+  PageDown: "PgDn",
+  Home: "Home",
+  End: "End",
+};
+
 /** The key as printed on a keycap: `KeyP` → P, `Digit0` → 0, `BracketLeft` → [. */
-export function keyLabel(code: string): string {
+export function keyLabel(code: string, windows = WINDOWS): string {
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit[0-9]$/.test(code)) return code.slice(5);
   if (/^Numpad[0-9]$/.test(code)) return `Num ${code.slice(6)}`;
-  return SYMBOLS[code] ?? code;
+  return (windows ? WINDOWS_NAMES[code] : undefined) ?? SYMBOLS[code] ?? code;
 }
 
-/** How a chord is shown, as on a Mac menu: `⌃⌥⇧⌘` then the key (`Cmd+Shift+KeyP` → ⇧⌘P). */
-export function displayChord(chordText: string): string {
+/**
+ * How a chord is shown. As on a Mac menu: `⌃⌥⇧⌘` then the key (`Cmd+Shift+KeyP` → ⇧⌘P); on
+ * Windows in words (Ctrl+Shift+P).
+ */
+export function displayChord(chordText: string, windows = WINDOWS): string {
   const chord = parseChord(chordText);
   if (!chord) return chordText;
-  return `${chord.ctrl ? "⌃" : ""}${chord.alt ? "⌥" : ""}${chord.shift ? "⇧" : ""}${chord.cmd ? "⌘" : ""}${keyLabel(chord.code)}`;
+  if (windows) {
+    return [
+      chord.cmd || chord.ctrl ? "Ctrl" : "",
+      chord.alt ? "Alt" : "",
+      chord.shift ? "Shift" : "",
+      keyLabel(chord.code, true),
+    ]
+      .filter(Boolean)
+      .join("+");
+  }
+  return `${chord.ctrl ? "⌃" : ""}${chord.alt ? "⌥" : ""}${chord.shift ? "⇧" : ""}${chord.cmd ? "⌘" : ""}${keyLabel(chord.code, false)}`;
 }
 
 const CM_KEYS: Record<string, string> = {
@@ -160,7 +204,7 @@ const CM_KEYS: Record<string, string> = {
 
 /**
  * The chord in CodeMirror's spelling (`Mod-Shift-f`), or `null` for a key it can't name.
- * On a Mac `Mod` is ⌘.
+ * `Mod` is the main key there too: ⌘ on a Mac, Ctrl elsewhere.
  */
 export function toCodeMirrorKey(chordText: string): string | null {
   const chord = parseChord(chordText);
@@ -207,11 +251,61 @@ const RESERVED = new Set([
   "Ctrl+Cmd+KeyF", // full screen
 ]);
 
+const RESERVED_ON_WINDOWS = new Set([
+  "Cmd+KeyC", // copy, cut, paste, undo, redo, select all
+  "Cmd+KeyX",
+  "Cmd+KeyV",
+  "Cmd+KeyZ",
+  "Cmd+KeyY",
+  "Shift+Cmd+KeyZ",
+  "Cmd+KeyA",
+  "Cmd+Comma", // settings
+  "Alt+F4", // close the window
+  "Alt+Space", // the window's own menu
+  "Cmd+Escape", // the Start menu
+  "Shift+Cmd+Escape", // the Task Manager
+  "Alt+Tab",
+  "Alt+Cmd+Delete",
+]);
+
+/**
+ * What the web view of Windows does by itself with a key, as a browser would: load the page again
+ * (and lose every unsaved change), print it, search it, go back. Never wanted in the app.
+ */
+const BROWSER_KEYS = new Set([
+  "F3",
+  "Shift+F3",
+  "F5",
+  "Shift+F5",
+  "Cmd+F5",
+  "Cmd+KeyR",
+  "Shift+Cmd+KeyR",
+  "Cmd+KeyP",
+  "Cmd+KeyF",
+  "Cmd+KeyG",
+  "Shift+Cmd+KeyG",
+  "Cmd+KeyS",
+  "Cmd+KeyU",
+  "Cmd+KeyJ",
+  "F7",
+  "Alt+ArrowLeft",
+  "Alt+ArrowRight",
+  "Cmd+Equal",
+  "Cmd+Minus",
+  "Cmd+Digit0",
+]);
+
+/** Does the web view have to be kept from acting on this chord? */
+export const isBrowserKey = (chordId: string, windows = WINDOWS): boolean =>
+  windows && BROWSER_KEYS.has(chordId);
+
 /** Why a chord can't be used, or `null` when it can. */
-export function whyNotAllowed(chordText: string): string | null {
+export function whyNotAllowed(chordText: string, windows = WINDOWS): string | null {
   const chord = parseChord(chordText);
   if (!chord) return "That is not a key combination.";
-  if (RESERVED.has(formatChordId(chord))) return "macOS or the menu bar uses this one.";
+  if ((windows ? RESERVED_ON_WINDOWS : RESERVED).has(formatChordId(chord))) {
+    return windows ? "Windows or the menu uses this one." : "macOS or the menu bar uses this one.";
+  }
   const typesText =
     !chord.cmd &&
     !chord.ctrl &&
@@ -221,7 +315,9 @@ export function whyNotAllowed(chordText: string): string | null {
       chord.code === "Enter" ||
       chord.code === "Backspace" ||
       chord.code === "Delete");
-  if (typesText) return "Add ⌘, ⌃ or ⌥: a plain key has to stay for typing.";
+  if (typesText) {
+    return `Add ${windows ? "Ctrl or Alt" : "⌘, ⌃ or ⌥"}: a plain key has to stay for typing.`;
+  }
   return null;
 }
 
@@ -233,7 +329,7 @@ const MENU_CODES =
  * The chord as the native menu spells a key equivalent (`Shift+Cmd+E`, `Cmd+Equal`), or `null`
  * for a key it can't have (the numeric keypad, a key only some layouts have).
  */
-export function toMenuAccelerator(chordText: string): string | null {
+export function toMenuAccelerator(chordText: string, windows = WINDOWS): string | null {
   const chord = parseChord(chordText);
   if (!chord) return null;
   let key: string;
@@ -242,10 +338,10 @@ export function toMenuAccelerator(chordText: string): string | null {
   else if (MENU_CODES.test(chord.code)) key = chord.code;
   else return null;
   return [
-    chord.ctrl ? "Ctrl" : "",
+    chord.ctrl || (chord.cmd && windows) ? "Ctrl" : "",
     chord.alt ? "Alt" : "",
     chord.shift ? "Shift" : "",
-    chord.cmd ? "Cmd" : "",
+    chord.cmd && !windows ? "Cmd" : "",
     key,
   ]
     .filter(Boolean)

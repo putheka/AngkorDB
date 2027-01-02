@@ -11,11 +11,12 @@ import {
   resetCommand,
   sanitizeOverrides,
 } from "./bindings.ts";
-import { COMMANDS, MEMBERS, MENU_COMMAND_IDS, commandById } from "./commands.ts";
+import { COMMANDS, MEMBERS, MENU_COMMAND_IDS, commandById, commandsFor } from "./commands.ts";
 import {
   chordIdOf,
   displayChord,
   formatChordId,
+  isBrowserKey,
   normalizeChord,
   parseChord,
   toCodeMirrorKey,
@@ -259,4 +260,55 @@ test("every item of the menu bar is a command of the registry, listed once", () 
   for (const id of MENU_COMMAND_IDS) assert.ok(commandById(id), `${id} is not a command`);
   // The two keys the menu owns can't be given away.
   for (const id of ["tabs.close", "app.settings"]) assert.equal(commandById(id)?.fixed, true, id);
+});
+
+// ---- Windows ---------------------------------------------------------------------------------
+
+const WIN = commandsFor(true);
+
+test("on Windows Ctrl is the main key, the Windows key none, and AltGr types", () => {
+  assert.equal(chordIdOf(press("KeyS", { ctrl: true }), true), "Cmd+KeyS");
+  assert.equal(chordIdOf(press("Tab", { ctrl: true, shift: true }), true), "Shift+Cmd+Tab");
+  assert.equal(chordIdOf(press("KeyS", { meta: true }), true), null);
+  const altGr = {
+    ...press("KeyE", { ctrl: true, alt: true }),
+    getModifierState: (key: string) => key === "AltGraph",
+  };
+  assert.equal(chordIdOf(altGr, true), null);
+});
+
+test("on Windows keys are shown in words, with none of the Mac's signs", () => {
+  assert.equal(displayChord("Shift+Cmd+KeyP", true), "Ctrl+Shift+P");
+  assert.equal(displayChord("Alt+Cmd+Backspace", true), "Ctrl+Alt+Backspace");
+  for (const c of WIN) {
+    for (const key of c.keys) assert.doesNotMatch(displayChord(key, true), /[⌘⌥⇧⌃↩⌫⌦⇥⎋⇞⇟]/, c.id);
+  }
+});
+
+test("on Windows every default can be pressed, is allowed, and clashes with no other", () => {
+  for (const c of WIN) {
+    for (const key of c.keys) {
+      assert.equal(parseChord(key)?.ctrl, false, `${c.id} needs ⌃, which Windows has not`);
+      assert.equal(normalizeChord(key), key, c.id);
+      if (!c.fixed) assert.equal(whyNotAllowed(key, true), null, c.id);
+      assert.deepEqual(
+        findConflicts(WIN, {}, c.id, key).map((other) => other.id),
+        findConflicts(commandsFor(false), {}, c.id, key).map((other) => other.id),
+        `${c.id} ${key}`,
+      );
+    }
+  }
+  assert.match(whyNotAllowed("Cmd+KeyC", true) ?? "", /Windows/);
+  assert.match(whyNotAllowed("KeyK", true) ?? "", /Ctrl or Alt/);
+});
+
+test("the web view of Windows may not load the page again, and a Mac is left alone", () => {
+  assert.equal(isBrowserKey("F5", true), true);
+  assert.equal(isBrowserKey("Shift+Cmd+KeyR", true), true);
+  assert.equal(isBrowserKey("Cmd+KeyC", true), false);
+  assert.equal(isBrowserKey("F5", false), false);
+});
+
+test("the menu of Windows gets Ctrl", () => {
+  assert.equal(toMenuAccelerator("Shift+Cmd+KeyE", true), "Ctrl+Shift+E");
 });

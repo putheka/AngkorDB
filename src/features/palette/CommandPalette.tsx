@@ -47,6 +47,7 @@ import { isOpenable } from "@/features/sidebar/treeRows";
 import { useSwitchDatabase } from "@/features/sidebar/useSchema";
 import { errorMessage } from "@/lib/errors";
 import { notify } from "@/lib/notify";
+import { withMainKey } from "@/lib/platform";
 import { useBrowserStore } from "@/stores/browser";
 import { usePaletteStore } from "@/stores/palette";
 import { tableTabId, useTabsStore } from "@/stores/tabs";
@@ -158,7 +159,7 @@ function PaletteBody({ scope, connectionId }: { scope: Scope; connectionId: stri
           // Tab from the text; on a button it goes to the next one, as everywhere.
           if (e.key === "Tab" && !e.shiftKey && e.target instanceof HTMLInputElement) {
             setActing(object);
-          } else if (e.key === "Enter" && e.metaKey) run("query", object);
+          } else if (e.key === "Enter" && withMainKey(e)) run("query", object);
           else if (e.key === "Enter" && e.altKey && has("structure")) run("structure", object);
           else return false;
           return true;

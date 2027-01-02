@@ -4,6 +4,7 @@ import { COMMANDS, type CommandDef } from "@/features/shortcuts/commands";
 import { HOLD_MS, nextHold, type Hold, type HoldEvent } from "@/features/shortcuts/hold";
 import { shortcutLabel } from "@/features/shortcuts/labels";
 import { isAvailable, onCommandRun } from "@/features/shortcuts/registry";
+import { MAIN_KEY, WINDOWS, withMainKey } from "@/lib/platform";
 import { useGeneral } from "@/stores/general";
 
 /** The list is a reminder, not the manual: that is the window with all shortcuts. */
@@ -77,19 +78,21 @@ export function ShortcutHints() {
       if (hold === "waiting") timer = window.setTimeout(() => tell({ type: "waited" }), HOLD_MS);
       setHints(hold === "shown" ? look() : null);
     };
+    // `nextHold` calls the main key Meta; on Windows that is Ctrl.
+    const named = (e: KeyboardEvent) => (e.key === MAIN_KEY ? "Meta" : e.key);
     const onDown = (e: KeyboardEvent) =>
       tell({
         type: "down",
-        key: e.key,
+        key: named(e),
         repeat: e.repeat,
-        withOthers: e.shiftKey || e.altKey || e.ctrlKey,
+        withOthers: e.shiftKey || e.altKey || (WINDOWS ? e.metaKey : e.ctrlKey),
       });
-    const onUp = (e: KeyboardEvent) => tell({ type: "up", key: e.key });
+    const onUp = (e: KeyboardEvent) => tell({ type: "up", key: named(e) });
     const onUse = () => tell({ type: "used" });
     const onLeave = () => tell({ type: "left" });
     // Released while another app had the keyboard: the mouse knows.
     const onMove = (e: PointerEvent) => {
-      if (hold !== "idle" && !e.metaKey) onLeave();
+      if (hold !== "idle" && !withMainKey(e)) onLeave();
     };
     const capture = { capture: true };
     const used = ["pointerdown", "wheel", "copy", "cut", "paste", "input"] as const;

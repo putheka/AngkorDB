@@ -3,6 +3,7 @@ import { useId, useState, type ComponentProps, type KeyboardEvent } from "react"
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { matchTypes, PG_TYPES, windowOf } from "@/features/structure/edit/pgTypes";
+import { withMainKey } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 const SHOWN = 8;
@@ -57,7 +58,7 @@ export function TypeField({
       return;
     }
     const marked = found[active];
-    if (shown && e.key === "Enter" && !e.metaKey && marked !== undefined) {
+    if (shown && e.key === "Enter" && !withMainKey(e) && marked !== undefined) {
       e.preventDefault();
       pick(marked);
       return;

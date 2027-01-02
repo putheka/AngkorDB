@@ -243,7 +243,7 @@ function Plot({
         Home: 0,
         End: last,
       }[e.key];
-      if (next === undefined || e.metaKey || e.altKey) return;
+      if (next === undefined || e.metaKey || e.ctrlKey || e.altKey) return;
       setAt({ drawing, index: Math.max(0, Math.min(last, next)) });
     }
     e.preventDefault();

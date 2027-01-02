@@ -205,7 +205,7 @@ export function SearchView({ connectionId, tabId, schema }: Props) {
     const hits = [...(list.current?.querySelectorAll<HTMLElement>("[data-hit]") ?? [])];
     const at = hits.findIndex((hit) => hit === document.activeElement);
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: hits.length - 1 }[e.key];
-    if (to === undefined || e.metaKey || e.altKey || hits.length === 0) return;
+    if (to === undefined || e.metaKey || e.ctrlKey || e.altKey || hits.length === 0) return;
     e.preventDefault();
     if (to < 0) box.current?.focus();
     else hits[Math.min(to, hits.length - 1)]?.focus();

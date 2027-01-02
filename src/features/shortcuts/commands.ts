@@ -3,6 +3,7 @@
  * keys. The handlers are not here; the screen that does the work registers one while it is open
  * (`useShortcut`). Pure; no alias imports (unit-tested in Node).
  */
+import { WINDOWS } from "../../lib/platform.ts";
 
 /**
  * Where a command works. A shortcut can be shared by commands of different scopes (⇧⌘F filters
@@ -30,6 +31,8 @@ export interface CommandDef {
   scope: Scope;
   /** Chords, as `formatChordId` writes them. */
   keys: readonly string[];
+  /** The defaults on Windows, where `keys` needs ⌘ and ⌃ apart. */
+  windows?: readonly string[];
   /** The native menu owns the key: it shows but can't be changed. */
   fixed?: boolean;
   /** Left out of the command palette (it only makes sense with the key). */
@@ -53,7 +56,7 @@ const goto = (n: number): CommandDef => ({
   hidden: true,
 });
 
-export const COMMANDS: readonly CommandDef[] = [
+const ALL: readonly CommandDef[] = [
   { id: "app.find", title: "Find a table", group: "General", scope: "app", keys: ["Cmd+KeyP"] },
   {
     id: "app.commands",
@@ -254,6 +257,7 @@ export const COMMANDS: readonly CommandDef[] = [
     group: "Tabs",
     scope: "app",
     keys: ["Shift+Cmd+BracketRight", "Ctrl+Tab"],
+    windows: ["Cmd+Tab", "Shift+Cmd+BracketRight"],
   },
   {
     id: "tabs.previous",
@@ -261,6 +265,7 @@ export const COMMANDS: readonly CommandDef[] = [
     group: "Tabs",
     scope: "app",
     keys: ["Shift+Cmd+BracketLeft", "Ctrl+Shift+Tab"],
+    windows: ["Shift+Cmd+Tab", "Shift+Cmd+BracketLeft"],
   },
   {
     id: "tabs.split",
@@ -432,6 +437,7 @@ export const COMMANDS: readonly CommandDef[] = [
     group: "Notebooks",
     scope: "notebook",
     keys: ["Ctrl+Cmd+ArrowUp"],
+    windows: ["Alt+Shift+Cmd+ArrowUp"],
   },
   {
     id: "notebook.cellDown",
@@ -439,6 +445,7 @@ export const COMMANDS: readonly CommandDef[] = [
     group: "Notebooks",
     scope: "notebook",
     keys: ["Ctrl+Cmd+ArrowDown"],
+    windows: ["Alt+Shift+Cmd+ArrowDown"],
   },
   {
     id: "notebook.deleteCell",
@@ -526,6 +533,12 @@ export const COMMANDS: readonly CommandDef[] = [
     keys: ["Cmd+KeyD"],
   },
 ];
+
+/** The commands with the default keys of a system. */
+export const commandsFor = (windows: boolean): readonly CommandDef[] =>
+  ALL.map((c) => (windows && c.windows ? { ...c, keys: c.windows } : c));
+
+export const COMMANDS = commandsFor(WINDOWS);
 
 export const GROUP_ORDER: readonly Group[] = [
   "General",

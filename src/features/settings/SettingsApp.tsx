@@ -27,6 +27,7 @@ import { GridSample, SqlSample } from "@/features/settings/Samples";
 import { findCommands } from "@/features/shortcuts/bindings";
 import { COMMANDS } from "@/features/shortcuts/commands";
 import { ShortcutsPanel } from "@/features/shortcuts/ShortcutsDialog";
+import { withMainKey } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useShortcuts } from "@/stores/shortcuts";
 
@@ -124,7 +125,7 @@ export function SettingsApp() {
       show(target.section, target.id);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "f" || !event.metaKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== "f" || !withMainKey(event) || event.shiftKey) return;
       event.preventDefault();
       search.current?.select();
     };

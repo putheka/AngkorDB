@@ -35,6 +35,7 @@ import { nextEditId } from "@/features/structure/edit/structureEditStore";
 import { TypeField } from "@/features/structure/edit/TypeField";
 import { errorDetails, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
+import { withMainKey } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -118,7 +119,7 @@ export function CreateTableDialog({ connectionId, schema, onClose }: Props) {
   };
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
     if (e.key !== "Enter" || e.defaultPrevented || e.nativeEvent.isComposing) return;
-    if (e.metaKey) {
+    if (withMainKey(e)) {
       e.preventDefault();
       void create();
       return;

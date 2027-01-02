@@ -104,6 +104,7 @@ import { notify } from "@/lib/notify";
 import { useAppearance } from "@/stores/appearance";
 import { useGeneral } from "@/stores/general";
 import { isRightToLeft } from "@/lib/cutText";
+import { withMainKey } from "@/lib/platform";
 
 /** The row-number column is column 0 of the grid's own coordinates; ours start after it. */
 const ROW_MARKER_OFFSET = 1;
@@ -997,7 +998,7 @@ export function DataGrid({
     const onArrow = right
       ? event.localEventX <= ARROW_ZONE
       : event.localEventX >= event.bounds.width - ARROW_ZONE;
-    if (onArrow || event.metaKey) follow(col, g);
+    if (onArrow || withMainKey(event)) follow(col, g);
   };
 
   // A new row appears at the top: show it.
