@@ -27,6 +27,7 @@ import { useHalves } from "@/features/tabs/halvesStore";
 import { placeBeside, shareIn, type Shown, type Side } from "@/features/tabs/split";
 import { qualifiedName } from "@/lib/sql";
 import { useSortable } from "@/lib/useSortable";
+import { spokenTab } from "@/lib/spoken";
 import { cn } from "@/lib/utils";
 import { shownNow, tabTitle, useTabsStore, type Tab } from "@/stores/tabs";
 import { Shortcut } from "@/features/shortcuts/Shortcut";
@@ -209,6 +210,14 @@ function TabItem({
             index < 8 ? `tabs.goto.${index + 1}` : index === count - 1 ? "tabs.goto.9" : undefined
           }
           aria-selected={active}
+          aria-label={spokenTab(title, tab.kind === "table" ? tab.objectKind : null, {
+            dirty,
+            running,
+            unseen: unseen && (unseen === "failed" ? "failed" : "finished"),
+            transaction: inTransaction ? (transaction === "failed" ? "failed" : "open") : null,
+            beside,
+          })}
+          aria-keyshortcuts="Delete"
           tabIndex={active ? 0 : -1}
           title={
             tab.kind === "table"
@@ -219,7 +228,8 @@ function TabItem({
           }
           onPointerDown={(e) => {
             // On press, like native tabs.
-            if (e.button === 0 && !(e.target as Element).closest("button")) activate(tab.id);
+            if (e.button === 0 && !(e.target as Element).closest("[data-no-drag]"))
+              activate(tab.id);
           }}
           onDoubleClick={() => pin(tab.id)}
           onAuxClick={(e) => {
@@ -239,18 +249,12 @@ function TabItem({
         >
           <span className="relative shrink-0">
             {running ? (
-              <Loader2Icon
-                role="img"
-                aria-label="Running"
-                className="size-4 animate-spin text-muted-foreground"
-              />
+              <Loader2Icon className="size-4 animate-spin text-muted-foreground" />
             ) : (
               <Icon className={cn("size-4", color)} />
             )}
             {unseen && (
               <span
-                role="img"
-                aria-label={unseen === "failed" ? "Failed, not seen yet" : "Finished, not seen yet"}
                 className={cn(
                   "absolute -bottom-0.5 -left-1 size-2 rounded-full ring-2 ring-background",
                   unseen === "failed" ? "bg-danger-solid" : "bg-success-solid",
@@ -259,8 +263,6 @@ function TabItem({
             )}
             {inTransaction && (
               <span
-                role="img"
-                aria-label={transaction === "failed" ? "Transaction failed" : "Transaction open"}
                 className={cn(
                   "absolute -top-0.5 -right-1 size-1.5 rounded-full",
                   transaction === "failed" ? "bg-danger-solid" : "bg-warning-solid",
@@ -269,25 +271,20 @@ function TabItem({
             )}
           </span>
           <span className={cn("truncate", tab.preview && "italic")}>{title}</span>
-          <button
-            type="button"
-            // The strip is one stop: Delete or ⌘W closes the tab in front.
-            tabIndex={-1}
+          {/* For the pointer only: a tab can't have a button in it for VoiceOver, and Delete, ⌘W
+              and the menu close it too. */}
+          <span
+            aria-hidden
             data-no-drag
-            aria-label={`Close ${title}`}
             onClick={() => void closeTab(tab.id)}
             className="relative rounded p-0.5 opacity-60 hover:bg-accent hover:opacity-100"
           >
             {/* A dot while edits are waiting; the × again when the pointer is on it. */}
             {dirty && (
-              <span
-                role="img"
-                aria-label="Unsaved changes"
-                className="absolute inset-0 m-auto size-1.5 rounded-full bg-warning-solid group-hover:hidden"
-              />
+              <span className="absolute inset-0 m-auto size-1.5 rounded-full bg-warning-solid group-hover:hidden" />
             )}
             <XIcon className={cn("size-3", dirty && "invisible group-hover:visible")} />
-          </button>
+          </span>
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent>

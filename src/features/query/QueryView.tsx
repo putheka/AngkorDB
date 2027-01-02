@@ -48,6 +48,7 @@ import { lazyNamed } from "@/lib/lazyNamed";
 import { cn } from "@/lib/utils";
 import { commands } from "@/lib/ipc";
 import { notify } from "@/lib/notify";
+import { spokenRun } from "@/features/query/runWords";
 import { useTabsStore, type QueryTab } from "@/stores/tabs";
 import { cutText } from "@/lib/cutText";
 
@@ -631,6 +632,10 @@ export function QueryView({ connectionId, tab }: { connectionId: string; tab: Qu
               </div>
             )}
             <div className="relative min-h-0 flex-1">
+              {/* How the run ended. An error is said where it is shown. */}
+              <p role="status" className="sr-only">
+                {view.running ? "" : view.lastRun && spokenRun(view.lastRun.result)}
+              </p>
               <RunningNote
                 connectionId={connectionId}
                 tabId={tab.id}

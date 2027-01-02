@@ -64,12 +64,12 @@ export function PendingChip({
 }: PendingChipProps) {
   return (
     <div
-      role="status"
       data-area="bar"
       className="flex min-w-0 items-center gap-1 rounded-md bg-warning-solid/15 py-0.5 pr-0.5 pl-2"
     >
       <PencilIcon className="size-3 shrink-0 text-warning" />
-      <span className="min-w-0 truncate tabular-nums">
+      {/* Only what is waiting is read out, not the buttons with it. */}
+      <span role="status" className="min-w-0 truncate tabular-nums">
         {wrong > 0 && (
           <span className="font-medium text-danger">
             {`${wrong} wrong ${wrong === 1 ? "value" : "values"}`}

@@ -1,6 +1,6 @@
 import {
   CompactSelection,
-  DataEditor,
+  DataEditorCore,
   GridCellKind,
   type DataEditorRef,
   type CellClickedEventArgs,
@@ -54,6 +54,7 @@ import type { CellValue, NewRow } from "@/features/grid/editing/changes";
 import { editorKindOf, isEditableColumn } from "@/features/grid/editing/editorKind";
 import { nextBoolean } from "@/features/grid/editing/editorRules";
 import type { ForeignKeyGroup } from "@/features/grid/foreignKeys";
+import { CELL_RENDERERS, IMAGE_LOADER, type SpokenCell } from "@/features/grid/cellRenderers";
 import { problemKey } from "@/features/grid/editing/problems";
 import { MONO_FONT, useChipColors, useGridTheme, type ChipColors } from "@/features/grid/gridTheme";
 import { chipTone, isStatusColumn, type ChipTone } from "@/features/grid/chips";
@@ -98,6 +99,7 @@ import { shortcutLabel } from "@/features/shortcuts/labels";
 import { useShortcutGroup } from "@/features/shortcuts/registry";
 import { gridMetrics } from "@/features/appearance/prefs";
 import { errorMessage } from "@/lib/errors";
+import { spokenCell } from "@/lib/spoken";
 import { notify } from "@/lib/notify";
 import { useAppearance } from "@/stores/appearance";
 import { useGeneral } from "@/stores/general";
@@ -719,6 +721,8 @@ export function DataGrid({
     newRows: typeof newRows;
     display: typeof display;
     names: typeof names;
+    deleted: typeof deleted;
+    problems: typeof problems;
     cells: Map<number, GridCell>;
   } | null>(null);
   const getCellContent = useCallback(
@@ -734,9 +738,22 @@ export function DataGrid({
         cache.info !== info ||
         cache.newRows !== newRows ||
         cache.display !== display ||
-        cache.names !== names
+        cache.names !== names ||
+        cache.deleted !== deleted ||
+        cache.problems !== problems
       ) {
-        cache = { rows, visible, overrides, info, newRows, display, names, cells: new Map() };
+        cache = {
+          rows,
+          visible,
+          overrides,
+          info,
+          newRows,
+          display,
+          names,
+          deleted,
+          problems,
+          cells: new Map(),
+        };
         cellCache.current = cache;
       }
       const key = row * visible.length + col;
@@ -745,25 +762,53 @@ export function DataGrid({
         const found = info.get(v.column.name);
         const editable = found !== undefined && isEditableColumn(found);
         const created = newRows[row];
+        const at = row - newCount;
+        let drawn: SpokenCell;
         if (created) {
-          cell = newRowCell(v.column, created.values[v.column.name], editable, display);
+          drawn = newRowCell(v.column, created.values[v.column.name], editable, display);
         } else {
-          const at = row - newCount;
           const values = rows[at - firstLoaded];
           if (!values && partial) return SCROLLED_AHEAD;
-          cell = cellFor(v.column, values?.[v.index] ?? null, {
+          drawn = cellFor(v.column, values?.[v.index] ?? null, {
             editable,
             edited: overrides?.get(`${at}:${v.index}`),
             display,
           });
         }
         // With names beside them, all the keys stand on the left.
-        if (names?.has(v.column.name)) cell = { ...cell, contentAlign: "left" };
+        if (names?.has(v.column.name)) drawn = { ...drawn, contentAlign: "left" };
+        const target: RowTarget = created
+          ? { kind: "new", id: created.id }
+          : { kind: "page", row: at };
+        const called =
+          drawn.kind === GridCellKind.Text ? names?.get(v.column.name)?.get(drawn.data) : undefined;
+        cell = {
+          ...drawn,
+          spoken: spokenCell(v.column.name, drawn.spoken ?? "", called, {
+            created: created !== undefined,
+            edited: !created && overrides?.has(`${at}:${v.index}`) === true,
+            deleted: !created && deleted.has(at),
+            wrong: problems.has(problemKey(target, v.column.name)),
+          }),
+        } as SpokenCell;
         cache.cells.set(key, cell);
       }
       return cell;
     },
-    [visible, rows, firstLoaded, partial, overrides, info, newRows, newCount, display, names],
+    [
+      visible,
+      rows,
+      firstLoaded,
+      partial,
+      overrides,
+      info,
+      newRows,
+      newCount,
+      display,
+      names,
+      deleted,
+      problems,
+    ],
   );
 
   // New rows are green, rows to delete red with a line through the text.
@@ -1552,6 +1597,8 @@ export function DataGrid({
         {/* Clears the target first; the grid's own handlers then set it for what was hit. */}
         <div
           ref={wrapper}
+          role="group"
+          aria-label={copyTarget ? `Rows of ${copyTarget.table}` : "Result rows"}
           className="relative h-full min-h-0 w-full"
           onContextMenuCapture={() => {
             hideTip();
@@ -1569,7 +1616,9 @@ export function DataGrid({
             setHovered(null);
           }}
         >
-          <DataEditor
+          <DataEditorCore
+            renderers={CELL_RENDERERS}
+            imageWindowLoader={IMAGE_LOADER}
             ref={grid}
             width="100%"
             height="100%"

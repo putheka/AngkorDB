@@ -43,6 +43,7 @@ import {
 } from "@/features/bookmarks/actions";
 import { isAbout, type Bookmark } from "@/features/bookmarks/bookmark";
 import { BookmarkDialog } from "@/features/bookmarks/BookmarkDialog";
+import { SAFE_MODE_INFO } from "@/features/connections/safeMode";
 import { useConnecting } from "@/features/connections/useConnecting";
 import { useConnections, useDuplicateConnection } from "@/features/connections/useConnections";
 import { buildExplorer, connectionKey, schemaRowKey } from "@/features/explorer/explorerRows";
@@ -75,6 +76,7 @@ import {
 } from "@/features/sidebar/useSchema";
 import { blockingError, errorMessage } from "@/lib/errors";
 import { commands } from "@/lib/ipc";
+import { placesIn, spokenConnection, spokenEnvironment, spokenObject } from "@/lib/spoken";
 import { rowHeight } from "@/features/explorer/heights";
 import { useAppearance } from "@/stores/appearance";
 import { useBookmarks, useBookmarkStore } from "@/stores/bookmarks";
@@ -239,6 +241,34 @@ export function Explorer() {
       ? row.type === "bookmark" && row.bookmark.id === frontBookmark
       : row.type === "object" && frontTab === tableTabId(row.object.schema, row.object.name);
   const tableInFront = rows.some(isFrontTab);
+  const places = useMemo(() => placesIn(rows.map((row) => LEVELS[row.type])), [rows]);
+  const wordsOf = (row: ExplorerRow): string => {
+    switch (row.type) {
+      case "environment":
+        return spokenEnvironment(row.label, row.count);
+      case "connection": {
+        const { id, name, safeMode } = row.connection;
+        return spokenConnection(name, {
+          open: openIds.includes(id),
+          waiting: connecting?.id === id ? connecting.words : null,
+          failed: failures[id] !== undefined,
+          safeMode: safeMode === "off" ? null : SAFE_MODE_INFO[safeMode].label,
+        });
+      }
+      case "database":
+        return `${row.name}, database`;
+      case "schema":
+        return `${row.name}, schema`;
+      case "group":
+        return `${row.label}, ${row.count}`;
+      case "object":
+        return spokenObject(row.object.name, row.object.kind, row.object.rowEstimate);
+      case "bookmark":
+        return `${row.bookmark.name}, bookmark of ${row.bookmark.table}`;
+      case "note":
+        return row.text;
+    }
+  };
 
   const density = useAppearance((s) => s.density);
   // The compiler can't memoize this hook's functions; it just skips this component.
@@ -771,6 +801,9 @@ export function Explorer() {
                 id={`explorer-${item.index}`}
                 role="treeitem"
                 aria-level={LEVELS[row.type]}
+                aria-posinset={places[item.index]?.at}
+                aria-setsize={places[item.index]?.of}
+                aria-label={wordsOf(row)}
                 aria-expanded={openState(row)}
                 aria-selected={
                   isFrontTab(row) ||

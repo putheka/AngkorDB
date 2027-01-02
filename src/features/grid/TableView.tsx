@@ -21,6 +21,7 @@ import {
 } from "@/features/grid/foreignKeys";
 import { openTableWhere } from "@/features/grid/fkNavigation";
 import { LoadingBar, TableSkeleton } from "@/features/grid/Loading";
+import { spokenRows } from "@/lib/spoken";
 import { cn } from "@/lib/utils";
 import { CommitError, PendingChip, ReadOnlyBanner } from "@/features/grid/editing/Banners";
 import { useWriteApproval } from "@/features/safety/approval";
@@ -855,6 +856,14 @@ export function TableView({ connectionId, tab }: { connectionId: string; tab: Ta
           }
         />
       )}
+      {/* Said once the rows are there, and again only when their number is another. */}
+      <p role="status" className="sr-only">
+        {rows.isPending || rows.isPlaceholderData || !page
+          ? ""
+          : total
+            ? spokenRows(total.count, total.exact)
+            : `${page.hasMore ? "First " : ""}${spokenRows(page.rows.length, true)}`}
+      </p>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">{body}</div>
         {detailOpen && page && described.data && (

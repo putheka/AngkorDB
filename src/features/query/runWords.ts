@@ -1,6 +1,8 @@
 /** What is said about a query that takes long (ANG-206). Pure (unit-tested in Node). */
-import type { Blocker, QueryWait } from "@/bindings";
+import type { Blocker, QueryRun, QueryWait } from "@/bindings";
+import { formatDuration } from "../../lib/format.ts";
 import { roughly } from "../admin/activity.ts";
+import { summarize } from "./summarize.ts";
 
 /** A query this long is worth calling someone back for. */
 const LONG_MS = 10_000;
@@ -14,6 +16,15 @@ export const newsOf = (failed: boolean, ms: number) => ({
   title: failed ? "Query failed" : "Query finished",
   body: `It ran for ${roughly(ms / 1000)}.`,
 });
+
+/** What VoiceOver says when a run is over: `3 rows, 12 ms`, or why it failed. */
+export function spokenRun({ statements, durationMs }: QueryRun): string {
+  const last = statements[statements.length - 1]?.outcome;
+  if (!last) return "";
+  if (last.kind === "error") return `Failed: ${last.error.message}`;
+  const what = statements.length === 1 ? summarize(last) : `${statements.length} statements`;
+  return `${what}, ${formatDuration(durationMs)}`;
+}
 
 const who = ({ pid, user, application, transactionSecs }: Blocker): string => {
   if (pid === 0) return "a prepared transaction";

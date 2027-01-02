@@ -1,7 +1,8 @@
-import { GridCellKind, type GridCell, type Theme } from "@glideapps/glide-data-grid";
+import { GridCellKind, type Theme } from "@glideapps/glide-data-grid";
 
 import type { ResultColumn } from "@/bindings";
 import { isBoolean, isJson, isNumeric } from "@/features/grid/columns";
+import type { SpokenCell } from "@/features/grid/cellRenderers";
 import type { CellValue } from "@/features/grid/editing/changes";
 import { jsonSummary } from "@/features/grid/pretty";
 import { formatTemporal } from "@/features/grid/temporal";
@@ -21,8 +22,8 @@ const NULL_THEME: Partial<Theme> = {
 const EMPTY_MARK = '""';
 
 /** A NULL cell, with the text the person chose for it. */
-function nullCell(numeric: boolean, display: DisplayPrefs): GridCell {
-  const cell: GridCell = {
+function nullCell(numeric: boolean, display: DisplayPrefs): SpokenCell {
+  const cell: SpokenCell = {
     kind: GridCellKind.Text,
     data: "",
     displayData: nullText(display.nullDisplay),
@@ -30,6 +31,7 @@ function nullCell(numeric: boolean, display: DisplayPrefs): GridCell {
     allowOverlay: false,
     readonly: true,
     themeOverride: NULL_THEME,
+    spoken: "null",
   };
   return numeric ? { ...cell, contentAlign: "right" } : cell;
 }
@@ -44,7 +46,7 @@ export function displayText(value: string): string {
 const EDITED_BG = "rgba(250, 204, 21, 0.22)";
 
 /** A cell that is to become DEFAULT: the value is only known to the server. */
-const DEFAULT_CELL: GridCell = {
+const DEFAULT_CELL: SpokenCell = {
   kind: GridCellKind.Text,
   data: "",
   displayData: "DEFAULT",
@@ -52,10 +54,11 @@ const DEFAULT_CELL: GridCell = {
   allowOverlay: false,
   readonly: true,
   themeOverride: { ...NULL_THEME, bgCell: EDITED_BG },
+  spoken: "default",
 };
 
 /** `DEFAULT` in a new row: the row is already tinted green, so no yellow here. */
-const NEW_DEFAULT_CELL: GridCell = { ...DEFAULT_CELL, themeOverride: NULL_THEME };
+const NEW_DEFAULT_CELL: SpokenCell = { ...DEFAULT_CELL, themeOverride: NULL_THEME };
 
 /** Row tints: new rows are green, rows to delete red (the strike-through is drawn by the grid). */
 export const NEW_ROW_THEME: Partial<Theme> = { bgCell: "rgba(34, 197, 94, 0.16)" };
@@ -81,7 +84,7 @@ export function cellFor(
   column: ResultColumn,
   value: string | null,
   options: CellOptions = {},
-): GridCell {
+): SpokenCell {
   const { edited } = options;
   if (edited?.kind === "default") return DEFAULT_CELL;
   const shown = edited ? (edited.kind === "null" ? null : edited.text) : value;
@@ -102,7 +105,7 @@ export function newRowCell(
   value: CellValue | undefined,
   editable: boolean,
   display: DisplayPrefs = DEFAULT_DISPLAY,
-): GridCell {
+): SpokenCell {
   if (value === undefined || value.kind === "default") return NEW_DEFAULT_CELL;
   return plainCell(column, value.kind === "null" ? null : value.text, editable, display);
 }
@@ -112,7 +115,7 @@ function plainCell(
   value: string | null,
   editable: boolean,
   display: DisplayPrefs,
-): GridCell {
+): SpokenCell {
   const numeric = isNumeric(column);
   if (value === null) return nullCell(numeric, display);
 
@@ -123,6 +126,7 @@ function plainCell(
       copyData: value,
       allowOverlay: false,
       readonly: true,
+      spoken: value,
     };
   }
 
@@ -135,11 +139,13 @@ function plainCell(
         ? jsonSummary(value)
         : null;
 
+  const displayData = summary ?? displayText(formatTemporal(value, column.typeName, display));
   return {
     kind: GridCellKind.Text,
     data: value,
     // Dates and times are written as chosen; the value that is copied or edited stays as sent.
-    displayData: summary ?? displayText(formatTemporal(value, column.typeName, display)),
+    displayData,
+    spoken: value === "" ? "empty" : displayData,
     ...(summary === EMPTY_MARK ? { themeOverride: NULL_THEME } : {}),
     // Editable cells open the editor; the others show the whole value on double-click or Enter.
     allowOverlay: !editable,
