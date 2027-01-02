@@ -104,6 +104,13 @@ function running() {
   return lines.map((line) => line.trim().slice(0, 900)).filter(Boolean);
 }
 
+/** Controls and labels whose text does not fit and is not shortened on purpose. */
+const CUT_TEXT = `[...document.querySelectorAll('button, kbd, [role=tab], [role=menuitem], label, h1, h2, p')]
+  .filter((e) => e.getClientRects().length > 0 && e.scrollWidth > e.clientWidth + 1)
+  .filter((e) => !['ellipsis'].includes(getComputedStyle(e).textOverflow))
+  .filter((e) => getComputedStyle(e).display !== 'inline' && e.clientWidth > 1)
+  .map((e) => (e.innerText || e.ariaLabel || '').trim().slice(0, 60))`;
+
 async function picture(page, name) {
   await sleep(700);
   const { data } = await page.send("Page.captureScreenshot", { format: "png" });
@@ -112,6 +119,7 @@ async function picture(page, name) {
   for (const line of text.split("\n")) {
     if (MAC_WORDS.test(line)) problems.push(`${name}: Mac words in “${line.trim().slice(0, 120)}”`);
   }
+  for (const cut of await page.run(CUT_TEXT)) problems.push(`${name}: cut off: “${cut}”`);
   console.log(`${name}: ${text.length} characters`);
 }
 
@@ -199,6 +207,38 @@ async function look() {
     features: [{ name: "prefers-color-scheme", value: "dark" }],
   });
   await picture(page, "06-dark");
+
+  // Screens that draw everything larger. The window stays as large as it is, so less fits.
+  for (const scale of [1.25, 1.5]) {
+    const size = await page.run("({ width: innerWidth, height: innerHeight })");
+    await page.send("Emulation.setDeviceMetricsOverride", {
+      width: Math.round(size.width / scale),
+      height: Math.round(size.height / scale),
+      deviceScaleFactor: scale,
+      mobile: false,
+    });
+    await picture(page, `06-scale-${scale * 100}`);
+    await page.send("Emulation.clearDeviceMetricsOverride");
+    await sleep(300);
+  }
+
+  await press(page, "F10", "F10", 121, 0);
+  await until(page, "document.querySelector('[role=menu]')", "the app menu (F10)");
+  await picture(page, "06-menu");
+  await press(page, "Escape", "Escape", 27, 0);
+
+  // The window's own buttons.
+  const width = await page.run("outerWidth");
+  for (const [button, wanted] of [
+    ["Maximize", `outerWidth !== ${width}`],
+    ["Restore", `outerWidth === ${width}`],
+  ]) {
+    await page.run(`document.querySelector('button[aria-label^="${button}"]')?.click()`);
+    await until(page, wanted, `the window after ${button}`);
+  }
+
+  const { accentColor } = await page.run(invoke("display_options"));
+  if (!accentColor) problems.push("no accent color of Windows");
 
   // Another window, made by the app while it runs, and the settings.
   const before = (await pages()).length;
