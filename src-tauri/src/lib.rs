@@ -273,7 +273,7 @@ pub fn run() {
                     windows::focus(&asker, label);
                     windows::emit_to(&asker, label, windows::QUIT_REQUESTED, ());
                 }),
-                // Windows are made and closed on the main thread.
+                // Windows are closed on the main thread.
                 close_window: Box::new(move |label| {
                     let app = closer.clone();
                     let label = label.to_owned();
@@ -285,7 +285,7 @@ pub fn run() {
                 }),
                 open_window: Box::new(move |start| {
                     let app = maker.clone();
-                    let _ = maker.run_on_main_thread(move || {
+                    windows::where_windows_are_made(&maker, move || {
                         windows::open(&app, app.state::<AppState>().windows(), start);
                     });
                 }),
@@ -301,7 +301,7 @@ pub fn run() {
                 }),
                 open_settings: Box::new(move || {
                     let app = opener.clone();
-                    let _ = opener.run_on_main_thread(move || settings::open(&app));
+                    windows::where_windows_are_made(&opener, move || settings::open(&app));
                 }),
             });
             // The Dock icon's menu: recent connections (setup runs on the main thread).

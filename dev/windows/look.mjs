@@ -55,6 +55,10 @@ async function attach(target) {
   const send = (method, params = {}) =>
     new Promise((done, fail) => {
       waiting.set(++last, { done, fail });
+      setTimeout(
+        () => fail(new Error(`no answer to ${method} within 20 s: the app hangs`)),
+        20_000,
+      );
       socket.send(JSON.stringify({ id: last, method, params }));
     });
   const run = async (expression) => {
@@ -196,6 +200,12 @@ async function look() {
   });
   await picture(page, "06-dark");
 
+  // Another window, made by the app while it runs, and the settings.
+  const before = (await pages()).length;
+  await press(page, "n", "KeyN", 78, CTRL + 8);
+  for (let i = 0; i < 40 && (await pages()).length === before; i++) await sleep(250);
+  if ((await pages()).length === before) problems.push("Ctrl+Shift+N opened no window");
+
   await page.run(invoke("open_settings"));
   let settings;
   for (let i = 0; i < 40 && !settings; i++) {
@@ -212,8 +222,18 @@ async function look() {
   wholeScreen("08-windows");
 }
 
+/** The picture of the app's file, as the taskbar and the Start menu show it. */
+function icon() {
+  const script = `
+    Add-Type -AssemblyName System.Drawing
+    $exe = (Get-Process angkordb | Select-Object -First 1).Path
+    [System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap().Save('${join(OUT, "09-icon.png")}')`;
+  execFileSync("powershell", ["-NoProfile", "-Command", script], { stdio: "pipe" });
+}
+
 let failed = false;
 try {
+  icon();
   await look();
 } catch (e) {
   failed = true;

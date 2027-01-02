@@ -385,8 +385,26 @@ impl Start {
     }
 }
 
+/// Run `make`, which makes a window, where the system wants that. macOS: on the main thread.
+/// Windows: on any other. There the web view of a new window is ready only once the main thread has
+/// answered some messages, so making it on that thread waits for itself and the app hangs.
+pub fn where_windows_are_made<R: Runtime>(
+    app: &AppHandle<R>,
+    make: impl FnOnce() + Send + 'static,
+) {
+    #[cfg(windows)]
+    {
+        let _ = app;
+        std::thread::spawn(make);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app.run_on_main_thread(make);
+    }
+}
+
 /// Open a window. For a connection that another window has open, that window comes forward
-/// instead. Call on the main thread.
+/// instead. Call it through [`where_windows_are_made`].
 pub fn open<R: Runtime>(app: &AppHandle<R>, registry: &WindowRegistry, start: Start) {
     if let Start::Connection(id) = &start
         && let Some(holder) = registry.holder(id)
