@@ -492,7 +492,11 @@ async fn bad_destinations_and_bad_filters_are_refused_before_any_file_is_made() 
     );
     let nowhere = run(
         table("public", "users"),
-        "/nonexistent-folder/users.csv".into(),
+        std::env::temp_dir()
+            .join("nonexistent-folder")
+            .join("users.csv")
+            .display()
+            .to_string(),
     )
     .await;
     assert!(

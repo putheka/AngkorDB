@@ -34,6 +34,12 @@ pub fn dev_config() -> ConnectionConfig {
     }
 }
 
+/// `true` for the version of a server the app works with: 13 or newer.
+pub fn is_server_version(version: &str) -> bool {
+    let major = version.split('.').next().unwrap_or_default();
+    major.parse::<u32>().is_ok_and(|m| m >= 13)
+}
+
 pub fn db_required() -> bool {
     std::env::var("ANGKORDB_REQUIRE_DB").is_ok_and(|v| v == "1")
 }

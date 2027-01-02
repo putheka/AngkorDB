@@ -1,6 +1,8 @@
 //! The real command handlers, called through Tauri's IPC layer (mock runtime), with the same
 //! JSON the TypeScript side sends. Proves argument names, serde shapes and error JSON match.
 
+mod common;
+
 use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
@@ -64,7 +66,14 @@ fn call(webview: &WebviewWindow<MockRuntime>, cmd: &str, args: Value) -> Result<
         cmd: cmd.into(),
         callback: CallbackFn(0),
         error: CallbackFn(1),
-        url: "tauri://localhost".parse().unwrap(),
+        // Where the app's own page is: on Windows and Android under http.
+        url: if cfg!(windows) {
+            "http://tauri.localhost"
+        } else {
+            "tauri://localhost"
+        }
+        .parse()
+        .unwrap(),
         body: InvokeBody::Json(args),
         headers: Default::default(),
         invoke_key: INVOKE_KEY.to_string(),
@@ -465,7 +474,9 @@ fn test_connect_and_disconnect_against_the_dev_database() {
         )
         .unwrap();
     let info = &tested["info"];
-    assert!(info["serverVersion"].as_str().unwrap().starts_with("16"));
+    assert!(common::is_server_version(
+        info["serverVersion"].as_str().unwrap()
+    ));
     assert!(info["latencyMs"].is_u64());
     assert_eq!(ipc.call("list_connections", json!({})).unwrap(), json!([]));
 
@@ -489,7 +500,9 @@ fn test_connect_and_disconnect_against_the_dev_database() {
     let id = saved["id"].as_str().unwrap();
 
     let opened = ipc.call("connect_connection", json!({ "id": id })).unwrap();
-    assert!(opened["serverVersion"].as_str().unwrap().starts_with("16"));
+    assert!(common::is_server_version(
+        opened["serverVersion"].as_str().unwrap()
+    ));
     assert_eq!(
         ipc.call("disconnect_connection", json!({ "id": id }))
             .unwrap(),

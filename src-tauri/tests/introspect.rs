@@ -9,7 +9,7 @@ use angkordb_lib::db::session::Session;
 use angkordb_lib::models::schema::{
     ColumnIdentity, ColumnInfo, DbObject, ForeignKeyRef, ObjectKind, RowIdentity, TableDescription,
 };
-use common::open_or_skip;
+use common::{is_server_version, open_or_skip};
 
 fn find<'a>(objects: &'a [DbObject], name: &str, kind: ObjectKind) -> &'a DbObject {
     objects
@@ -632,7 +632,7 @@ async fn switching_database_opens_a_new_session_and_keeps_the_old_one() {
     let other = session.switch_database("postgres").await.unwrap();
     assert_eq!(other.config().database, "postgres");
     assert_eq!(other.config().id, session.config().id);
-    assert!(other.info().server_version.starts_with("16"));
+    assert!(is_server_version(&other.info().server_version));
 
     assert_eq!(current_database(&other).await, "postgres");
     assert_eq!(current_database(&session).await, "angkordb_dev");

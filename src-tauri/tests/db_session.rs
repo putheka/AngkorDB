@@ -7,7 +7,7 @@ use std::time::Duration;
 use angkordb_lib::db::session::{Session, test_connection};
 use angkordb_lib::error::AppError;
 use angkordb_lib::models::connection::SafeMode;
-use common::{DEV_PASSWORD, dev_config, open_or_skip};
+use common::{DEV_PASSWORD, dev_config, is_server_version, open_or_skip};
 use serde_json::Value;
 
 fn to_json(err: &AppError) -> Value {
@@ -225,10 +225,7 @@ async fn test_connection_succeeds_and_reports_version_and_latency() {
         .await
         .unwrap();
     assert!(
-        info.server_version
-            .split('.')
-            .next()
-            .is_some_and(|major| major.parse::<u32>().is_ok_and(|m| m >= 13)),
+        is_server_version(&info.server_version),
         "{}",
         info.server_version
     );
