@@ -132,8 +132,20 @@ fn candidate_dirs(chosen: Option<&str>) -> Vec<(PathBuf, &'static str)> {
     dirs
 }
 
+/// A program that shows nothing of its own. Windows would open a black console window for it.
+fn quiet(program: &Path) -> Command {
+    #[allow(unused_mut, reason = "only Windows has something to set")]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 async fn version_of(dir: &Path) -> Option<(String, u32)> {
-    let run = Command::new(program_file(dir, "pg_dump"))
+    let run = quiet(&program_file(dir, "pg_dump"))
         .arg("--version")
         .output();
     let output = tokio::time::timeout(Duration::from_secs(5), run)
@@ -681,7 +693,7 @@ async fn run_program(
         .file_stem()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     job.lock().command = shown(&name, args);
-    let mut child = Command::new(program)
+    let mut child = quiet(program)
         .args(args)
         .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(if feed.is_some() {
