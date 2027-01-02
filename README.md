@@ -22,6 +22,8 @@
 
 ## Install
 
+### On a Mac
+
 You need macOS 11 or newer. The download is about 14 MB.
 
 1. [Download the DMG](https://angkordb.vercel.app/download) and drag AngkorDB to Applications.
@@ -36,13 +38,23 @@ xattr -cr /Applications/AngkorDB.app
 
 Updates install from inside the app: **AngkorDB → Check for Updates…**
 
+### On Windows (beta)
+
+You need Windows 10 or 11, and version 0.6.0 or newer of AngkorDB. The download is about 7 MB.
+
+1. Download the file that ends in `x64-setup.exe` from [the latest release](https://github.com/putheka/AngkorDB/releases/latest).
+2. Open it. Windows warns you the first time, because the app has no certificate yet.
+3. Click **More info**, then **Run anyway**.
+
+Updates install from inside the app: the **…** menu, **Check for updates**.
+
 ## First five minutes
 
 1. Click **New connection** and fill in your server.
 2. Click a table in the explorer to see its rows.
 3. Double-click a cell to edit it. Nothing is sent yet.
 4. Click **Review** to see each value before and after, or the SQL that will run, then **Save**.
-5. Press <kbd>⌘K</kbd> to find any command, or <kbd>⌘P</kbd> to find any table.
+5. Press <kbd>⌘K</kbd> to find any command, or <kbd>⌘P</kbd> to find any table. On Windows, use <kbd>Ctrl</kbd> for <kbd>⌘</kbd>.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/review-light.webp" />
@@ -69,11 +81,11 @@ Updates install from inside the app: **AngkorDB → Check for Updates…**
 
 **To stay safe**
 
-- **Safe mode.** Per connection: confirm writes, ask for Touch ID, or read-only.
+- **Safe mode.** Per connection: confirm writes, ask for Touch ID or Windows Hello, or read-only.
 - **One transaction.** Your grid edits are all saved, or none are.
 - **SSH tunnels.** Password, key or `ssh-agent`, with a jump host.
 - **SSL** up to Verify Full.
-- **Passwords** stay in the macOS Keychain.
+- **Passwords** stay in the macOS Keychain, or in Windows Credential Manager.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/diagram-light.webp" />
@@ -84,7 +96,7 @@ Updates install from inside the app: **AngkorDB → Check for Updates…**
 
 ## Run it from source
 
-You need Node.js 20 or newer, stable Rust and the Xcode Command Line Tools.
+You need Node.js 20 or newer, stable Rust and the Xcode Command Line Tools. On Windows: the Visual Studio C++ Build Tools instead of Xcode.
 
 1. Get the code:
 
@@ -117,8 +129,8 @@ Only changing the UI? `npm run dev` runs it at `localhost:1420` with sample data
 <summary><b>Make a release</b></summary>
 
 1. Set the same version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
-2. Push a tag like `v0.5.0`. The [Release workflow](.github/workflows/release.yml) builds a universal DMG as a draft.
-3. Test the draft, then publish it. Publishing offers the update to every installed app.
+2. Push a tag like `v0.6.0`. The [Release workflow](.github/workflows/release.yml) builds a universal DMG and the Windows installer as one draft.
+3. Wait for both jobs, test the draft, then publish it. Publishing offers the update to every installed app.
 
 </details>
 
