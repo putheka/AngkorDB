@@ -52,7 +52,7 @@ pub fn display_options() -> DisplayOptions {
 #[specta::specta]
 pub fn app_info() -> AppInfo {
     AppInfo {
-        name: env!("CARGO_PKG_NAME").to_owned(),
+        name: "AngkorDB".to_owned(),
         version: env!("ANGKORDB_VERSION").to_owned(),
         build: env!("ANGKORDB_BUILD").to_owned(),
     }
